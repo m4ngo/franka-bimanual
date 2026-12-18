@@ -10,12 +10,6 @@ created: 2026-12-18
 
 ## Open Questions
 
-### Q1: Folder names, and where the hardware-operation scripts go
-- **Context:** The brief names eight parts. Teleop, record, replay, homing, NUC deploy, bring-up
-  and device checks (about 30 scripts) fit none of them. Proposed tree: `artifacts/layout.json`.
-- **Options:** (a) their own top-level `operate/`; (b) inside `robot/` next to the packages.
-- **Recommendation:** (a).
-
 ### Q2: How code finds other code once moved
 - **Context:** 79 `sys.path` lines in 63 files. Four interpreters (`.venv`, `multi-fast/.venv`,
   `.venv-sail`, `.venv-bspline`); only `.venv` has lerobot. Policy servers are launched by file path.
@@ -45,6 +39,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 7 | Every plotting module (including `residual_wrapper/viz.py`, `sysid/{viz,_viz,aggregate_viz}.py`, `baselines/rollout_viz.py`) moves into the visualization folder under distinct names | One home for part 5 to build on; distinct names end the `viz` name clash | defaulted |
 | 8 | The three submodules move with their part (`multi-fast` under sysid, `sail` and `bspline_policy` under the policy folder) by `git mv`, editing only `.gitmodules` | The brief places multi-fast with sysid; nothing inside a submodule is edited | defaulted |
 | 9 | NUC-deployed modules keep their relative-or-flat import fallback | IDEA constraint | defaulted |
+| 10 | Hardware-operation scripts (teleop, record, replay, homing, NUC deploy, bring-up, device checks) get their own top-level `operate/`; `robot/` holds only the lerobot packages | Commands typed most often should be easiest to find | user |
 
 ## Spec
 
