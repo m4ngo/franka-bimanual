@@ -37,7 +37,7 @@ recorded by EpisodeRecorder are assumed to already be in world frame and are
 used as-is.
 
 The HTML is self-contained via ``include_plotlyjs="cdn"`` and mirrors the
-animated-slider pattern from multi-fast/utils/distill/pcd_viz.py.
+animated-slider pattern from sysid/multi-fast/utils/distill/pcd_viz.py.
 """
 
 import os

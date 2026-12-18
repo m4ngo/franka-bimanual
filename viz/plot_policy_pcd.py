@@ -6,8 +6,8 @@ network received. Overlaying dumps from different rollouts (e.g. real vs sim)
 makes distribution gaps visible directly in the network's input space.
 
 Usage:
-    python plot_policy_pcd.py real.npz sim.npz --labels real sim -o compare.html
-    python plot_policy_pcd.py episode_policy_pcd.npz          # single rollout
+    python viz/plot_policy_pcd.py real.npz sim.npz --labels real sim -o compare.html
+    python viz/plot_policy_pcd.py episode_policy_pcd.npz          # single rollout
 """
 
 import argparse
@@ -15,7 +15,7 @@ import os
 
 import numpy as np
 
-from viz import save_policy_pcd_html
+from viz.residual_viz import save_policy_pcd_html
 
 
 def _load_events(path: str) -> tuple[list[dict], bool, float]:

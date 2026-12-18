@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """PNG summary sheets for one or more rollout sweeps.
 
-    python scripts/rollout_report.py --sweep bsp_2x
-    python scripts/rollout_report.py --sweep sail_100_20 bsp_1x bsp_2x bsp_4x bsp_8x
-    python scripts/rollout_report.py --sweep latest --out-dir ~/franka_ws/report
-    python scripts/rollout_report.py --runs <base-run-dir> <residual-run-dir> --out-dir DIR
+    python viz/rollout_report.py --sweep bsp_2x
+    python viz/rollout_report.py --sweep sail_100_20 bsp_1x bsp_2x bsp_4x bsp_8x
+    python viz/rollout_report.py --sweep latest --out-dir ~/franka_ws/report
+    python viz/rollout_report.py --runs <base-run-dir> <residual-run-dir> --out-dir DIR
 
 One sheet per method and suite in each sweep -- `<sweep>.png`, with `.<method>`
 and `.<suite>` appended when one sweep ran several -- plus a comparison sheet per
 suite holding more than one. Each sheet lists the OSC gains and step limit the
 runs recorded. Runs that recorded wrist force (force_profiles.npz) add its
 statistics and every episode's |F| profile overlaid. Reads only the manifests,
-episodes.jsonl and force profiles that `baselines.libero_bridge.evaluate` wrote
-(baselines/ROLLOUT.md); nothing here touches the robot or the GPU.
+episodes.jsonl and force profiles that `rollouts.libero_sim.evaluate` wrote
+(rollouts/baselines/ROLLOUT.md); nothing here touches the robot or the GPU.
 
 `--runs` takes real-arm run directories (`run_residual.py` and the other rollout
 scripts write the same manifest) instead of a sweep id. Each run is one column,
@@ -52,9 +52,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.transforms import offset_copy  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from baselines.run_record import (  # noqa: E402
+from rollouts.baselines.run_record import (
     DEFAULT_ROOT, force_summary, osc_settings, osc_text,
 )
 

@@ -7,8 +7,8 @@ the dataset's coverage -- what a plant fit or a policy trained on it has
 actually seen. One colour per episode across every panel; clicking an episode
 in the legend hides it everywhere.
 
-  python scripts/plot_dataset_coverage.py multi-fast/cfg/sysid/9-15-sysid-dataset.hdf5
-  python scripts/plot_dataset_coverage.py <file.hdf5> --output coverage.html
+  python viz/plot_dataset_coverage.py sysid/multi-fast/cfg/sysid/9-15-sysid-dataset.hdf5
+  python viz/plot_dataset_coverage.py <file.hdf5> --output coverage.html
 
 Panels
   top left    every EE path in 3D, in the file's own frame, start of each marked
@@ -36,9 +36,9 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy.spatial.transform import Rotation
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
-sys.path.insert(0, str(_ROOT / "multi-fast"))
+from sysid.multifast import add_to_path  # noqa: E402
+
+add_to_path()
 
 import franka_config as fc  # noqa: E402
 from utils.sysid import episode_hdf5  # noqa: E402

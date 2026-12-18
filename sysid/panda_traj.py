@@ -8,7 +8,7 @@ robot stack -- it is analytic numpy over a time grid.
 
 Both builders take `(t_s, x_anchor, q_anchor_xyzw)` and return an ABSOLUTE goal
 pose per sample. That is the interface `excite_panda.py` needs and the reason it
-does not reuse `sysid.py`'s `_reference_offsets`: v3 composes its orientation as
+does not reuse `run_sysid.py`'s `_reference_offsets`: v3 composes its orientation as
 `q_yaw_base (x) q_anchor (x) q_roll_local` -- yaw about world z, roll about EE
 local z -- which no single base-frame rotvec offset can express.
 

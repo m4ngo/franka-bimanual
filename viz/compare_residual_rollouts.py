@@ -2,7 +2,7 @@
 """How far do real-arm rollouts stray from the real demonstrations they learned from?
 
 Reads every `run_residual.py` rollout filed under the training dataset
-(`~/franka_data/outputs/<train-dataset>/*-multifast/`, see baselines/ROLLOUT.md)
+(`~/franka_data/outputs/<train-dataset>/*-multifast/`, see rollouts/baselines/ROLLOUT.md)
 and splits it by whether the residual was on, so the residual's own effect is
 read against the base policy's, not against zero. Writes, under --out-dir:
 
@@ -34,8 +34,8 @@ these rotation sizes. Realised motion and its second difference (a jitter
 measure) come from FK of the recorded joints on both sides.
 
 Usage:
-    python scripts/compare_residual_rollouts.py
-    python scripts/compare_residual_rollouts.py --runs 20261003_155259-multifast 20261001_165525-multifast
+    python viz/compare_residual_rollouts.py
+    python viz/compare_residual_rollouts.py --runs 20261003_155259-multifast 20261001_165525-multifast
 """
 import argparse
 import glob
@@ -51,9 +51,9 @@ from plotly.subplots import make_subplots
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-import compare_real_libero_demos as D
 import franka_config as fc
 from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos
+from viz import compare_real_libero_demos as D
 
 DEMOS, BASE, RESIDUAL = "demos", "base only", "base + residual"
 FAMILIES = (DEMOS, BASE, RESIDUAL)

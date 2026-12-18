@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Per-episode chunk visualizations for real B-Spline and SAIL rollouts.
 
-    python -m baselines.rollout_viz <run_dir>
-    python -m baselines.rollout_viz ~/franka_data/outputs/HuskyMango   # every real run under it
+    python -m viz.rollout_viz <run_dir>
+    python -m viz.rollout_viz ~/franka_data/outputs/HuskyMango   # every real run under it
 
-Writes `episode_<NNN>.html` into each run directory: residual_wrapper/viz.py's
+Writes `episode_<NNN>.html` into each run directory: viz/residual_viz.py's
 `save_rollout_html`, the page run_residual.py writes for its own runs. It shows
 the arm, its realized EE path, the plan from the most recent inference, and
 every dispatched goal as a static dashed path. The real rollouts log each plan
@@ -18,19 +18,15 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 from pathlib import Path
 
 import numpy as np
-
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
 
 CHUNKS_FILE = "chunks.npz"
 METHODS = ("bspline", "sail")
 _POSE_KEYS = ("x", "y", "z", "qx", "qy", "qz", "qw")
 
-logger = logging.getLogger("baselines.rollout_viz")
+logger = logging.getLogger("viz.rollout_viz")
 
 
 class ChunkLog:
@@ -60,11 +56,10 @@ class ChunkLog:
 
 def render_run(run_dir) -> list[Path]:
     """Write episode_<NNN>.html for every recorded episode of one run."""
-    sys.path.insert(0, str(_ROOT / "residual_wrapper"))
     import franka_config as fc
     import pandas as pd
     from lerobot_robot_bimanual_franka.franka_fk import franka_fk_chain
-    from viz import EpisodeRecorder, rig_frames, save_rollout_html
+    from viz.residual_viz import EpisodeRecorder, rig_frames, save_rollout_html
 
     run_dir = Path(run_dir)
     files = sorted((run_dir / "dataset" / "data").glob("*/*.parquet"))
@@ -138,7 +133,7 @@ def render_after_run(run_dir) -> None:
     try:
         render_run(run_dir)
     except Exception:
-        logger.exception("visualization failed; re-run python -m baselines.rollout_viz %s",
+        logger.exception("visualization failed; re-run python -m viz.rollout_viz %s",
                          run_dir)
 
 

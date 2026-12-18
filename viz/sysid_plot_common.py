@@ -1,6 +1,6 @@
 """Shared visualization helpers for sysid scripts.
 
-Separated so viz_sysid.py can produce the same plots as sysid.py without
+Separated so viz/sysid_viz.py can produce the same plots as sysid/run_sysid.py without
 importing robot-specific dependencies.
 """
 
@@ -15,10 +15,9 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy.spatial.transform import Rotation
 
-_HERE = Path(__file__).resolve().parent
-
 # Direct file import so this module works from any CWD.
-_fk_path = _HERE.parent / "lerobot_teleoperator_gello" / "lerobot_teleoperator_gello" / "franka_fk.py"
+_fk_path = (fc.repo_root() / "robot" / "lerobot_teleoperator_gello" / "lerobot_teleoperator_gello"
+            / "franka_fk.py")
 _spec = importlib.util.spec_from_file_location("franka_fk", _fk_path)
 _fk_mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_fk_mod)
@@ -383,7 +382,7 @@ def compute_trajectory_errors(
         delta_error        — step-to-step ("delta-vs-delta") errors, invariant to any constant
                              offset or slow drift between ref and rep (re-zeroed every step, not
                              just at t=0). Useful for friction/stiction diagnosis — see the
-                             module docstring in _viz.py for what each statistic means:
+                             module docstring in sysid_plot_common.py for what each statistic means:
                                position_delta_error_m   — ||Δrep_pos - Δref_pos|| distribution
                                rotation_delta_error_rad — incremental-rotation disagreement
                                joint_delta_error_rad    — per-joint signed Δqpos error, with a

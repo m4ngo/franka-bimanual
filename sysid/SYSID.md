@@ -8,7 +8,7 @@ is the real-side plan of record and the contract between the two.
 
 Policies are trained against robosuite's `OSC_POSE` in `impedance_mode=variable`.
 `config/control.yaml`'s `torque:` block **is** that controller's config, ported 1:1
-(`osc_torque_controller.py`, checked by `scripts/osc_check/check_osc_parity.py`).
+(`osc_torque_controller.py`, checked by `tests/check_osc_parity.py`).
 So the law is not in question. What differs is the **plant**: the FR3 carries
 Coulomb friction and an undeclared payload that mujoco does not, and mujoco carries
 a fictitious armature inertia the FR3 does not.
@@ -128,7 +128,7 @@ servo gain and the identical protocol runs against mujoco and against the arm.
 
 ```
 python sysid/joint_id.py --backend real --yes            # prints the q it used
-PYTHONPATH=franka_config multi-fast/.venv/bin/python \
+PYTHONPATH=franka_config sysid/multi-fast/.venv/bin/python \
     sysid/joint_id.py --backend sim --q <those 7 numbers>
 python sysid/joint_id.py --compare <sim_dir> <real_dir>
 ```
@@ -151,7 +151,7 @@ records travel, sweeping `a` over the range real task actions occupy.
 
 ```
 python sysid/delta_sweep.py --backend real --yes
-PYTHONPATH=franka_config multi-fast/.venv/bin/python sysid/delta_sweep.py --backend sim
+PYTHONPATH=franka_config sysid/multi-fast/.venv/bin/python sysid/delta_sweep.py --backend sim
 python sysid/delta_sweep.py --compare <sim_dir> <real_dir>
 ```
 
@@ -204,7 +204,7 @@ answers the same actions with the same motion once the gains move.
 
 ```
 python sysid/excite_panda.py --gain-amp 0.3 --tag panda_excite_gain --yes
-cd multi-fast && .venv/bin/python scripts/sysid/rollout_fit.py \
+cd sysid/multi-fast && .venv/bin/python scripts/sysid/rollout_fit.py \
     logs/sysid_fit/<fit> --real-dir ~/sysid/outputs/<run>/ee_pose --out ~/sysid/outputs/<run>/sim
 ```
 
@@ -235,10 +235,10 @@ default-gain fit could not see, and the timeseries HTML's gain row shows where
 in the cycle it lands.
 
 The same check runs on a task-shaped trajectory through the rollout path:
-`scripts/real_trajectory_rollout.py --source arm --gain-amp 0.3` re-runs a
+`rollouts/real_trajectory_rollout.py --source arm --gain-amp 0.3` re-runs a
 dataset episode with the oscillation added to its own gain columns,
-`multi-fast/scripts/reach/replay_goals_in_sim.sh` follows the episode's
-`gain_action` under variable impedance, and `scripts/plot_episodes.py` writes
+`sysid/multi-fast/scripts/reach/replay_goals_in_sim.sh` follows the episode's
+`gain_action` under variable impedance, and `viz/plot_episodes.py` writes
 the same `by_gain` into `errors.json`. A policy episode that recorded moving
 gains needs no `--gain-amp`; `sysid/lerobot_to_hdf5.py` also carries them per
 step. Every file in this chain is an episode HDF5 (`EPISODE_HDF5.md`).
@@ -252,12 +252,12 @@ the arm-source `post_period` episodes itself.
 
 ### Also available
 
-- `scripts/osc_check/check_osc_axes.py` — commanded-vs-measured per OSC axis, the
+- `operate/check_osc_axes.py` — commanded-vs-measured per OSC axis, the
   ground truth for "are the axes right". Results are **only comparable at the same
   pose** (`lambda_pos` rotates with the arm); use `--poses sim` and `--repeat`.
-- `scripts/measure_joint_friction.py --method torque --directional` — per-joint
+- `operate/measure_joint_friction.py --method torque --directional` — per-joint
   breakaway feeding `torque.friction.coulomb_nm`.
-- `sysid/sysid.py` — the older bulk collection entry point (`--mode track` against
+- `sysid/run_sysid.py` — the older bulk collection entry point (`--mode track` against
   `specs/*.json`, or open-loop replay of a multi-fast sweep file) for the multi-fast
   fitting pipeline. `--dry-run` exercises it with no hardware.
 - `sysid/excite_panda.py` — panda_control's excitation trajectories: v3_step5d,
@@ -296,7 +296,7 @@ makes the arm stop being the thing the policy was trained on.
 
 ## Gotchas
 
-- **A gain change reaches the arm only after `scripts/deploy_nuc_server.sh <mario|luigi>`.**
+- **A gain change reaches the arm only after `operate/deploy_nuc_server.sh <mario|luigi>`.**
   The workstation copy is not what runs the loop. `coulomb_nm` lives on the NUC;
   `friction_kc*` do not, so changing one without redeploying multiplies them out of step.
 - **Both plants must sit at the same q** or the comparison means nothing. Anchor real,

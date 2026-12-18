@@ -3,26 +3,22 @@ recorded sysid replay without connecting to the robot.
 
 Usage
 -----
-python sysid/viz_sysid.py <ref.hdf5> <replayed.hdf5> [--output viz.html] [--fps 20] [--stride 1]
+python viz/sysid_viz.py <ref.hdf5> <replayed.hdf5> [--output viz.html] [--fps 20] [--stride 1]
 
 The reference HDF5 must have the structure produced by the sim:
     f[group][episode][field] → (T, D) dataset
 
-The replayed HDF5 must have the structure written by sysid.py's save_sysid_hdf5:
+The replayed HDF5 must have the structure written by run_sysid.py's save_sysid_hdf5:
     f["data"]["episode_0"][field] → (T, D) dataset
 """
 
 import argparse
-import sys
 from pathlib import Path
 
 import h5py
 import numpy as np
 
-_HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(_HERE))
-
-from _viz import compute_trajectory_errors, save_comparison_html, save_errors_json  # noqa: E402
+from viz.sysid_plot_common import compute_trajectory_errors, save_comparison_html, save_errors_json  # noqa: E402
 
 
 def _load_ref(path: str, episode_idx: int = 2) -> dict[str, np.ndarray]:
@@ -39,7 +35,7 @@ def _load_ref(path: str, episode_idx: int = 2) -> dict[str, np.ndarray]:
 
 
 def _load_replayed(path: str) -> dict[str, np.ndarray]:
-    """Load from the flat layout written by sysid.py's save_sysid_hdf5."""
+    """Load from the flat layout written by run_sysid.py's save_sysid_hdf5."""
     recorded: dict[str, np.ndarray] = {}
     with h5py.File(path, "r") as f:
         ep = f["data"]["episode_0"]
@@ -53,7 +49,7 @@ def main() -> None:
         description="Visualize a prior sysid replay against a reference trajectory."
     )
     parser.add_argument("ref_file",      help="Reference HDF5 (sim format)")
-    parser.add_argument("replayed_file", help="Replayed HDF5 (sysid.py output)")
+    parser.add_argument("replayed_file", help="Replayed HDF5 (run_sysid.py output)")
     parser.add_argument(
         "--output", default=None,
         help="Output HTML path (default: <replayed_file>.html)",

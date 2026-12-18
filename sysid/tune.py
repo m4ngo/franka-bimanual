@@ -23,15 +23,12 @@ from __future__ import annotations
 import argparse
 import glob
 import json
-import sys
 import time
 from pathlib import Path
 
 import h5py
 import numpy as np
 from scipy.spatial.transform import Rotation
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lerobot_robot_bimanual_franka import ControlMode, SingleArmFranka, SingleArmFrankaConfig
 from lerobot_robot_bimanual_franka.franka_jacobian import zero_jacobian
@@ -243,7 +240,7 @@ def main() -> None:
     ap.add_argument("--passes", type=int, default=1)
     ap.add_argument("--max-saturation", type=float, default=0.05)
     ap.add_argument("--score-only", metavar="RUN_DIR",
-                    help="score an existing sysid.py output directory; no hardware")
+                    help="score an existing run_sysid.py output directory; no hardware")
     ap.add_argument("--yes", action="store_true")
     args = ap.parse_args()
 

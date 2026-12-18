@@ -2,7 +2,7 @@
 """Task-level sim-vs-real check: EE travel per step against command amplitude.
 
     python sysid/delta_sweep.py --backend real --yes
-    PYTHONPATH=franka_config multi-fast/.venv/bin/python \
+    PYTHONPATH=franka_config sysid/multi-fast/.venv/bin/python \
         sysid/delta_sweep.py --backend sim
     python sysid/delta_sweep.py --compare <sim_dir> <real_dir>
 
@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 import franka_config as fc
+from sysid.multifast import add_to_path
 
 OUT_ROOT = Path("~/sysid/outputs").expanduser()
 AXES = ("x", "y", "z", "rx", "ry", "rz")
@@ -85,6 +86,7 @@ class SimBackend:
     name = "sim"
 
     def __init__(self):
+        add_to_path()
         import robosuite
         from robosuite.controllers import load_controller_config
         cc = load_controller_config(default_controller="OSC_POSE")
