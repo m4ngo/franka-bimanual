@@ -268,7 +268,7 @@ no shims at old paths, no edits inside submodules, no change to what any script 
 
 ### Round 1 — 2026-12-18
 
-**Lanes:** (filled at launch)
+**Lanes:** claude (both lenses, one reviewer); cross-family: no.
 
 **Changed since Round 0:** n/a (first round — whole Spec in scope)
 
