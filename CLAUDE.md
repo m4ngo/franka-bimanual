@@ -536,8 +536,6 @@ leader the operator holds is independent of which follower arm it drives. Both
 SpaceMice enumerate as identical HID devices, so grabbing the wrong one
 connects cleanly and then does nothing.
 
-`scripts/old/` holds pre-LeRobot prototypes; don't depend on them.
-
 ## Conventions worth following
 
 - **Never hardcode an environment constant.** IPs, ports, gains, limits,

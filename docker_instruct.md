@@ -35,7 +35,7 @@ USB/serial device access) won't build or function in a generic container.
    since silent fallback to a different decoder can change data loading
    subtly.
 
-3. **Replace placeholders in `slurm/train_act_4gpu.slurm`:**
+3. **Replace placeholders in `train_act_4gpu.slurm`:**
    `YOUR_GROUP_NAME`, `HYAK_PROJECT`, dataset/policy repo_ids, batch size.
 
 4. **Set `HF_TOKEN` and `WANDB_API_KEY`** as environment variables in your
@@ -67,6 +67,6 @@ exit   # release the debug allocation
 
 # 3. Copy code + submit
 scp scripts/train_multigpu.sh <UWNetID>@tillicum.hyak.uw.edu:/gpfs/projects/<group>/scripts/... (already baked into image, this is only needed if you iterate without rebuilding)
-sbatch slurm/train_act_4gpu.slurm
+sbatch train_act_4gpu.slurm
 squeue -u $USER
 ```

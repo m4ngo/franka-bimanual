@@ -61,8 +61,7 @@ scripts/real_reach_rollout.py
 
 Unrelated pre-existing dirt, left alone: `config/rig.yaml`, `ee_goals.py`,
 `teleop_single_arm.py`, `sysid/lerobot_to_hdf5.py`, `baselines/*`, and in
-multi-fast `cfg/sysid/fit_controller.yaml` (population 1024 -> 512) and
-`nohup.out`.
+multi-fast `cfg/sysid/fit_controller.yaml` (population 1024 -> 512).
 
 ---
 
