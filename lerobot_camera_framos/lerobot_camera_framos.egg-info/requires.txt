@@ -1,2 +1,0 @@
-lerobot
-opencv-python-headless

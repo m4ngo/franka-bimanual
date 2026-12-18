@@ -386,7 +386,15 @@ _RUN_ROOT: Path | None = None
 
 
 def _open_run(args, method):
-    """Run directory for one check, under the harness's temp root."""
+    """Run directory for one check, under the harness's temp root.
+
+    Never str(None): "None" is a truthy relative path, so open_run's
+    DEFAULT_ROOT fallback is skipped and runs land in ./None/ under the cwd.
+    """
+    global _RUN_ROOT
+    if _RUN_ROOT is None:
+        import tempfile
+        _RUN_ROOT = Path(tempfile.mkdtemp(prefix="baseline-runs-")) / "outputs"
     args.outputs_root = str(_RUN_ROOT)
     train = {"repo_id": args.train_dataset, "resolved_from": "flag",
              "flag": args.train_dataset, "checkpoint_says": None, "agrees": None}
