@@ -20,6 +20,14 @@ created: 2026-12-18
   (`multi-fast/` stays top-level, SAIL and B-Spline stay under a small `baselines/` folder).
 - **Recommendation:** (a): it is what the brief asks, and the rebuild is a one-time step.
 
+### Q4: Overlap with c87027a04b29 (Quick setup script): one-command setup script
+- **Context:** That thread is adding a one-command setup script (likely `scripts/setup.sh`) folding in
+  `scripts/local_module_check.sh`, maybe calling `setup_baseline_envs.sh`, plus a README pointer. This
+  plan moves and edits both scripts.
+- **Options:** keep the plan (whichever lands second adapts); give setup its own home in this layout;
+  leave the install scripts out of this plan.
+- **Recommendation:** keep the plan, with `operate/` as the home for install scripts.
+
 ## Watch List
 
 | # | Noticed | What needs looking into | Raised to user? | Outcome |
