@@ -39,7 +39,7 @@ The robot wrapper exposes three action modes through `BimanualFranka`:
 
 Every action also carries `kp` and `kd` gain channels. Those are not direct gains; they are exponentiated into the sim-parity gain range before being sent to the NUC.
 
-The robot-side entry point is [BimanualFranka.send_action](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py). It does four things in order:
+The robot-side entry point is [BimanualFranka.send_action](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py). It does four things in order:
 
 1. Reuses the cached kinematic snapshot from `get_observation()` when it is still fresh.
 2. Converts the action gains into OSC gain vectors with `resolve_gains()` or joint impedance scalars.
@@ -107,7 +107,7 @@ The workstation and the NUC do not share a process. They communicate in two step
 1. `RobotDriver` opens an RPyC connection to the server and asks it to start the control process for a given robot IP.
 2. The server and the control loop exchange goals and state through a single shared-memory block.
 
-The client-side wrapper is [franka_process.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py).
+The client-side wrapper is [franka_process.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py).
 
 ### Why the split exists
 
@@ -115,7 +115,7 @@ The torque loop cannot live in the same Python process as the RPyC server. Proto
 
 ### Shared-memory layout
 
-The layout is defined in [pylibfranka_shm.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py).
+The layout is defined in [pylibfranka_shm.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py).
 
 - The goal block is written by the server and read by the control loop.
 - The state block is written by the control loop and read by the server.
@@ -156,7 +156,7 @@ That reconstruction is important because the Jacobian is not sent over the wire.
 
 ## NUC-Side Server
 
-The server is [pylibfranka_server.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py). It runs on the NUC and owns only the shared-memory channel and the control process lifecycle.
+The server is [pylibfranka_server.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py). It runs on the NUC and owns only the shared-memory channel and the control process lifecycle.
 
 Each robot IP gets one `_ArmSession`. That session:
 
@@ -169,7 +169,7 @@ The server also keeps the `SlaveService` base class, because the gripper client 
 
 ## Realtime Control Loop
 
-The control loop is [pylibfranka_control.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py).
+The control loop is [pylibfranka_control.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py).
 
 This is the code that actually talks to libfranka. It runs the realtime `readOnce()` / `writeOnce()` cycle and computes torques from the latest goal and state.
 
@@ -214,7 +214,7 @@ At each tick the loop does:
 
 ## OSC Torque Computation
 
-The OSC implementation lives in [osc_torque_controller.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py).
+The OSC implementation lives in [osc_torque_controller.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py).
 
 It is a torque-domain port of robosuite’s `OperationalSpaceController` in `impedance_mode="variable"`.
 
@@ -276,7 +276,7 @@ An optional Coulomb friction feedforward term is added only in OSC mode. It is m
 
 ## Joint Impedance Path
 
-`JOINT_POS` and homing do not use OSC. They use [JointImpedanceController](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py).
+`JOINT_POS` and homing do not use OSC. They use [JointImpedanceController](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py).
 
 There are two subcases:
 
@@ -346,19 +346,19 @@ Same as above, except the action already carries the absolute pose instead of a 
 
 The most relevant sanity checks are:
 
-- [scripts/check_osc_parity.py](scripts/check_osc_parity.py) for numeric parity against robosuite’s controller.
-- [scripts/check_osc_e2e.py](scripts/check_osc_e2e.py) for the end-to-end goal-to-torque path.
-- [scripts/check_osc_axes.py](scripts/check_osc_axes.py) for per-axis physical response.
+- [tests/check_osc_parity.py](tests/check_osc_parity.py) for numeric parity against robosuite’s controller.
+- [tests/check_osc_e2e.py](tests/check_osc_e2e.py) for the end-to-end goal-to-torque path.
+- [operate/check_osc_axes.py](operate/check_osc_axes.py) for per-axis physical response.
 
 ## Reading Order
 
 If you want to inspect the stack in source order, start here:
 
-1. [bimanual_franka.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py)
-2. [safety.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/safety.py)
-3. [franka_process.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py)
-4. [pylibfranka_server.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py)
-5. [pylibfranka_control.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py)
-6. [osc_torque_controller.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py)
+1. [bimanual_franka.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py)
+2. [safety.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/safety.py)
+3. [franka_process.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py)
+4. [pylibfranka_server.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py)
+5. [pylibfranka_control.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py)
+6. [osc_torque_controller.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py)
 
 That order follows the actual command path from policy code to torques.

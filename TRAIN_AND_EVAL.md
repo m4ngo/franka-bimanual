@@ -12,7 +12,7 @@ policies on the arm → generate report in form of .zip file
 Our method is called **ZAP**, which applies a residual policy to a base 
 diffusion policy ("base dp"). We compare against two baselines: SAIL and
 B-Spline. All three methods are trained on the same filtered dataset, with
-nearly identical policy architecture (see `baselines/diffusion_recipe.py`).
+nearly identical policy architecture (see `policy/diffusion_recipe.py`).
 
 ## Set some constants
 
@@ -25,7 +25,7 @@ cd ~/franka_ws && source .venv/bin/activate
 TUSER=[YOUR TILLICUM USERNAME GOES HERE]      # your Tillicum (UW NetID) username
 NAME=[TASK NAME GOES HERE]             # name of the new task
 TASK="semantic task instruction goes here"              # task instruction
-HOME_POSE=home_pose_raised_19cm      # home_poses/<name>.json, where every episode starts
+HOME_POSE=home_pose_raised_19cm      # config/home_poses/<name>.json, where every episode starts
 REPO=HuskyMango/filter-$NAME         # the filtered recording all three methods train on
 ```
 
@@ -54,7 +54,7 @@ Tillicum, /gpfs/scrubbed/<user>/
 ## 1. Record
 
 ```bash
-./scripts/single_arm_record_data_homed.sh HuskyMango/$NAME 30 "$TASK" ~/franka_data/$NAME false \
+./operate/single_arm_record_data_homed.sh HuskyMango/$NAME 30 "$TASK" ~/franka_data/$NAME false \
     $HOME_POSE spacemouse_ee false single_arm_right
 ```
 
@@ -70,11 +70,11 @@ To add to an interrupted recording, change `false` after the output folder to `t
 ## 2. Filter and convert
 
 ```bash
-python scripts/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO --dry-run
-python scripts/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO
-python scripts/prepare_baseline_datasets.py --source-repo-id $REPO --skip sysid \
+python operate/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO --dry-run
+python operate/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO
+python policy/prepare_baseline_datasets.py --source-repo-id $REPO --skip sysid \
     --out-dir ~/franka_data/baseline_prep/real/task_filter-$NAME
-python -m baselines.sail_bridge.gripper_labels ~/franka_data/baseline_prep/real/task_filter-$NAME/sail.hdf5
+python -m policy.sail_bridge.gripper_labels ~/franka_data/baseline_prep/real/task_filter-$NAME/sail.hdf5
 ```
 
 1. **Dry run.** Prints how many frames each episode keeps.
@@ -88,7 +88,7 @@ python -m baselines.sail_bridge.gripper_labels ~/franka_data/baseline_prep/real/
 ## 3. Send to Tillicum
 
 ```bash
-bash baselines/tillicum/send_datasets.sh $TUSER ~/franka_data/baseline_prep/real/task_filter-$NAME
+bash policy/tillicum/send_datasets.sh $TUSER ~/franka_data/baseline_prep/real/task_filter-$NAME
 ```
 
 Sends four things to `/gpfs/scrubbed/$TUSER`: `sail.hdf5`, `bspline.hdf5`,
@@ -98,7 +98,7 @@ again should resume from wherever it stopped.
 
 **First time only.** Pull the two docker images on a Tillicum compute node. Make
 sure to pull again after rebuilding the baselines image, which is needed whenever
-`baselines/` changes ([LIBERO_SIM.md](baselines/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe)).
+`policy/` changes ([LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe)).
 
 ```bash
 ssh $TUSER@tillicum.hyak.uw.edu
@@ -145,7 +145,7 @@ checkpoint and skips the finished ones.
 Once `progress.sh` says `finished` for all three, run this on the workstation:
 
 ```bash
-bash baselines/tillicum/fetch_policies.sh $TUSER $REPO
+bash policy/tillicum/fetch_policies.sh $TUSER $REPO
 ```
 
 It copies the policies and their logs into `~/franka_data/policies/$REPO/` and
@@ -177,42 +177,42 @@ During an episode:
 300 and damping 0.5, set in `config/policy.yaml`.
 
 ```bash
-./scripts/sail_rollout.sh --start-server --ckpt "$SAIL" --speed 5 \
+./rollouts/baselines/sail_rollout.sh --start-server --ckpt "$SAIL" --speed 5 \
     --rig=single_arm_right --home-pose-name $HOME_POSE --num-episodes 20 --episode-time-s 30
 ```
 
 **B-Spline at 1x.**
 
 ```bash
-./scripts/bspline_rollout.sh --start-server --ckpt "$BSP" --speed 1 \
+./rollouts/baselines/bspline_rollout.sh --start-server --ckpt "$BSP" --speed 1 \
     --rig=single_arm_right --home-pose-name $HOME_POSE --num-episodes 20 --episode-time-s 30
 ```
 
 **B-Spline at 2x.**
 
 ```bash
-./scripts/bspline_rollout.sh --start-server --ckpt "$BSP" --speed 2 \
+./rollouts/baselines/bspline_rollout.sh --start-server --ckpt "$BSP" --speed 2 \
     --rig=single_arm_right --home-pose-name $HOME_POSE --num-episodes 20 --episode-time-s 30
 ```
 
 **B-Spline at 4x.**
 
 ```bash
-./scripts/bspline_rollout.sh --start-server --ckpt "$BSP" --speed 4 \
+./rollouts/baselines/bspline_rollout.sh --start-server --ckpt "$BSP" --speed 4 \
     --rig=single_arm_right --home-pose-name $HOME_POSE --num-episodes 20 --episode-time-s 30
 ```
 
 **Base dp + ZAP.**
 
 ```bash
-python residual_wrapper/run_residual.py --base-policy "$BASE" --residual-policy "$ZAP" \
+python rollouts/residual/run_residual.py --base-policy "$BASE" --residual-policy "$ZAP" \
     --rig=single_arm_right --home-pose-name $HOME_POSE --num-episodes 20 --episode-time-s 30
 ```
 
 **Base dp alone.**
 
 ```bash
-python residual_wrapper/run_residual.py --base-policy "$BASE" --no-residual \
+python rollouts/residual/run_residual.py --base-policy "$BASE" --no-residual \
     --rig=single_arm_right --home-pose-name $HOME_POSE --num-episodes 20 --episode-time-s 30
 ```
 
@@ -222,7 +222,7 @@ A run that stops early does not resume, so start it again.
 ## 7. Report and download
 
 ```bash
-python scripts/package_real_eval.py $REPO
+python viz/package_real_eval.py $REPO
 ```
 
 The script does four things:
@@ -256,6 +256,6 @@ scp franka@deepblue:/home/franka/franka_data/analysis/filter-<name>_real_eval_<d
 | `send_datasets.sh`: `no sail.hdf5 ...` | step 2's convert line has not run |
 | submit: `no .../franka_src/...` | the code is out of date; run `send_datasets.sh` again |
 | `squeue` shows `PD` for hours | read the REASON column: `QOSMaxGRESPerUser` is your GPU cap, so your other jobs have to finish first |
-| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](baselines/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe) |
+| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe) |
 | a SAIL or B-Spline rollout refuses the home pose | `$HOME_POSE` is not where the recording started; set it to the pose you recorded from |
 | `package_real_eval.py`: `no ... run with at least 20 episodes` | that condition has no finished 20-episode run yet; the report covers the rest |

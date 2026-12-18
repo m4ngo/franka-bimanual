@@ -53,14 +53,14 @@ Nine files. Everything else dirty in the tree belongs to other work
 those into the same commit.
 
     M config/rig.yaml                                          +12
-    M lerobot_robot_bimanual_franka/.../__init__.py            exports
-    M lerobot_robot_bimanual_franka/.../config_single_arm_franka.py   1 line
-    M scripts/lerobot_record_homed_single_arm.py               --rig
-    M scripts/single_arm_record_data_homed.sh                  $9 rig positional
-    M scripts/single_arm_teleop.sh                             --rig banner
-    M scripts/teleop_single_arm.py                             --rig
-    ?? lerobot_robot_bimanual_franka/.../config_single_arm_right.py   new
-    ?? lerobot_robot_bimanual_franka/.../single_arm_right.py          new
+    M robot/lerobot_robot_bimanual_franka/.../__init__.py            exports
+    M robot/lerobot_robot_bimanual_franka/.../config_single_arm_franka.py   1 line
+    M operate/lerobot_record_homed_single_arm.py               --rig
+    M operate/single_arm_record_data_homed.sh                  $9 rig positional
+    M operate/single_arm_teleop.sh                             --rig banner
+    M operate/teleop_single_arm.py                             --rig
+    ?? robot/lerobot_robot_bimanual_franka/.../config_single_arm_right.py   new
+    ?? robot/lerobot_robot_bimanual_franka/.../single_arm_right.py          new
 
 Proposed commit message:
 
@@ -251,7 +251,7 @@ Preflight (cheap; camera connect takes seconds before it reaches the arm):
 
 Want `RobotMode.Idle []`. Then:
 
-    ./scripts/single_arm_teleop.sh spacemouse_delta
+    ./operate/single_arm_teleop.sh spacemouse_delta
 
 `--rig=single_arm_right` is now the default and is passed through, so the banner
 and the `driving <rig>` log line must agree. `--rig=single_arm_franka` opts back
@@ -263,12 +263,12 @@ Recording: `single_arm_record_data_homed.sh ... <mode> <depth> single_arm_right`
 
 Re-deploy after any `torque:` or NUC-source change:
 
-    ./scripts/deploy_nuc_server.sh mario
+    ./operate/deploy_nuc_server.sh mario
 
 Desk (needs sudo, must be port 443 -- Desk 301-redirects to `https://localhost/desk/`
 and drops any other port):
 
-    ./scripts/open_fci.sh right     # then browse https://localhost
+    ./operate/open_fci.sh right     # then browse https://localhost
 
 ## Verification state
 
