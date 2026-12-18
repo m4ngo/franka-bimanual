@@ -10,14 +10,15 @@ created: 2026-12-18
 
 ## Open Questions
 
-### Q2: How code finds other code once moved
-- **Context:** 79 `sys.path` lines in 63 files. Four interpreters (`.venv`, `multi-fast/.venv`,
-  `.venv-sail`, `.venv-bspline`); only `.venv` has lerobot. Policy servers are launched by file path.
-- **Options:** (a) install the repo root editable into `.venv` as one workspace project whose
-  top-level folders are packages, so qualified imports work from any CWD; the three other
-  interpreters run `python -m` with the repo root as CWD (launchers `cd` there); (b) no install,
-  everything run as `python -m <part>.<module>` from the repo root.
-- **Recommendation:** (a).
+### Q3: Move the three submodules, or leave them where they are
+- **Context:** multi-fast, SAIL and B-Spline are git submodules with venvs built against their
+  current paths (`multi-fast/.venv`; `.venv-sail` and `.venv-bspline` hold editable installs of
+  `baselines/sail` and `baselines/bspline_policy`). Moving a submodule means, on deepblue after
+  updating: move or re-clone the submodule folder, and rebuild those three venvs.
+- **Options:** (a) move them with their part (`sysid/multi-fast`, `policy/sail`,
+  `policy/bspline_policy`), one-time rebuild; (b) leave all three at their current paths
+  (`multi-fast/` stays top-level, SAIL and B-Spline stay under a small `baselines/` folder).
+- **Recommendation:** (a): it is what the brief asks, and the rebuild is a one-time step.
 
 ## Watch List
 
@@ -39,6 +40,10 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 7 | Every plotting module (including `residual_wrapper/viz.py`, `sysid/{viz,_viz,aggregate_viz}.py`, `baselines/rollout_viz.py`) moves into the visualization folder under distinct names | One home for part 5 to build on; distinct names end the `viz` name clash | defaulted |
 | 8 | The three submodules move with their part (`multi-fast` under sysid, `sail` and `bspline_policy` under the policy folder) by `git mv`, editing only `.gitmodules` | The brief places multi-fast with sysid; nothing inside a submodule is edited | defaulted |
 | 9 | NUC-deployed modules keep their relative-or-flat import fallback | IDEA constraint | defaulted |
+| 11 | How code finds code: the repo root becomes an installable project (root `pyproject.toml` gains a `[build-system]` and a `packages.find` for `operate`, `calibration`, `policy`, `rollouts`, `sysid`, `viz`); it and `franka_config` are installed `--no-deps -e` into `.venv` and also into `.venv-sail`, `.venv-bspline` and `multi-fast/.venv`, so every script runs by path from any folder in every interpreter | User picked install; installing into the other three venvs too is one mechanism instead of launcher PYTHONPATH tricks | user (Q2) / defaulted (other venvs) |
+| 12 | The only sys.path edit left in the repo is one helper that puts multi-fast on the path (multi-fast cannot be a package: hyphenated, and its `utils` is imported top-level) | multi-fast's own code cannot be edited | defaulted |
+| 13 | A module may not share its name with a workspace package (`sysid/sysid.py` is renamed `sysid/run_sysid.py`), because running a file by path puts its folder first on sys.path | Otherwise `import sysid.x` from that script finds the file, not the package | defaulted |
+| 14 | A new stdlib-only checker, `tests/check_layout.py`, proves the move statically (imports resolve, no stray sys.path edits, no old paths) | This machine has no lerobot, so the real tests cannot run here | defaulted |
 | 10 | Hardware-operation scripts (teleop, record, replay, homing, NUC deploy, bring-up, device checks) get their own top-level `operate/`; `robot/` holds only the lerobot packages | Commands typed most often should be easiest to find | user |
 
 ## Spec
