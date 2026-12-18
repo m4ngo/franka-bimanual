@@ -45,6 +45,13 @@ class FramosCameraConfig(CameraConfig):
     blob_filter_radius_m: float = field(
         default_factory=lambda: _default("blob_filter_radius_m", 0.01)
     )
+    #: Table handling on the policy cloud (config/cameras.yaml).
+    below_table_filter: bool = field(default_factory=lambda: bool(_default("below_table_filter")))
+    table_margin_m: float = field(default_factory=lambda: float(_default("table_margin_m")))
+    table_band_keep_fraction: float = field(
+        default_factory=lambda: float(_default("table_band_keep_fraction"))
+    )
+    table_surface_m: float = field(default_factory=fc.worktable_surface_m)
     # Populated from config/cameras.yaml by for_camera(); the bare defaults are
     # deliberately inert so an unconfigured camera can't silently deproject into
     # a plausible-looking but wrong world pose.

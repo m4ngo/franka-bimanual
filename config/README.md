@@ -63,10 +63,11 @@ alternate rig without editing tracked files.
   `world.calib_origin_in_world`. That single transform is the *only* place the
   board-to-world offset is expressed; the calibration script has no origin knob,
   so moving the world origin never invalidates a calibration.
-- **There are exactly two limit layers.** `worktable_brake` bounds *where* the
-  workstation may command the EE; `torque.limits` bounds *what reaches the
-  joints*. Nothing else in this directory rescales a goal, a delta, or a
-  torque, and a third envelope is a regression — the previous six overlapping
+- **There are exactly three limit layers.** `ee_pos_lead` and `worktable_brake`
+  bound *where* the workstation may command the EE; `torque.limits.ee_force_max_n`
+  / `ee_moment_max_nm` cap the OSC's hand wrench; `torque.limits` joint clamp and
+  rate bound *what reaches the joints*. Nothing else in this directory rescales a
+  goal, a delta, or a torque, and a fourth envelope is a regression — the previous six overlapping
   ones are why a gain change could stop mattering with nothing in the log to
   say where.
 - **The worktable floor is world-frame.** `world.worktable.height_m` is a single

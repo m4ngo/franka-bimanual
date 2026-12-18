@@ -22,8 +22,8 @@ DEST="${TILLICUM_DEST:-$TILLICUM_USER@tillicum.hyak.uw.edu:/gpfs/scrubbed/$TILLI
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 RSYNC=(rsync -a --mkpath --partial --info=progress2)
 if [[ "$DEST" == *:* ]]; then
-    # One login (password + Duo) serves every rsync here and in later runs for
-    # 30 min; Tillicum drops new logins that arrive right after one another.
+    # One login (password + Duo) serves every rsync here and in later runs until
+    # it sits idle 30 min; Tillicum drops new logins that arrive right after one another.
     mkdir -p "$HOME/.ssh"
     RSYNC+=(-e "ssh -o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-%C -o ControlPersist=30m")
 fi

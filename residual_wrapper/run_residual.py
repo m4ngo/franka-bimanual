@@ -30,6 +30,7 @@ import sys
 import termios
 import time
 import tty
+from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -73,7 +74,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import franka_config as fc  # noqa: E402
 from baselines import run_record as rr  # noqa: E402
-from baselines.force_log import ForceLog, WrenchTrace, note as force_note  # noqa: E402
+from baselines.force_log import (ForceLog, SaturationLog, SaturationTrace,  # noqa: E402
+                                 WrenchTrace, note as force_note)
+from baselines.lerobot_inference import rtc_guide  # noqa: E402
 from baselines.rollout_common import Episode, environment, frames_in_progress  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -92,7 +95,7 @@ def _stdin_key_pressed() -> bool:
 
 
 def _read_key() -> str:
-    """'right', 'left', 'ctrl_c' or ''. The caller holds stdin in raw mode."""
+    """'right', 'left', 'up', 'ctrl_c' or ''. The caller holds stdin in raw mode."""
     time.sleep(0.03)  # let the whole escape sequence arrive
     # os.read, not sys.stdin.read: the text buffer would swallow the CSI tail bytes.
     data = os.read(sys.stdin.fileno(), 16)
@@ -102,6 +105,8 @@ def _read_key() -> str:
         return "right"
     if data.startswith((b"\x1b[D", b"\x1bOD")):
         return "left"
+    if data.startswith((b"\x1b[A", b"\x1bOA")):
+        return "up"
     return ""
 
 
@@ -128,7 +133,7 @@ def _wait_for_right_arrow() -> None:
 
 
 def _verdict(elapsed_s: float, episode_time_s: float | None) -> str | None:
-    """'timeout', the operator's 'success' (RIGHT) or 'failure' (LEFT), else None."""
+    """'timeout', the operator's 'success' (RIGHT), 'failure' (LEFT) or 'retry' (UP), else None."""
     if episode_time_s is not None and elapsed_s >= episode_time_s:
         return "timeout"
     if not _stdin_key_pressed():
@@ -136,7 +141,7 @@ def _verdict(elapsed_s: float, episode_time_s: float | None) -> str | None:
     key = _read_key()
     if key == "ctrl_c":
         raise KeyboardInterrupt
-    return {"right": "success", "left": "failure"}.get(key)
+    return {"right": "success", "left": "failure", "up": "retry"}.get(key)
 
 
 # ---------------------------------------------------------------------------
@@ -199,6 +204,20 @@ def _check_base(base_policy, controller, args) -> str:
         raise SystemExit(
             f"{args.base_policy}: needs {missing}, and rig {args.rig} has cameras "
             f"{sorted(controller.cameras)}. Pass the --rig it was recorded on.")
+    if getattr(args, "rtc", False) and (space != "EE_POS"
+                                        or getattr(cfg, "type", None) != "diffusion"):
+        raise SystemExit(f"--rtc plans a diffusion base's absolute targets; {args.base_policy} "
+                         f"is a {getattr(cfg, 'type', '?')} policy on {space} actions")
+    if getattr(args, "horizons", None):
+        if space != "EE_POS" or getattr(cfg, "type", None) != "diffusion":
+            raise SystemExit(f"--exec-horizon / --base-exec-horizon re-anchor a diffusion base's "
+                             f"absolute targets; {args.base_policy} is a "
+                             f"{getattr(cfg, 'type', '?')} policy on {space} actions")
+        # The last query before a re-plan reads n_action_steps rows from offset base_h - 1.
+        most = cfg.horizon - (base_policy.n_obs_steps - 1) - base_policy.n_action_steps + 1
+        if args.horizons[1] > most:
+            raise SystemExit(f"--base-exec-horizon is at most {most}: the base plans {cfg.horizon} "
+                             f"steps and each query needs {base_policy.n_action_steps} of them")
     return space
 
 
@@ -254,7 +273,8 @@ class ChunkPlanner:
 
     def __init__(self, controller, base_policy, residual: ResidualPolicy | None,
                  proprio_frame: str = "world", sim_convention: bool = True,
-                 dump_dir: Path | None = None, latency_debug: bool = False) -> None:
+                 dump_dir: Path | None = None, latency_debug: bool = False,
+                 rtc_beta: float | None = None) -> None:
         self.controller = controller
         self.base = base_policy
         self.chunk_relative = base_policy.chunk_relative
@@ -263,16 +283,36 @@ class ChunkPlanner:
         self.sim_convention = sim_convention
         self.dump_dir = dump_dir
         self.latency_debug = latency_debug
+        self.rtc_beta = rtc_beta  # None: plain chunks; else real-time chunking, guided when > 0
+        self._prev: tuple[int, np.ndarray] | None = None  # (step, normalised sample) last planned
 
     def plan(self, window: list[dict], snap: Snapshot, gains: tuple[float, float],
-             index: int) -> Chunk:
-        """`gains` is the (kp, kd) in effect when snap was read; `index` names the dump file."""
+             index: int, step: int = 0, delay: int = 0,
+             base_chunk: np.ndarray | None = None) -> Chunk:
+        """`gains` is the (kp, kd) in effect when snap was read; `index` names the dump file.
+        `base_chunk`, absolute targets drawn earlier, skips the base and is anchored on snap.
+
+        With real-time chunking, snap is from `step` and the chunk's first row is for
+        `step + delay`; rtc_beta > 0 guides it to agree with the previous chunk where they overlap.
+        """
         if snap.kin is None:
             raise RuntimeError("no kinematic snapshot to anchor the chunk on; "
                                "get_observation() must precede inference")
         t0 = time.perf_counter()
         start_pos = self._pos_now()
-        base_chunk = self.base.infer(window)
+        if base_chunk is not None:
+            pass
+        elif self.rtc_beta is None:
+            base_chunk = self.base.infer(window)
+        else:
+            start = self.base.n_obs_steps - 1 + delay  # the sample's first row is a step before snap's
+            guide = {}
+            if self.rtc_beta and self._prev is not None:
+                y, w = rtc_guide(self._prev[1], step - self._prev[0], frozen=start)
+                guide = dict(prefix=y, weights=w, beta=self.rtc_beta)
+            full, norm = self.base.sample(window, **guide)
+            self._prev = (step, norm)
+            base_chunk = full[start:start + self.base.n_action_steps]
         t_base = time.perf_counter()
 
         anchor_pos, anchor_quat = _pose(snap.kin)
@@ -317,6 +357,7 @@ class ChunkPlanner:
             self.plan(*args)
         with ThreadPoolExecutor(max_workers=1) as pool:
             pool.submit(self.plan, *args).result()
+        self._prev = None  # with --rtc-beta, every call after the first was guided
         self.base.reset()
         print(f"policy warmup done in {time.perf_counter() - t0:.1f}s")
 
@@ -371,8 +412,9 @@ class ChunkPlanner:
 class ChunkCursor:
     """The chunk being executed and the step within it."""
 
-    def __init__(self, chunk: Chunk, replaying: bool) -> None:
+    def __init__(self, chunk: Chunk, replaying: bool, n_exec: int = _CHUNK_EXEC) -> None:
         self.chunk = chunk
+        self.n_exec = n_exec
         # A replayed recording's own targets and gains drive the arm; its residual is shown only.
         self.rel = chunk.base_rel if replaying else chunk.total_rel
         self.poses = chunk.base_poses if replaying else chunk.total_poses
@@ -380,7 +422,7 @@ class ChunkCursor:
 
     @property
     def done(self) -> bool:
-        return self.i >= _CHUNK_EXEC
+        return self.i >= self.n_exec
 
     @property
     def target(self) -> np.ndarray:
@@ -392,6 +434,22 @@ class ChunkCursor:
         row = self.rel[self.i]
         return delta_action(target_to_delta(self.target, pos, quat),
                             gripper=float(row[6]), kp=float(row[7]), kd=float(row[8]))
+
+
+class GainFilter:
+    """A causal moving average of the commanded kp/kd over the last n steps, across chunks.
+
+    The actions are log-gain exponents (kp = default_kp * base^a), so this is a geometric
+    mean of the gains themselves.
+    """
+
+    def __init__(self, n: int) -> None:
+        self.kp, self.kd = deque(maxlen=n), deque(maxlen=n)
+
+    def apply(self, action: dict) -> None:
+        self.kp.append(action["kp"])
+        self.kd.append(action["kd"])
+        action["kp"], action["kd"] = float(np.mean(self.kp)), float(np.mean(self.kd))
 
 
 def _record_chunk(recorder: EpisodeRecorder, chunk: Chunk) -> None:
@@ -615,21 +673,37 @@ def _run_episode(
     infer_lead: int = 1,
     ep: Episode | None = None,
     wrench: WrenchTrace | None = None,
+    saturation: SaturationTrace | None = None,
     latency_debug: bool = False,
     reanchor: bool = False,
+    rtc_delay: int | None = None,
+    rtc_beta: float = 0.0,
+    gain_smooth: int = 1,
+    horizons: tuple[int, int] | None = None,
 ) -> None:
     """One episode: a chunk every _CHUNK_EXEC steps, one EE_DELTA goal per step.
+
+    horizons (residual, base) queries the residual every `residual` steps and the
+    base every `base`. Between base queries the residual sees the stored base plan
+    from the current step on, anchored on the pose read now. None: both every
+    _CHUNK_EXEC steps, as below.
 
     infer_lead > 1 starts a chunk's inference that many steps before its first
     action, on a worker, overlapping the chunk still executing; 1 infers on the
     step that executes it. episode_time_s None runs until the operator stops it.
     reanchor offsets each new chunk from the pose read just before its first goal,
     not the observed one; a replay keeps its recorded targets.
+    rtc_delay (real-time chunking) infers each chunk after the first on a worker, from
+    the step rtc_delay before its first action, with that row planned for that step.
+    gain_smooth > 1 sends each step's kp/kd as the mean of the last that many commanded;
+    a replay keeps its recorded gains.
     """
     planner = ChunkPlanner(controller, base_policy, residual, proprio_frame,
-                           sim_proprio_convention, dump_dir, latency_debug)
-    infer_lead = int(np.clip(infer_lead, 1, _CHUNK_EXEC))
-    submit_at = _CHUNK_EXEC - infer_lead  # step within a chunk that submits the next one
+                           sim_proprio_convention, dump_dir, latency_debug,
+                           rtc_beta=rtc_beta if rtc_delay else None)
+    lead = int(np.clip(rtc_delay or infer_lead, 1, _CHUNK_EXEC))
+    prefetch = bool(rtc_delay) or lead > 1
+    submit_at = _CHUNK_EXEC - lead  # step within a chunk that submits the next one
     video = StepVideo(video_dir, video_stem, fps, video_cams or sorted(controller.cameras))
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="infer")  # policies are stateful
     pending: Future | None = None
@@ -637,7 +711,10 @@ def _run_episode(
     first_send: dict | None = None
     latency_events: list[dict] = []
     gains = (0.0, 0.0)  # (kp, kd) in effect when a step's observation is read
+    gain_filter = GainFilter(gain_smooth) if gain_smooth > 1 and not replaying else None
     chunks = 0
+    plan, plan_step = None, 0       # with horizons: the stored base trajectory and its step
+    base_ms, res_ms = [], []
     if dump_dir is not None:
         dump_dir.mkdir(parents=True, exist_ok=True)
     base_policy.reset()
@@ -663,8 +740,24 @@ def _run_episode(
                 video.write(snap.obs, step)
 
                 if cursor is None or cursor.done:
-                    if pending is None:
-                        chunk = planner.plan(base_policy.window(), snap, gains, chunks)
+                    n_exec = _CHUNK_EXEC
+                    if horizons is not None:
+                        res_h, base_h = horizons
+                        if plan is None or step - plan_step >= base_h:
+                            t_b = time.perf_counter()
+                            plan, _ = base_policy.sample(base_policy.window())
+                            plan_step = step
+                            base_ms.append((time.perf_counter() - t_b) * 1e3)
+                        j = step - plan_step
+                        row = base_policy.n_obs_steps - 1 + j  # the plan's row for this step
+                        chunk = planner.plan(base_policy.window(), snap, gains, chunks, step=step,
+                                             base_chunk=plan[row:row + base_policy.n_action_steps])
+                        res_ms.append(chunk.latency["residual_ms"])
+                        n_exec = min(res_h, base_h - j)
+                    elif pending is None:
+                        chunk = planner.plan(base_policy.window(), snap, gains, chunks, step=step)
+                        base_ms.append(chunk.latency["base_ms"])
+                        res_ms.append(chunk.latency["residual_ms"])
                     else:
                         t_wait = time.perf_counter()
                         chunk, pending = pending.result(), None
@@ -672,7 +765,7 @@ def _run_episode(
                     if reanchor and not replaying:
                         chunk = chunk.reanchored(controller.read_kinematic_state())
                     chunks += 1
-                    cursor = ChunkCursor(chunk, replaying)
+                    cursor = ChunkCursor(chunk, replaying, n_exec)
                     if latency_debug:
                         first_send = dict(chunk.latency, step=step, anchor_pos=chunk.anchor_pos)
                     if recorder is not None:
@@ -683,6 +776,8 @@ def _run_episode(
                 # The delta is computed against this read, and send_action composes on it.
                 kin_now = controller.read_kinematic_state()
                 action = cursor.action(kin_now)
+                if gain_filter is not None:
+                    gain_filter.apply(action)
                 t_send = time.perf_counter()
                 controller.send_action(action, anchor=kin_now)
                 stats.sent(t_send)
@@ -691,10 +786,13 @@ def _run_episode(
                     first_send = None
                 if wrench is not None:
                     wrench.sample(controller)
+                if saturation is not None:
+                    saturation.sample(controller)
 
                 # Only after the goal is on the wire: inference stays off the read -> write path.
-                if infer_lead > 1 and cursor.i == submit_at and pending is None:
-                    pending = pool.submit(planner.plan, base_policy.window(), snap, gains, chunks)
+                if prefetch and cursor.i == submit_at and pending is None:
+                    pending = pool.submit(planner.plan, base_policy.window(), snap, gains, chunks,
+                                          step=step, delay=rtc_delay or 0)
 
                 if recorder is not None:
                     _record_step(recorder, snap, cursor, action, controller=controller)
@@ -710,6 +808,13 @@ def _run_episode(
         finally:
             _drain(pending, pool)
             video.close()
+            if ep is not None and base_ms:
+                ep.notes["infer_ms"] = {
+                    "base_queries": len(base_ms), "residual_queries": len(res_ms),
+                    "base_median": round(float(np.median(base_ms)), 2),
+                    "base_max": round(float(np.max(base_ms)), 2),
+                    "residual_median": round(float(np.median(res_ms)), 2),
+                    "residual_max": round(float(np.max(res_ms)), 2)}
             if latency_debug:
                 summary = _latency_summary(latency_events)
                 logger.info("latency debug: %s", summary)
@@ -833,7 +938,13 @@ def _parameter_record(args) -> dict:
         "episode_time_s": args.episode_time_s,
         "task": args.task,
         "infer_lead": args.infer_lead,
+        "exec_horizon": args.horizons[0] if args.horizons else _CHUNK_EXEC,
+        "base_exec_horizon": args.horizons[1] if args.horizons else _CHUNK_EXEC,
         "reanchor": args.reanchor,
+        "rtc": args.rtc,
+        "rtc_delay": args.rtc_delay if args.rtc else None,
+        "rtc_beta": args.rtc_beta if args.rtc else None,
+        "gain_smooth": args.gain_smooth,
         "proprio_frame": args.proprio_frame,
         "sim_proprio_convention": not args.raw_proprio,
         "base_amp": args.base_amp,
@@ -869,7 +980,22 @@ class Run:
     record: rr.RunRecord
     forces: ForceLog
     dump_root: Path | None
+    saturation: SaturationLog | None = None
     dataset: LeRobotDataset | None = None
+
+
+def _saturation_log(run_dir: rr.RunDir, record: rr.RunRecord) -> SaturationLog:
+    """joint_saturation.npz beside force_profiles.npz, with the limits it is a ratio of."""
+    path = run_dir.path / "joint_saturation.npz"
+    record.set("outputs", joint_saturation=str(path))
+    return SaturationLog(path, {
+        "joint_torque_nm": fc.control("torque.limits.joint_torque_nm"),
+        "ee_force_max_n": fc.control("torque.limits.ee_force_max_n"),
+        "ee_moment_max_nm": fc.control("torque.limits.ee_moment_max_nm"),
+        "near_fraction": fc.control("torque.loop.profile_near_fraction"),
+        "window_law_ticks": fc.control("torque.loop.profile_window_law_ticks"),
+        "control_fps": fc.control_fps(),
+    })
 
 
 def _parse_args() -> argparse.Namespace:
@@ -928,6 +1054,25 @@ def _parse_args() -> argparse.Namespace:
                              "instead of the pose it was observed at, so the arm's motion "
                              "during inference (~35 ms) does not eat into the chunk's lead. "
                              "Ignored when replaying a dataset")
+    parser.add_argument("--rtc", action="store_true",
+                        help="Real-time chunking's timing (Black et al. 2025): infer each chunk "
+                             "after the first on a worker while the current one runs, and plan "
+                             "its rows for the steps they will run on. EE_POS diffusion bases "
+                             "only")
+    parser.add_argument("--rtc-delay", type=int, default=1,
+                        help="With --rtc: steps of each chunk that still run from the previous "
+                             "one while it is inferred. 1 fits when inference takes under one "
+                             "control period; scripts/check_rtc_sampler.py times it")
+    parser.add_argument("--rtc-beta", type=float, default=0.0,
+                        help="With --rtc: guide each chunk's denoising toward the previous "
+                             "chunk, capping the guidance weight at this (the paper's beta, "
+                             "5). 0 = no guidance: recipe-200k's prediction barely depends "
+                             "on the noisy sample, so guidance moved its chunks under 1 mm "
+                             "for 2.3x the inference time. check_rtc_sampler.py measures it")
+    parser.add_argument("--gain-smooth", type=int, default=1,
+                        help="Send each step's kp/kd as the mean of the last N commanded "
+                             "(a causal moving average across chunk boundaries, in the "
+                             "actions' log-gain units). 1 = off. Ignored when replaying")
     parser.add_argument("--base-amp", choices=("fp16", "bf16", "none"), default="fp16",
                         help="Autocast dtype for the base policy. Its cost is GPU compute, "
                              "not launch overhead, so precision is the lever that shrinks it: "
@@ -976,6 +1121,12 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--no-record", action="store_true",
                         help="skip the LeRobotDataset (manifest and episodes are always written)")
 
+    parser.add_argument("--exec-horizon", type=int, default=None,
+                        help="steps between residual queries (default: the whole chunk, "
+                             f"{_CHUNK_EXEC} here; the checkpoint's chunk_size for reach)")
+    parser.add_argument("--base-exec-horizon", type=int, default=None,
+                        help="steps between base queries (default: --exec-horizon, i.e. "
+                             "queried together). Not below --exec-horizon")
     reach = parser.add_argument_group("reach residual (FAST .zip checkpoint only; also "
                                       "reads --num-episodes, --device, --viz-stride)")
     reach.add_argument("--seed", type=int, default=0, help="curve sampling seed")
@@ -987,6 +1138,28 @@ def _parse_args() -> argparse.Namespace:
     reach.add_argument("--no-viz", action="store_true",
                        help="write episodes.hdf5 only, no episode HTML")
     args = parser.parse_args()
+    if args.rtc and (args.replay_dataset is not None or args.reanchor or args.infer_lead > 1):
+        parser.error("--rtc sets its own start and timing for each chunk: "
+                     "drop --replay-dataset, --reanchor and --infer-lead")
+    if args.gain_smooth < 1:
+        parser.error("--gain-smooth must be at least 1")
+    if args.rtc and not 1 <= args.rtc_delay < _CHUNK_EXEC:
+        parser.error(f"--rtc-delay must be 1..{_CHUNK_EXEC - 1}")
+    args.horizons = None
+    if Path(args.residual_policy or "").suffix != ".zip":
+        res_h = args.exec_horizon or _CHUNK_EXEC
+        base_h = args.base_exec_horizon or res_h
+        if not 1 <= res_h <= base_h:
+            parser.error("need 1 <= --exec-horizon <= --base-exec-horizon: every base query "
+                         "also queries the residual")
+        if res_h > _CHUNK_EXEC:
+            parser.error(f"--exec-horizon is at most {_CHUNK_EXEC}, the residual's chunk")
+        if (res_h, base_h) != (_CHUNK_EXEC, _CHUNK_EXEC):
+            if args.rtc or args.infer_lead > 1 or args.reanchor or args.replay_dataset:
+                parser.error("--exec-horizon / --base-exec-horizon plan on the loop thread from "
+                             "the pose read at each query: drop --rtc, --infer-lead, "
+                             "--reanchor and --replay-dataset")
+            args.horizons = (res_h, base_h)
     args.output_dir = None  # _build_dataset's root, set once the run directory exists
     return args
 
@@ -1079,15 +1252,17 @@ def _open_run(args, controller, base_action_space: str) -> tuple[rr.RunDir, rr.R
     return run_dir, record
 
 
-def _episode(args, run: Run, ep_idx: int, homed: bool) -> None:
+def _episode(args, run: Run, ep_idx: int, homed: bool) -> bool:
+    """Run one episode; False if the operator pressed UP to discard and retry it."""
     print(f"\r\nepisode {ep_idx + 1}/{args.num_episodes}: place the scene, "
           f"then press RIGHT ARROW to start\r", flush=True)
     _wait_for_right_arrow()
     print(f"\r\nrunning ({args.episode_time_s:.0f}s max). "
-          f"RIGHT = success, LEFT = failure, Ctrl-C = abort\r", flush=True)
+          f"RIGHT = success, LEFT = failure, UP = retry, Ctrl-C = abort\r", flush=True)
     ep = Episode(episode=ep_idx, homed=homed, started_at=rr.stamp(), exec_fps=float(args.fps))
     recorder = EpisodeRecorder() if args.viz_dir else None
     wrench = WrenchTrace(_ARM_KEY)
+    saturation = SaturationTrace(_ARM_KEY)
     t0 = time.perf_counter()
     try:
         _run_episode(
@@ -1107,15 +1282,29 @@ def _episode(args, run: Run, ep_idx: int, homed: bool) -> None:
             infer_lead=args.infer_lead,
             ep=ep,
             wrench=wrench,
+            saturation=saturation,
             latency_debug=args.viz_latency_debug,
             reanchor=args.reanchor,
+            rtc_delay=args.rtc_delay if args.rtc else None,
+            rtc_beta=args.rtc_beta,
+            gain_smooth=args.gain_smooth,
+            horizons=args.horizons,
         )
     finally:
-        _file_episode(args, run, ep, recorder, wrench, time.perf_counter() - t0)
+        if ep.verdict != "retry":
+            _file_episode(args, run, ep, recorder, wrench, time.perf_counter() - t0)
+            if run.saturation is not None:
+                run.saturation.add_trace(ep_idx, saturation)
+    if ep.verdict == "retry":
+        print(f"\r\nepisode {ep_idx}: RETRY; discarded, running it again\r", flush=True)
+        if run.dataset is not None:
+            run.dataset.clear_episode_buffer()
+        return False
     print(f"\r\nepisode {ep_idx}: {ep.verdict.upper()} in {ep.wall_time_s:.2f}s, "
           f"{ep.steps} steps{force_note(ep.ee_force_n)}\r", flush=True)
     if run.dataset is not None:
         run.dataset.save_episode()
+    return True
 
 
 def _file_episode(args, run: Run, ep: Episode, recorder: EpisodeRecorder | None,
@@ -1173,9 +1362,11 @@ def _run_episodes(args, run: Run, home_kwargs: dict) -> None:
         })
         print("homing...")
         homed = _home(run.controller, home_kwargs)
-        for ep_idx in range(args.num_episodes):
-            _episode(args, run, ep_idx, homed)
-            if ep_idx < args.num_episodes - 1:
+        ep_idx = 0
+        while ep_idx < args.num_episodes:
+            if _episode(args, run, ep_idx, homed):
+                ep_idx += 1
+            if ep_idx < args.num_episodes:
                 print("resetting environment — homing arm before next episode...")
                 homed = _home(run.controller, home_kwargs)
     except KeyboardInterrupt:
@@ -1199,7 +1390,8 @@ def main() -> None:
         # A different base, loop and record entirely; nothing below applies.
         import reach_residual
         reach_residual.run(args.residual_policy, args.num_episodes, args.seed, args.rig,
-                           args.policy, args.device, args.out, args.viz_stride, args.no_viz)
+                           args.policy, args.device, args.out, args.viz_stride, args.no_viz,
+                           args.exec_horizon, args.base_exec_horizon)
         return
     logging.basicConfig(level=logging.INFO, force=True)
     home_kwargs = _home_kwargs(args)
@@ -1212,12 +1404,13 @@ def main() -> None:
     try:
         base_policy, base_action_space = _load_base(args, controller)
         residual = _load_residual(args)
-        ChunkPlanner(controller, base_policy, residual, args.proprio_frame,
-                     not args.raw_proprio).warmup()
+        ChunkPlanner(controller, base_policy, residual, args.proprio_frame, not args.raw_proprio,
+                     rtc_beta=args.rtc_beta if args.rtc else None).warmup()
         dump_root = _open_dump_dir(args, residual)
         run_dir, record = _open_run(args, controller, base_action_space)
         run = Run(controller, base_policy, residual, run_dir, record,
-                  ForceLog(run_dir.force_profiles_path), dump_root)
+                  ForceLog(run_dir.force_profiles_path), dump_root,
+                  saturation=_saturation_log(run_dir, record))
         _run_episodes(args, run, home_kwargs)
     finally:
         controller.disconnect()

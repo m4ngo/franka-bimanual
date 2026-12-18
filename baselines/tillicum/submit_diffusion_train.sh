@@ -13,7 +13,8 @@
 # (rsync it there), or downloaded from the Hub if it is missing. The policy
 # lands in $CLUSTER_HOME/franka_data/policies/<repo_id>/diffusion/<name>.
 # Resubmitting the same command resumes from the last checkpoint, or does
-# nothing if the training finished. Anything after -- goes to lerobot-train.
+# nothing if the training finished. --after JOBID starts it once that job has
+# ended, to queue trainings one behind another. Anything after -- goes to lerobot-train.
 
 set -euo pipefail
 
@@ -23,7 +24,7 @@ SIF="${DIFFUSION_SIF:-$TILLICUM_ROOT/containers/lerobot-train.sif}"
 WORKSTATION_HOME="${WORKSTATION_HOME:-/home/franka}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 [ $# -ge 1 ] && [ "${1#-}" = "$1" ] || usage
 REPO_ID=$1
@@ -32,6 +33,7 @@ STEPS=""
 BATCH=64
 NAME=""
 POLICY_REPO=-
+AFTER=""
 APPLY=false
 PASS=()
 while [ $# -gt 0 ]; do
@@ -40,6 +42,7 @@ while [ $# -gt 0 ]; do
         --batch-size)     BATCH="$2"; shift 2 ;;
         --name)           NAME="$2"; shift 2 ;;
         --policy-repo-id) POLICY_REPO="$2"; shift 2 ;;
+        --after)          AFTER="$2"; shift 2 ;;
         --apply)          APPLY=true; shift ;;
         --)               shift; PASS=("$@"); break ;;
         *)                echo "unknown argument: $1" >&2; usage ;;
@@ -65,7 +68,7 @@ fi
 [ "$POLICY_REPO" = - ] || [ -n "${HF_TOKEN:-}" ] || echo "HF_TOKEN is not set; the push to $POLICY_REPO will fail" >&2
 
 LOG_DIR="$CLUSTER_HOME/franka_data/policies/$REPO_ID/diffusion/slurm_logs"
-cmd=(sbatch --job-name="diffusion-${REPO_ID##*/}"
+cmd=(sbatch --job-name="diffusion-${REPO_ID##*/}" ${AFTER:+--dependency=afterany:$AFTER}
      --output="$LOG_DIR/%x_%j.out"
      --export="ALL,SIF=$SIF,CLUSTER_HOME=$CLUSTER_HOME,WORKSTATION_HOME=$WORKSTATION_HOME,FRANKA_SRC=$FRANKA_SRC"
      "$HERE/train_diffusion.slurm" "$REPO_ID" "$STEPS" "$BATCH" "$NAME" "$POLICY_REPO" "${PASS[@]}")

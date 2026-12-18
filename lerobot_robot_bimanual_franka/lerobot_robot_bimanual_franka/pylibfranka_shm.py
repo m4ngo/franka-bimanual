@@ -104,7 +104,19 @@ S_LAMBDA_TRUNC = 56
 # libfranka's O_F_ext_hat_K: the estimated external wrench at the EE, force (N)
 # then torque (Nm), base frame. Also inside the existing block.
 S_F_EXT = slice(57, 63)
-STATE_SIZE = 64
+# Saturation profile, ControlLoop._profile_law_tick. Utilisation u = |tau + g| / the
+# joint clamp (torque.limits.joint_torque_nm); u > 1 is a clamp trip on that joint.
+# Counters are cumulative from the child's start; the caller diffs them per step.
+S_PROF = slice(64, 97)
+P_PEAK = slice(0, 9)        # peak over the last loop.profile_window_law_ticks: u(7), |F|/cap, |M|/cap
+P_LAW_TICKS = 9             # law ticks profiled
+P_OVER = slice(10, 17)      # law ticks with u_j > 1
+P_NEAR = slice(17, 24)      # law ticks with u_j > loop.profile_near_fraction
+P_CAP_F = 24                # law ticks the force cap bound
+P_CAP_M = 25                # law ticks the moment cap bound
+P_CAP_JOINT = slice(26, 33)  # wrench-cap ticks attributed to joint j (highest uncapped u)
+PROF_SIZE = 33
+STATE_SIZE = 104
 
 _TOTAL = GOAL_SIZE + STATE_SIZE
 _MAX_RETRY = 64

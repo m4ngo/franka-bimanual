@@ -24,6 +24,7 @@ import rpyc
 from numpy.typing import NDArray
 
 from .franka_jacobian import zero_jacobian
+from .pylibfranka_shm import PROF_SIZE
 
 logger = logging.getLogger(__name__)
 
@@ -48,11 +49,15 @@ TorqueSnapshot = tuple[NDArray, NDArray, NDArray]
 _ZERO_TAU = (np.zeros(NUM_JOINTS), np.zeros(NUM_JOINTS), np.zeros(NUM_JOINTS))
 # A server deployed before the wrench was published sends the first 49 floats.
 _BUNDLE_LEN = 55
+# One before the saturation profile (pylibfranka_shm.S_PROF) sends 55.
+_PROF_BUNDLE_LEN = _BUNDLE_LEN + PROF_SIZE
 
 
-def _unpack(bundle: tuple) -> tuple[KinematicSnapshot, int, TorqueSnapshot, NDArray | None]:
-    """Flat 55-float bundle: q(7) dq(7) pos(3) quat(4) twist(6) rec(1) tau x3(21)
-    wrench(6). The wrench is None from an older server."""
+def _unpack(bundle: tuple) -> tuple[KinematicSnapshot, int, TorqueSnapshot, NDArray | None,
+                                    NDArray | None]:
+    """Flat 88-float bundle: q(7) dq(7) pos(3) quat(4) twist(6) rec(1) tau x3(21)
+    wrench(6) profile(33, laid out by pylibfranka_shm.P_*). The wrench and profile
+    are None from an older server."""
     b = np.asarray(bundle, dtype=np.float64)
     q, pos = b[0:7], b[14:17]
     # J is not on the wire; rebuild it from the same q/ee_pos the server used.
@@ -60,7 +65,8 @@ def _unpack(bundle: tuple) -> tuple[KinematicSnapshot, int, TorqueSnapshot, NDAr
         q, b[7:14], zero_jacobian(q, ee_pos_base=pos), pos, b[17:21], b[21:27],
     )
     wrench = b[49:55] if len(b) >= _BUNDLE_LEN else None
-    return snap, int(b[27]), (b[28:35], b[35:42], b[42:49]), wrench
+    profile = b[_BUNDLE_LEN:_PROF_BUNDLE_LEN] if len(b) >= _PROF_BUNDLE_LEN else None
+    return snap, int(b[27]), (b[28:35], b[35:42], b[42:49]), wrench, profile
 
 
 class RobotDriver:
@@ -85,6 +91,8 @@ class RobotDriver:
         # libfranka's O_F_ext_hat_K from the same read; None until the server
         # publishes it (scripts/deploy_nuc_server.sh).
         self.last_wrench: NDArray | None = None
+        # Saturation profile from the same read; None from an older server.
+        self.last_profile: NDArray | None = None
 
         self._conn = rpyc.connect(
             server_ip,
@@ -114,7 +122,8 @@ class RobotDriver:
                 )
         if err is not None:
             logger.warning("RobotDriver(%s): %s", self.robot_ip, err)
-        snap, self.recovery_count, self.last_torques, self.last_wrench = _unpack(bundle)
+        (snap, self.recovery_count, self.last_torques, self.last_wrench,
+         self.last_profile) = _unpack(bundle)
         self._last_snap = snap
         return snap
 
@@ -321,6 +330,14 @@ class MultiRobotWrapper:
         """Estimated external wrench at the EE from that arm's last state read:
         force (N) then torque (Nm), base frame. None from an older server."""
         return self.drivers[name].last_wrench
+
+    def saturation_profile(self, name: str) -> tuple[NDArray, NDArray] | None:
+        """(q, profile) from that arm's last state read, the profile laid out by
+        pylibfranka_shm.P_*. None from an older server."""
+        d = self.drivers[name]
+        if d.last_profile is None or d._last_snap is None:
+            return None
+        return d._last_snap[0], d.last_profile
 
     def _gather(self, fn, names, timeout_s: float | None = None) -> dict[str, Any]:
         futs = [(n, self._pool.submit(fn, n)) for n in names]

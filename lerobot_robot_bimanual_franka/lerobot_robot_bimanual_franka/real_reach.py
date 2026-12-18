@@ -30,7 +30,7 @@ from scipy.spatial.transform import Rotation
 import franka_config as fc
 
 from .osc_torque_controller import resolve_gains
-from .real_reach_geometry import S, _home_key, base_to_world, sample_episode
+from .real_reach_geometry import S, base_to_world, reach_home_q, sample_episode
 
 MAX_WAYPOINTS = S.MAX_WAYPOINTS
 
@@ -152,7 +152,7 @@ class RealReach:
 			self.rng = np.random.default_rng(seed)
 		# home() takes one q per key prefix; the q itself is the PHYSICAL arm's.
 		q = {"l": None, "r": None}
-		q[self.k] = fc.home_q(key=_home_key(self.arm))
+		q[self.k] = reach_home_q(self.arm)
 		self.robot.home(home_q_left=q["l"], home_q_right=q["r"])
 		self._t_sent = None
 		pos, quat, _ = self._ee()

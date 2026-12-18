@@ -81,6 +81,10 @@ task:
   success_threshold_m: 0.03
   advance_threshold_m: 0.05
   max_episode_steps: 300
+  # home_poses/<name>.json every episode starts from; null = the default pose.
+  # The default leaves the EE under the sampling floor that worktable.height_m
+  # 1.03 derives (base z 0.254 against 0.348), so no curve can be drawn from it.
+  home_pose: home_pose_raised_19cm
   # Held for the whole episode. The base policy emits 0 in the gripper slot to
   # mean "no manipulation", but send_action reads {arm}_gripper as an ABSOLUTE
   # normalised position, so forwarding that 0 would drive the gripper shut on

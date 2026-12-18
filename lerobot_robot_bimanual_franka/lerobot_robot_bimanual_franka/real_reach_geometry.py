@@ -86,6 +86,11 @@ def _home_key(arm: str) -> str:
 	raise KeyError(f"arm {arm!r} is not in rig.yaml's bimanual_franka arm map {arms}")
 
 
+def reach_home_q(arm: str) -> np.ndarray:
+	"""The q every reach episode homes this arm to (reach.yaml task.home_pose)."""
+	return fc.home_q(fc.section("reach")["task"].get("home_pose"), key=_home_key(arm))
+
+
 def keep_out_sphere(arm: str) -> tuple[np.ndarray, float] | None:
 	"""World-frame (centre, radius) the curve may not enter, or None if disabled.
 

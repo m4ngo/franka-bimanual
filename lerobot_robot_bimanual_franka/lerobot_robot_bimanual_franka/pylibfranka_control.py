@@ -93,7 +93,13 @@ _CONTROL_DECIMATION = int(torque("loop.control_decimation"))
 # The ONE limit layer. osc.py's clip_torques plus the rate limit libfranka
 # mandates -- nothing else rescales tau anywhere in this stack.
 _TAU_LIMIT = np.asarray(JOINT_TORQUE_LIMITS, dtype=np.float64)
+# FR3 rating, what tau_j_range_violation checks. Read only by the fault log.
+_TAU_RATING = np.asarray(torque("limits.joint_rating_nm"), dtype=np.float64)
 _MAX_TORQUE_RATE = float(torque("limits.max_torque_rate_nm_s"))
+# Saturation profile (_profile_law_tick). Measures; never feeds back into tau.
+_INV_TAU_LIMIT = 1.0 / _TAU_LIMIT
+_PROFILE_WINDOW = int(torque("loop.profile_window_law_ticks"))
+_PROFILE_NEAR = float(torque("loop.profile_near_fraction"))
 
 # Measured on THIS arm (scripts/measure_joint_friction.py) at 0.10-0.20 rad/s.
 # What this assist must clear is BREAKAWAY, i.e. static friction, which is >= the
@@ -185,6 +191,7 @@ class ControlLoop:
     _prof_n = dict(_PROF_KEYS)
     _prev_t3 = 0.0
     _raw_tau = None
+    _gravity = None
 
     def __init__(self, robot_ip: str, channel: shm.ShmChannel):
         self.robot_ip = robot_ip
@@ -200,7 +207,9 @@ class ControlLoop:
         # deploy. Anything the law reads must arrive here by name.
         self.osc = OSCTorqueController(num_joints=NUM_JOINTS,
                                        uncouple_pos_ori=bool(torque("osc.uncouple_pos_ori")),
-                                       lambda_rcond=float(torque("osc.lambda_rcond")))
+                                       lambda_rcond=float(torque("osc.lambda_rcond")),
+                                       ee_force_max=float(torque("limits.ee_force_max_n")),
+                                       ee_moment_max=float(torque("limits.ee_moment_max_nm")))
         self.joint = JointImpedanceController(num_joints=NUM_JOINTS)
         self.control = None
         self.recovery_count = 0
@@ -211,10 +220,15 @@ class ControlLoop:
         # MODE_TORQUE window state. Counted like clamp_trips because a tripped window
         # means the row the caller is about to record is not a measurement.
         self.torque_trips = 0
+        # Saturation profile, published as shm.S_PROF.
+        self._sat = np.zeros(shm.PROF_SIZE)
+        self._sat_ring = np.zeros((_PROFILE_WINDOW, 9))
+        self._sat_i = 0
         self._tau_origin = np.zeros(NUM_JOINTS)
         self._tau_tripped = False
         self._last_tau = np.zeros(NUM_JOINTS)
         self._raw_tau = None
+        self._gravity = None
         self._last_J = None
         self._last_J_q = None
         # Set on re-arm: MODE_OSC must not resume driving toward the goal it held
@@ -270,13 +284,16 @@ class ControlLoop:
 
 
     @staticmethod
-    def _enforce_limits(tau, tau_prev, duration):
-        """The single limit layer: rate-limit against tau_J_d, then clamp.
+    def _enforce_limits(tau, tau_prev, duration, gravity):
+        """The single limit layer: rate-limit against tau_J_d, then clamp tau + gravity.
 
         Runs every tick in the response path, so it sees the fresh state even on
         the ticks the law is not recomputed. Nothing upstream or downstream of
         this rescales tau -- a gain that asks for more than the clamp reads as a
         saturated joint (clamp_trips), not as a silently shrunk control law.
+
+        The robot adds gravity after this, so the measured tau_J is tau + gravity;
+        the clamp bounds that sum, which is what tau_j_range_violation checks.
         """
         tau = np.nan_to_num(tau, nan=0.0, posinf=0.0, neginf=0.0)
         # Capped AT the 1 ms control period, never above it. libfranka grades
@@ -287,7 +304,40 @@ class ControlLoop:
         # rotor inertia made them large enough to trip it on every late tick.
         dt = min(float(duration.to_sec()), 1e-3)
         step = _MAX_TORQUE_RATE * max(dt, 1e-4)
-        return np.clip(np.clip(tau, tau_prev - step, tau_prev + step), -_TAU_LIMIT, _TAU_LIMIT)
+        tau = np.clip(tau, tau_prev - step, tau_prev + step)
+        return np.clip(tau, -_TAU_LIMIT - gravity, _TAU_LIMIT - gravity)
+
+    def _profile_law_tick(self):
+        """Per-joint clamp utilisation and wrench-cap attribution for this law tick.
+
+        Off the response path, after _compute_tau. A capped wrench is attributed to
+        the joint the UNcapped law would have loaded hardest against its clamp.
+        """
+        g = self._gravity
+        u = np.abs(self._raw_tau + g) * _INV_TAU_LIMIT
+        p = self._sat
+        p[shm.P_LAW_TICKS] += 1.0
+        p[shm.P_OVER] += u > 1.0
+        p[shm.P_NEAR] += u > _PROFILE_NEAR
+        row = self._sat_ring[self._sat_i]
+        self._sat_i = (self._sat_i + 1) % _PROFILE_WINDOW
+        row[:7] = u
+        osc = self.osc
+        w = osc.last_wrench_asked
+        if w is None:                                   # not an OSC tick
+            row[7] = row[8] = 0.0
+        else:
+            f, m = w[:3], w[3:]
+            row[7] = float(f @ f) ** 0.5 / osc.ee_force_max
+            row[8] = float(m @ m) ** 0.5 / osc.ee_moment_max
+            f_cap, m_cap = osc.last_cap
+            if f_cap or m_cap:
+                p[shm.P_CAP_F] += f_cap
+                p[shm.P_CAP_M] += m_cap
+                asked = self._raw_tau + osc.last_J.T @ (w - osc.last_wrench_sent)
+                p[shm.P_CAP_JOINT.start + int(np.argmax(np.abs(asked + g) * _INV_TAU_LIMIT))] += 1.0
+            osc.last_wrench_asked = None
+        p[shm.P_PEAK] = self._sat_ring.max(axis=0)
 
     def _compute_tau(self, state, goal):
         q = np.asarray(state.q, dtype=np.float64)
@@ -295,6 +345,8 @@ class ControlLoop:
         M = np.asarray(self.model.mass(state), dtype=np.float64).reshape(7, 7, order="F")
         M[_DIAG] += _ROTOR_INERTIA
         coriolis = np.asarray(self.model.coriolis(state), dtype=np.float64)
+        # Read by _enforce_limits; refreshed on law ticks, off the response path.
+        self._gravity = np.asarray(self.model.gravity(state), dtype=np.float64)
 
         mode = goal[shm.G_MODE]
         cmd_seq = goal[shm.G_CMD_SEQ]
@@ -432,6 +484,25 @@ class ControlLoop:
         self._prof_sum[key] += us
         self._prof_n[key] += 1
 
+    def _log_fault_state(self, state) -> None:
+        """One line per fault from the last state read before it. Diagnostic only."""
+        if state is None or self._gravity is None:
+            return
+        try:
+            tau_j = np.asarray(state.tau_J, dtype=np.float64)
+            sent = self._last_tau + self._gravity
+            ext = np.asarray(state.tau_ext_hat_filtered, dtype=np.float64)
+            dq = np.asarray(state.dq, dtype=np.float64)
+            j = int(np.argmax(np.abs(tau_j) / _TAU_RATING))
+            fmt = lambda v: np.round(v, 1).tolist()  # noqa: E731
+            logger.warning(
+                "fault state: J%d tau_J %.1f Nm (%.0f%% of %.0f rating), sent+g %.1f, dq %.2f | "
+                "tau_J %s sent+g %s ext %s dq %s | wrench caps %d, clamp trips %d",
+                j + 1, tau_j[j], 100 * abs(tau_j[j]) / _TAU_RATING[j], _TAU_RATING[j], sent[j], dq[j],
+                fmt(tau_j), fmt(sent), fmt(ext), fmt(dq), self.osc.wrench_cap_ticks, self.clamp_trips)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("fault state unavailable: %s", e)
+
     def _publish(self, state, q, dq):
         T = np.asarray(state.O_T_EE, dtype=np.float64).reshape(4, 4, order="F")
         J = self._jacobian(q, T[:3, 3])
@@ -447,6 +518,7 @@ class ControlLoop:
             shm.S_CLAMP_TRIPS: float(self.clamp_trips),
             shm.S_TORQUE_TRIP: float(self.torque_trips),
             shm.S_LAMBDA_TRUNC: float(self.osc.lambda_trunc_ticks),
+            shm.S_PROF: self._sat,
             shm.S_ALIVE: 1.0,
         })
 
@@ -463,6 +535,7 @@ class ControlLoop:
         logger.info("torque control armed on %s", self.robot_ip)
 
         tick, health_ts, worst_us = 0, time.monotonic(), 0.0
+        state = None
         while self.ch.goal[shm.G_RUNNING] != 0.0:
             try:
                 if self.control is None:
@@ -480,17 +553,19 @@ class ControlLoop:
                 # the limiter and the write sit between the state arriving and
                 # the command leaving.
                 tau = self._enforce_limits(
-                    self._raw_tau, np.asarray(state.tau_J_d, dtype=np.float64), duration)
+                    self._raw_tau, np.asarray(state.tau_J_d, dtype=np.float64), duration,
+                    self._gravity)
                 self._last_tau = tau
                 self.control.writeOnce(pylibfranka.Torques(tau.tolist()))
                 _t1 = time.perf_counter()
                 self._acc("resp", (_t1 - _t0) * 1e6)
 
                 # Everything below runs in the slack before the next state.
-                if np.any(np.abs(self._raw_tau) > _TAU_LIMIT):
+                if np.any(np.abs(self._raw_tau + self._gravity) > _TAU_LIMIT):
                     self.clamp_trips += 1
                 if tick % _CONTROL_DECIMATION == 0:
                     self._raw_tau = self._compute_tau(state, self._goal())[0]
+                    self._profile_law_tick()
                 _t2 = time.perf_counter()
                 self._acc("law", (_t2 - _t1) * 1e6)
                 if self._prev_t3:
@@ -515,8 +590,8 @@ class ControlLoop:
                     rate = float(getattr(state, "control_command_success_rate", 1.0))
                     log = logger.warning if rate < 0.95 else logger.info
                     log("success rate %.3f, worst response %.0f us, recoveries %d, "
-                        "clamp trips %d%s  [us mean/max: %s]", rate, worst_us,
-                        self.recovery_count, self.clamp_trips,
+                        "clamp trips %d, wrench caps %d%s  [us mean/max: %s]", rate, worst_us,
+                        self.recovery_count, self.clamp_trips, self.osc.wrench_cap_ticks,
                         "  <- MISSING DEADLINES" if rate < 0.95 else "",
                         " ".join(
                             f"{k}={self._prof_sum[k] / max(self._prof_n[k], 1):.0f}/{v:.0f}"
@@ -535,6 +610,7 @@ class ControlLoop:
                         pass
                 self.control = None
                 logger.warning("rt loop: %s", msg)
+                self._log_fault_state(state)
                 self.ch.state[shm.S_RECOVERY] = float(self.recovery_count)
                 time.sleep(0.001)
 

@@ -23,7 +23,7 @@ SETTLE_QDOT = fc.control("homing.settle_qdot_rad_s")  # home() is not done until
 LEAD_MARGIN = fc.control("homing.lead_margin")        # keeps the stall clamp off the ramp
 # Fraction of each joint's torque clamp that homing may spend on kp*lead + kd*qdot
 # together. Both terms scale with the speed, so this caps the speed per joint: the
-# wrist (kd 10 against a 20 Nm clamp) cannot be damped at MAX_QDOT at all, and a
+# wrist (kd 10 against an 11 Nm clamp) cannot be damped at MAX_QDOT at all, and a
 # saturated joint stops tracking the ramp and never converges.
 TAU_FRACTION = fc.control("homing.tau_fraction")
 

@@ -17,6 +17,7 @@ from functools import cached_property
 
 import franka_config as fc
 import numpy as np
+from scipy.spatial.transform import Rotation
 
 from lerobot.cameras.camera import Camera
 from lerobot.cameras.configs import CameraConfig
@@ -118,6 +119,7 @@ class BimanualFranka(Robot):
         # they add no limit layer -- they exist so a rollout can record what the
         # arm was commanded instead of an estimate of it.
         self._last_floor_rise = {}
+        self._last_lead_clip: dict[str, tuple[float, float]] = {}  # (m, rad) removed by clamp_lead
         self._last_osc_goal: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         self._last_osc_anchor: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 
@@ -421,8 +423,16 @@ class BimanualFranka(Robot):
         )
         raw = {arm: self._noise.pose(self._osc_goal(arm, action, kin[arm], ignore_action))
                for arm in self.active_arms}
-        goals = self.safety.shape_goal(raw)
-        self._last_floor_rise = {a : float(np.linalg.norm(goals[a][0] - raw[a][0])) for a in goals}
+        led = raw
+        if self.control_mode == ControlMode.EE_POS:
+            led = self.safety.clamp_lead(raw, {a: (kin[a][3], kin[a][4]) for a in raw})
+        self._last_lead_clip = {
+            a: (float(np.linalg.norm(led[a][0] - raw[a][0])),
+                float((Rotation.from_quat(led[a][1]) * Rotation.from_quat(raw[a][1]).inv()).magnitude()))
+            for a in raw
+        }
+        goals = self.safety.shape_goal(led)
+        self._last_floor_rise = {a : float(np.linalg.norm(goals[a][0] - led[a][0])) for a in goals}
         # After clip, fudge, the latched goal_ori, noise and the worktable screen:
         # the pose the arm was told to hold, which is what a sim replay has to
         # reproduce.
@@ -616,6 +626,12 @@ class BimanualFranka(Robot):
         torque (Nm), base frame. None for an arm whose NUC server predates it.
         Read-only diagnostics, like _last_osc_goal."""
         return {arm: self.robot_manager.ee_wrench(arm) for arm in self.active_arms}
+
+    @property
+    def last_saturation_profile(self) -> dict[str, tuple[np.ndarray, np.ndarray] | None]:
+        """Per arm, (q, the NUC's saturation profile) from the latest state read
+        (pylibfranka_shm.P_*). Read-only diagnostics, like last_ee_wrench."""
+        return {arm: self.robot_manager.saturation_profile(arm) for arm in self.active_arms}
 
     @property
     def base_in_world(self):

@@ -115,7 +115,7 @@ def our_pipeline(state, action_dpos_norm, action_drot_norm, a_kp, a_kd, goal_ori
         goal_r = goal_ori_held
     goal_p = np.array(state["ee_pos"]) + dpos
 
-    ctrl = OSCTorqueController(num_joints=7)
+    ctrl = OSCTorqueController(num_joints=7, ee_force_max=np.inf, ee_moment_max=np.inf)  # robosuite has no cap
     ctrl.set_goal(goal_p, goal_r.as_matrix(), kp, kd, np.array(state["q"]))
     tau = ctrl.run_controller(
         state["ee_pos"], state["ee_ori_mat"], state["ee_pos_vel"], state["ee_ori_vel"],

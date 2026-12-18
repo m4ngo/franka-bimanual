@@ -47,6 +47,7 @@ from .schema import (
     sim_world_alignment,
     teleop,
     worktable_height_m,
+    worktable_surface_m,
 )
 from .transforms import (
     Pose,
@@ -67,5 +68,5 @@ __all__ = [
     "policy", "profile", "profile_names", "quat_wxyz_to_matrix", "quat_wxyz_to_xyzw",
     "quat_xyzw_to_wxyz", "reload", "repo_root", "robot_base_in_world",
     "robot_base_in_world_verified", "section", "sim_ee_convention",
-    "sim_world_alignment", "teleop", "worktable_height_m",
+    "sim_world_alignment", "teleop", "worktable_height_m", "worktable_surface_m",
 ]

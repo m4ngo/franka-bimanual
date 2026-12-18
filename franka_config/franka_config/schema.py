@@ -50,6 +50,12 @@ def worktable_height_m() -> float:
 
 
 @lru_cache(maxsize=1)
+def worktable_surface_m() -> float:
+    """The real table top in WORLD frame Z; below the brake plane on this rig."""
+    return float(get("world.worktable.surface_m"))
+
+
+@lru_cache(maxsize=1)
 def sim_world_alignment() -> Pose:
     """Real world -> sim world. Identity when the alignment is disabled."""
     node = get("world.sim_alignment")

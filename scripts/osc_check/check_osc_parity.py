@@ -159,7 +159,8 @@ for trial in range(3):
         # failure. tests/test_osc_stack.py::test_lambda_conditioning_* covers it.
         ctrl = ours.OSCTorqueController(num_joints=7, uncouple_pos_ori=uncoupling,
                                         lambda_rcond=0.0,
-                                        cross_coupling_compensation=False)
+                                        cross_coupling_compensation=False,
+                                        ee_force_max=np.inf, ee_moment_max=np.inf)
         ctrl.set_goal(goal_pos, goal_ori, kp, kd, initial_joint)
         ours_tau = ctrl.run_controller(ee_pos, ee_mat, twist[:3], twist[3:], J, q, dq, M, C)
 

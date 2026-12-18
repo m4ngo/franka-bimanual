@@ -12,8 +12,8 @@ gello:
   smoothing: 0.99          # EMA alpha; 1.0 = no smoothing
   use_async: true
   devices:
-    left: {port: /dev/ttyUSB1}
-    right: {port: /dev/ttyUSB0}
+    right: {port: /dev/ttyUSB1}
+    left: {port: /dev/ttyUSB0}
 
 spacemouse:
   # These are robosuite osc_pose.json's output_max, so full deflection is

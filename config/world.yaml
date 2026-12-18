@@ -49,6 +49,9 @@ worktable:
   # surface. Moving to the true plane lowers the brake by that much, so the
   # effective stop is worktable.height_m + worktable_brake.distance_min_m.
   height_m: 1.03 # 0.905
+  # The real table top. height_m above is the brake plane, set higher on purpose;
+  # the point-cloud floor (cameras.yaml below_table_filter) uses this one.
+  surface_m: 0.945
   frame: world
 
 sim_alignment:

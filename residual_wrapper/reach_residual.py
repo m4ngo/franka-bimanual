@@ -19,6 +19,7 @@ run's actual trail.
 """
 
 import sys
+import time
 import warnings
 from datetime import datetime
 from pathlib import Path
@@ -139,26 +140,70 @@ def target_to_delta(target_pose: np.ndarray, obs: dict, env: RealReach) -> np.nd
     ])
 
 
+def rebase_chunk(slots: np.ndarray, anchor_pos: np.ndarray, anchor_rot: Rotation,
+                 obs: dict, env: RealReach) -> np.ndarray:
+    """Slots relative to `anchor` -> the same targets relative to the pose in `obs`.
+    Gains and gripper carry over unchanged."""
+    out = slots.copy()
+    pos = obs["robot0_eef_pos"].astype(np.float64)
+    out[:, 2:5] = slots[:, 2:5] + (anchor_pos - pos) / env.osc_output_max
+    rot = Rotation.from_rotvec(slots[:, 5:8] * env.osc_rot_output_max) * anchor_rot
+    out[:, 5:8] = (rot * Rotation.from_quat(obs["robot0_eef_quat"]).inv()).as_rotvec() \
+        / env.osc_rot_output_max
+    return out
+
+
+def residual_mag(model: FAST) -> float:
+    """The scale predict_diffused applies to the residual."""
+    if model.jumpstart == "curriculum":
+        return 1.0
+    return min(model.num_timesteps / model.residual_mag_schedule, 1.0)
+
+
 def run_episode(model: FAST, env: RealReach, recorder: ReachEpisodeRecorder,
                 viz_rec: EpisodeRecorder, ep: int, seed: int, base_only: bool,
-                floor: float, keep_out) -> dict:
-    """One episode, chunk by chunk; returns the last step's info."""
+                floor: float, keep_out, exec_horizon: int | None = None,
+                base_exec_horizon: int | None = None) -> dict:
+    """One episode, chunk by chunk; returns the last step's info.
+
+    The residual is queried every `exec_horizon` steps (None: the whole chunk),
+    the base every `base_exec_horizon` (None: with the residual). Between base
+    queries the residual sees the base plan's next chunk_size slots, re-expressed
+    relative to the pose measured now, as a fresh base chunk would be. env.step
+    holds the send period, so a query slower than one period delays the next
+    send rather than skipping it."""
     n_upcoming = int(model.observation_space["upcoming_waypoints"].shape[0])
     # Seeded per episode, so the base and residual variants of one episode draw
     # the same curve, and so do two runs with the same --seed.
     obs = env.reset(seed=(seed, ep))
     gains = np.zeros(2)          # normalised [a_kp, a_kd] in effect
     done, info = False, {}
+    infer_ms = []
     recorder.begin_reach(env, ep)
     viz_rec.record_reach_target(env.waypoints_world(), base_to_world(env.arm, env.goal))
     print(f"\nepisode {ep} ({'base' if base_only else 'residual'}): goal(base) "
           f"{np.round(env.goal, 3)}  world {np.round(base_to_world(env.arm, env.goal), 3)}")
+    chunk = int(model.chunk_size)
+    res_h = chunk if exec_horizon is None else exec_horizon
+    base_h = res_h if base_exec_horizon is None else base_exec_horizon
+    t, plan = 0, None
     while not done:
-        out = model.predict_diffused(policy_obs(env, obs, gains, n_upcoming),
-                                     deterministic=True, sample_base=base_only)
+        t0 = time.perf_counter()
+        pobs = policy_obs(env, obs, gains, n_upcoming)
+        if t % base_h == 0:
+            plan = model.sample_base_policy(pobs, return_numpy=True, full=True)[0].reshape(-1, 9)
+            plan_pos = obs["robot0_eef_pos"].astype(np.float64)
+            plan_rot = Rotation.from_quat(obs["robot0_eef_quat"])
+        j = t % base_h
+        base_now = plan[j:j + chunk] if j == 0 else rebase_chunk(plan[j:j + chunk], plan_pos,
+                                                                  plan_rot, obs, env)
+        out = model.get_combined_action(pobs, deterministic=True, sample_base=base_only,
+                                        residual_mag=residual_mag(model),
+                                        base_action_full=base_now.reshape(1, -1).astype(np.float32))
+        infer_ms.append((time.perf_counter() - t0) * 1e3)
         base = out["base_action"][0].reshape(-1, 9)
         final = out["final_action"][0].reshape(-1, 9)
-        # One anchor per chunk: the pose the base planned from.
+        # Every slot is relative to the pose this query read.
         anchor_pos = obs["robot0_eef_pos"].astype(np.float64)
         anchor_rot = Rotation.from_quat(obs["robot0_eef_quat"])
         base_poses = chunk_poses(base, anchor_pos, anchor_rot, env)
@@ -166,7 +211,9 @@ def run_episode(model: FAST, env: RealReach, recorder: ReachEpisodeRecorder,
         viz_rec.record_chunk(step=len(viz_rec), ee_pos=anchor_pos,
                              base_traj=base_poses[:, :3], total_traj=final_poses[:, :3],
                              base_traj_pose=base_poses, total_traj_pose=final_poses)
-        for k, (b, f) in enumerate(zip(base, final), start=1):
+        n_exec = min(res_h, base_h - j)
+        t += n_exec
+        for k, (b, f) in enumerate(zip(base[:n_exec], final[:n_exec]), start=1):
             seen = obs["robot0_eef_pos"]
             gains = np.array([f[1], f[0]])
             obs, _, done, info = env.step(target_to_delta(final_poses[k], obs, env),
@@ -178,8 +225,11 @@ def run_episode(model: FAST, env: RealReach, recorder: ReachEpisodeRecorder,
                            res_rotvec=(f[5:8] - b[5:8]) * env.osc_rot_output_max)
             if done:
                 break
+    info["infer_ms"] = np.array(infer_ms)
     print(f"  {'SUCCESS' if info.get('success') else 'timeout'} in {info['episode_steps']} "
-          f"steps, cursor {info['next_waypoint_idx']}/{env._curve_len}")
+          f"steps, cursor {info['next_waypoint_idx']}/{env._curve_len}, "
+          f"{len(infer_ms)} queries, median {np.median(infer_ms):.1f} ms, "
+          f"max {np.max(infer_ms):.1f} ms")
     return info
 
 
@@ -201,12 +251,31 @@ def save_html(viz_rec: EpisodeRecorder, path: Path, arm: str, base_only: bool, t
 
 
 def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
-        device: str, out: str, viz_stride: int, no_viz: bool) -> None:
+        device: str, out: str, viz_stride: int, no_viz: bool,
+        exec_horizon: int | None = None, base_exec_horizon: int | None = None) -> None:
     variants = VARIANTS[policy]
     arm = fc.profile(rig).arms["r"]
     # Before the arm: a bad checkpoint should fail here, not after homing.
     model = load_residual(checkpoint, device)
     cfg = model.cfg
+    chunk = int(cfg.base_policy.chunk_size)
+    exec_horizon = chunk if exec_horizon is None else int(exec_horizon)
+    if not 1 <= exec_horizon <= chunk:
+        raise ValueError(f"exec_horizon must be 1..{chunk} (the checkpoint's chunk_size)")
+    base_exec_horizon = exec_horizon if base_exec_horizon is None else int(base_exec_horizon)
+    # The residual always needs chunk_size base slots past the last re-query offset.
+    horizon = int(cfg.base_policy.prediction_horizon)
+    if not 1 <= base_exec_horizon <= horizon - chunk + 1:
+        raise ValueError(f"base_exec_horizon must be 1..{horizon - chunk + 1} "
+                         f"(prediction_horizon {horizon} - chunk_size {chunk} + 1)")
+    # Every base query also queries the residual; holding a residual chunk
+    # across base re-plans is not implemented.
+    if exec_horizon > base_exec_horizon:
+        raise ValueError(f"exec_horizon {exec_horizon} > base_exec_horizon {base_exec_horizon}: "
+                         f"the residual is re-queried with every base query, so this would "
+                         f"silently run the residual every {base_exec_horizon} step(s)")
+    print(f"residual queried every {exec_horizon} step(s), base every {base_exec_horizon}, "
+          f"chunk_size {chunk}")
     print(f"residual {checkpoint}: {model.num_timesteps} steps, "
           f"goal_mode={cfg.base_policy.goal_mode}, residual_mag={model.residual_mag}, "
           f"gains_mag={model.gains_mag}; running {' then '.join(variants)} per episode")
@@ -234,6 +303,7 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
         meta = {**run_metadata(arm, seed), "residual": {
             "checkpoint": str(Path(checkpoint).resolve()),
             "num_timesteps": int(model.num_timesteps), "policy": policy,
+            "exec_horizon": exec_horizon, "base_exec_horizon": base_exec_horizon,
             "cfg": {k: OmegaConf.to_container(cfg[k]) for k in ("base_policy", "policy", "reach")},
         }}
         results = []
@@ -246,10 +316,14 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
                 base_only = variant == "base"
                 viz_rec = EpisodeRecorder()
                 info = run_episode(model, env, recorder, viz_rec, ep, seed, base_only,
-                                   floor, keep_out)
+                                   floor, keep_out, exec_horizon, base_exec_horizon)
                 name, arrays, attrs, curve = recorder.finish_reach(info)
                 results.append((f"{name}_{variant}", arrays,
-                                {**attrs, **force_attrs(arrays), "policy": variant}, curve))
+                                {**attrs, **force_attrs(arrays), "policy": variant,
+                                 "exec_horizon": exec_horizon,
+                                 "base_exec_horizon": base_exec_horizon,
+                                 "infer_ms_median": float(np.median(info["infer_ms"])),
+                                 "infer_ms_max": float(np.max(info["infer_ms"]))}, curve))
                 if "ee_force" in arrays:
                     print(f"  {variant} episode {ep}{force_note(force_stats(arrays['ee_force']))}")
                 trace = flush(run_dir, results, meta, PRODUCER)

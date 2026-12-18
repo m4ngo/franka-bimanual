@@ -199,6 +199,18 @@ class Stepper:
         return bool(done)
 
 
+def demos_env(meta: dict) -> dict | None:
+    """The comparison_env the policy's training demos were recorded in, from its
+    server's handshake: a stamped file's, or the stock plant's for an unstamped
+    one. None when it cannot tell (pi05, or a training file not on this machine)."""
+    if meta.get("comparison_env"):
+        return meta["comparison_env"]
+    hdf5 = meta.get("training_hdf5")
+    if "comparison_env" in meta or (hdf5 and Path(hdf5).is_file()):
+        return sim_env.recorded_in(hdf5) or sim_env.stock_identity()
+    return None
+
+
 def sim_osc(backend: str, args) -> dict:
     """The backend's execution controller, as `comparison_env.osc_config` arguments.
 
@@ -470,6 +482,10 @@ def main() -> int:
                         "every rollout of one invocation can be summarised together")
     p.add_argument("--output-root", type=Path, default=None,
                    help=f"default {rr.DEFAULT_ROOT}")
+    p.add_argument("--plant", default=None,
+                   help="the plant to run, `default` (robosuite's own, with its own gripper) "
+                        "or a multi-fast cfg/plant fit; default the one the policy's demos "
+                        "were recorded on, else `default`")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--max-steps", type=int, default=None, help="default: the suite's own budget")
     p.add_argument("--render-resolution", type=int, default=None,
@@ -524,11 +540,12 @@ def main() -> int:
         i = sim_env.resolve_task(args.suite, args.task)
         name = sim_env.task_names(args.suite)[i]
         said = str(meta.get("train_dataset") or "")
-        expected = {f"{args.suite}/{sim_env.task_tag(i)}", f"{args.suite}/{name}",
-                    f"{args.suite}_{sim_env.comparison_plant()}/{sim_env.task_tag(i)}"}
+        expected = {f"{args.suite}/{sim_env.task_tag(i)}", f"{args.suite}/{name}"}
         if args.train_dataset:
             expected.add(args.train_dataset)
-        if said and said not in expected:
+        # A re-recorded or plant-named dataset: <suite>_<plant>/task_<i>.
+        plant_named = said.startswith(f"{args.suite}_") and said.endswith(f"/{sim_env.task_tag(i)}")
+        if said and said not in expected and not plant_named:
             p.error(f"the server on port {port} serves a policy trained on {said!r}, "
                     f"but this rollout is {args.suite} task {i} ({name}). Check --suite "
                     f"and --task against --ckpt; if they agree, another run's server is "
@@ -555,8 +572,10 @@ def main() -> int:
     except ValueError as exc:
         p.error(str(exc))
 
+    trained_in = demos_env(meta)
+    plant = args.plant or (trained_in or sim_env.stock_identity())["plant"]
     task = sim_env.SimTask(args.suite, args.task, seed=args.seed,
-                           resolution=resolution, controller=osc)
+                           resolution=resolution, controller=osc, plant=plant)
     budget = int(args.max_steps or task.max_steps)
     report = sim_env.osc_report(task.controller)
 
@@ -564,7 +583,6 @@ def main() -> int:
                         root=args.output_root or rr.DEFAULT_ROOT)
     record = rr.RunRecord(run_dir, args.backend, train_dataset, sweep=args.sweep_id)
     served = args.backend in SERVED
-    trained_in = meta.get("comparison_env") or sim_env.recorded_in(meta.get("training_hdf5"))
     if trained_in is not None and trained_in != task.identity:
         p.error(f"the policy's demos were recorded in {trained_in}, but this rollout runs in "
                 f"{task.identity}")
@@ -581,9 +599,8 @@ def main() -> int:
                simulator="libero/robosuite",
                plant=task.identity["plant"],
                comparison_env=task.identity,
-               plant_reason="multi-fast utils/envs/comparison_env.py, the environment "
-                            "regenerate_on_plant.py re-recorded the demos in and ZAP is "
-                            "evaluated in",
+               plant_reason="multi-fast utils/envs/comparison_env.py, on the plant the "
+                            "policy's demos were recorded on",
                controller=("plant" if not osc else "sim_osc"),
                controller_overrides=osc,
                osc=report,

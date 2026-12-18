@@ -74,6 +74,24 @@ request unguided and 53 ms guided (two denoiser passes) on an idle GPU, and
 140-150 ms while a LIBERO sweep shared it. A slow inference costs SAIL a held
 goal only once the current plan has run out (`plan_exhausted_s` in the notes).
 
+**`run_residual.py --rtc`** infers each chunk after the first on a worker thread
+while the current chunk runs, and plans its rows for the steps they will run on.
+This is real-time chunking's timing (arXiv 2506.07339). Without it, every chunk's
+first goal goes out about 35 ms after the observation it was planned from. Check
+the base first:
+
+```bash
+python scripts/check_rtc_sampler.py \
+    --ckpt ~/franka_data/policies/HuskyMango/filter-10-26-bowl-plate/diffusion/recipe-200k/checkpoints/200000/pretrained_model \
+    --dataset ~/franka_data/outputs/HuskyMango/filter-10-26-bowl-plate/20261027_145835-multifast/dataset
+```
+
+It prints the `--rtc-delay` that fits and whether RTC's guidance (`--rtc-beta`) is
+worth its cost. For `recipe-200k` it is not. That base's prediction barely depends
+on the noisy sample, so guidance moved its chunks by under 1 mm and raised
+inference from 18 to 41 ms. `--rtc` cannot be combined with `--infer-lead` or
+`--reanchor`.
+
 None of them takes an output path. Each works out which dataset its policy was
 trained on and files itself under that task automatically -- see **Where a run
 goes** below. Pass `--train-dataset <repo-id>` when a checkpoint predates the
@@ -215,7 +233,7 @@ it to the state bundle, and the workstation unpacks it
 latest state read: for SAIL and B-Spline that is the observation thread's, which
 their goals are sent on as their anchor, so the value repeats between camera
 frames ([`Dispatcher.send`](rollout_common.py#L458)), and `_run_episode` for
-`run_residual.py` ([run_residual.py:693](../residual_wrapper/run_residual.py#L693))
+`run_residual.py` ([run_residual.py:745](../residual_wrapper/run_residual.py#L745))
 and `run_residual_openpi.py`. The reach scripts (`real_reach_rollout.py` and
 `run_residual.py` with a FAST `.zip`) read it in `RealReach.step`
 ([real_reach.py:211](../lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/real_reach.py#L211)), with the end-of-period pose, and
@@ -358,8 +376,8 @@ demonstration.
 **B-Spline.** Every 1/200 s the loop requests a new spline if the current one
 ends within `predict_before_end` (0.1 s), time-aligns a new spline onto the old
 one, and sends the plan sampled at `t = elapsed * speed_up_times *
-origin_time_scale`. Nothing is sent before the first plan exists, and nothing
-bounds how far a goal may lead the arm. Upstream speeds its servo up with the
+origin_time_scale`. Nothing is sent before the first plan exists, and only the
+robot's EE_POS lead clamp (`ee_pos_lead`) bounds how far a goal may lead the arm. Upstream speeds its servo up with the
 plan for B-Spline rollouts (`set_ik_dt_scale(speed_up_times)`), so the arm
 trails a sped-up plan by the distance it trailed it at 1x, and leaves its motor
 stiffness alone. Here the OSC stays stock at every speed -- the controller the
@@ -462,10 +480,14 @@ covered by a check in scripts/check_baseline_rollout_offline.py.
    is amputated instead; leave it when it is and the label is commanded as a
    gripper position. The server derives this and refuses to claim a label the
    action width cannot hold.
-6. **`EE_POS` has no delta envelope, and that is faithful to osc.py.** A sped-up
-   plan leads the arm on purpose, and neither upstream bounds the lead, so
-   nothing here does either: `max_lead_m` / `max_lead_rad` in the episode row
-   are recorded, never acted on. They used to abort the episode at 0.15 m /
+6. **`EE_POS` goals are held within `ee_pos_lead` of the arm.** A sped-up
+   plan leads the arm on purpose, and neither upstream bounds the lead. Since
+   2026-11-05 the robot does (`safety.clamp_lead`, `ee_pos_lead` in
+   control.yaml, 0.05 m / 0.5 rad at the time), and the OSC caps the hand wrench
+   (`torque.limits.ee_force_max_n` / `ee_moment_max_nm`). Before that, 283 of 335
+   recorded B-Spline episodes and 36 of 67 SAIL episodes led by more than
+   0.05 m or 0.5 rad, so runs either side of that date are not like for like. `max_lead_m` / `max_lead_rad` in the episode row measure the
+   plan's lead before the clamp and are never acted on. They used to abort the episode at 0.15 m /
    0.5 rad, which cut B-Spline off on its first goal whenever the arm started
    away from the demonstrations (see the home check under **Running it**).
 7. **The policy's two observations are distinct snapshots, spaced as upstream

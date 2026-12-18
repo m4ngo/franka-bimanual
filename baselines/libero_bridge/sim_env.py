@@ -12,10 +12,11 @@ training frame and a rollout frame have to come out of the same code; a
 converter-only definition is how the two drift and the policy is quietly
 evaluated off-distribution.
 
-The env is multi-fast's utils/envs/comparison_env.py: the fitted plant, ZAP's
-gripper settings, the suite's start states and its settle -- the environment
-regenerate_on_plant.py re-recorded the demonstrations in, and the one ZAP is
-evaluated in, so every method is scored on one plant. The controller runs the
+The env is multi-fast's utils/envs/comparison_env.py, on the plant the policy's
+demonstrations were recorded on: a sysid fit with ZAP's gripper settings, which
+regenerate_on_plant.py re-records them in, or `default`, robosuite's own plant
+and gripper, where LIBERO's original demos come from. Either way the suite's
+start states and its settle are the same, so every method is scored alike. The controller runs the
 plant's gains unless a backend names its own execution controller
 (`SimTask(controller=...)`): SAIL's method is to replace the teleoperation
 controller with a stiff one at rollout, and its reached-pose targets are what
@@ -72,11 +73,12 @@ def _multi_fast_on_path() -> None:
         sys.path.insert(0, str(_MULTI_FAST))
 
 
-def comparison_plant() -> str:
-    """The plant comparison_env runs, which names a re-recorded task's dataset."""
+def stock_identity() -> dict:
+    """comparison_env's identity of robosuite's own plant and gripper, where
+    LIBERO's original demos were recorded."""
     _multi_fast_on_path()
-    from utils.envs.comparison_env import PLANT
-    return PLANT
+    from utils.envs import comparison_env
+    return comparison_env.identity(comparison_env.STOCK)
 
 
 def recorded_in(hdf5) -> dict | None:
@@ -166,7 +168,7 @@ class SimTask:
     def __init__(self, suite: str, task: str | int, *, seed: int = 0,
                  resolution: int = RENDER_RESOLUTION,
                  image_size=DEFAULT_IMAGE_SIZE, flip_images: bool = True,
-                 controller: dict | None = None) -> None:
+                 controller: dict | None = None, plant: str | None = None) -> None:
         _multi_fast_on_path()
         from libero.libero import benchmark, get_libero_path
         from libero.libero.envs import OffScreenRenderEnv
@@ -192,8 +194,9 @@ class SimTask:
         # robot from the same merged config.
         # ignore_done: the rollout owns the episode budget; robosuite would refuse step 1001.
         self._comparison_env = comparison_env
-        self._cc = comparison_env.controller_configs()
-        self.identity = comparison_env.identity()
+        plant = plant or comparison_env.PLANT
+        self._cc = comparison_env.controller_configs(plant)
+        self.identity = comparison_env.identity(plant)
         self.env = OffScreenRenderEnv(bddl_file_name=str(bddl),
                                       camera_heights=resolution,
                                       camera_widths=resolution,

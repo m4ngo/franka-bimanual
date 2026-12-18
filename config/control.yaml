@@ -66,6 +66,12 @@ worktable_brake:
     radius_m: 0.10
   distance_min_m: 0.01
 
+ee_pos_lead:
+  # EE_POS only: farthest an absolute goal may sit from the measured pose. Applied
+  # before the worktable floor, which wins. Distance and total rotation angle.
+  max_m: 0.1
+  max_rad: 1.0
+
 franka:
   num_joints: 7
   request_timeout_s: 5.0
@@ -209,7 +215,8 @@ torque:
     kp: [300.0, 300.0, 300.0, 300.0, 200.0, 150.0, 100.0]
     # 2*zeta*sqrt(kp*M) at zeta ~ 0.7, not the libfranka example values: those assume
     # the proximal joints' inertia and are discretely unstable on the wrist.
-    kd: [35.0, 35.0, 35.0, 35.0, 20.0, 10.0, 10.0]
+    # J5 20 -> 10 with the lowered wrist clamp: homing's speed budget is clamp / kd.
+    kd: [35.0, 35.0, 35.0, 35.0, 10.0, 10.0, 10.0]
     damping_ratio: 0.8
     # Cap on each joint's velocity-loop pole kd/M. Part of the law, not a screen:
     # stiffness stays un-weighted but damping then inherits the same tiny inertia, and
@@ -244,16 +251,25 @@ torque:
   # directions disagreed 43%, against 5% at 500 Hz.
   rotor_inertia_kg_m2: [1.25, 0.625, 0.417, 0.313, 0.125, 0.104, 0.0893] # [0.775, 0.760, 0.704, 0.757, 0.0774, 0.1078, 0.0863]
   limits:
-    # The ONLY bound on what reaches the joints: rate limit, then clamp, in the
-    # response path. Nothing else rescales tau.
-    joint_torque_nm: [87.0, 87.0, 87.0, 87.0, 30.0, 25.0, 20.0]
+    # Cap on the OSC's hand force and moment, before J^T, keeping their direction.
+    # Not in osc.py: pinned off in the parity tests. Counted as "wrench caps" in the
+    # NUC health line.
+    ee_force_max_n: 300.0
+    ee_moment_max_nm: 30.0
+    # FR3 rating (datasheet, URDF effort): what tau_j_range_violation checks the
+    # measured tau_J against. Not a clamp; the NUC's fault log reports against it.
+    joint_rating_nm: [87.0, 87.0, 87.0, 87.0, 12.0, 12.0, 12.0]
+    # The last bound on what reaches the joints: rate limit, then this clamp on
+    # tau_cmd + gravity, in the response path. Under the rating because at saturation
+    # the measured tau_J read 1-3 Nm past what was sent (J2, mario, 2026-11-05).
+    joint_torque_nm: [80.0, 80.0, 80.0, 80.0, 11.0, 11.0, 11.0]
     # libfranka rejects torque steps above its own rate limit and nothing enforces
     # it for us the way franka::limitRate does in the C++ examples.
     #
     # 800, not libfranka's own 1000: at 1000 there is ZERO margin, and the limiter
     # sizes its step as rate*dt with dt taken from the tick that just arrived -- so a
     # late tick BUYS a bigger allowed jump, which is exactly backwards.
-    max_torque_rate_nm_s: 800.0
+    max_torque_rate_nm_s: 900.0
 
   collision:
     # libfranka reflex thresholds, set at arming. Factory values are tuned for
@@ -351,6 +367,11 @@ torque:
     # Must stay a multiple of control_decimation, so publish lands on a law tick and
     # _publish's Jacobian hits the cache instead of always missing it.
     publish_decimation: 2
+    # Saturation profile (pylibfranka_control._profile_law_tick): the published peak
+    # covers this many law ticks, one policy step = 500 Hz / rates.control_fps.
+    profile_window_law_ticks: 25
+    # A joint counts as "near" its clamp above this fraction of torque.limits.joint_torque_nm.
+    profile_near_fraction: 0.9
     # A dead policy loop parks the arm instead of latching the last goal.
     stale_goal_timeout_s: 0.5
     gil_switch_interval_s: 5.0e-5
@@ -364,8 +385,8 @@ torque:
 homing:
   gripper_norm: 1.0
   # Must leave room for the SLOWEST joint's speed budget (homing.speed_budget()),
-  # not for the nominal max_qdot_rad_s. Joint 5 is the binding one at 0.48 rad/s --
-  # its 30 Nm clamp against kd 20 -- so a 1 rad move takes 2.1 s; at 0.30 rad/s and
+  # not for the nominal max_qdot_rad_s. Joints 5-7 bind at 0.35 rad/s -- the 11 Nm
+  # clamp against kd 10 -- so a 1 rad move takes 2.8 s; at 0.30 rad/s and
   # 5.0 home() reported "failed to converge" on a move that was still arriving.
   max_time_s: 6.0
   tol_rad: 0.05
@@ -425,6 +446,6 @@ noise:
   # (lerobot_record_homed_single_arm.py by default, --noise elsewhere). The robot
   # configs default every scale to 0.0. Added to the composed goal just before
   # dispatch, before the worktable screen; the recorded action stays clean.
-  pos_scale_m: 0.015      # EE_DELTA / EE_POS goal position
-  rot_scale_rad: 0.025    # EE_DELTA / EE_POS goal orientation
+  pos_scale_m: 0.01      # EE_DELTA / EE_POS goal position
+  rot_scale_rad: 0.03    # EE_DELTA / EE_POS goal orientation
   joint_scale_rad: 0.02   # JOINT_POS goal, per joint

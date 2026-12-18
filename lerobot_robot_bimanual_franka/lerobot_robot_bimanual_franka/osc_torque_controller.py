@@ -88,6 +88,10 @@ _LAMBDA_SCALE = np.array([1.0, 1.0, 1.0] + [LAMBDA_LENGTH_SCALE] * 3)
 # FR3/Panda datasheet continuous joint torque limits (Nm).
 JOINT_TORQUE_LIMITS = tuple(float(v) for v in torque("limits.joint_torque_nm"))
 
+# Hand force (N) and moment (Nm) caps on the decoupled wrench, before J^T.
+EE_FORCE_MAX = float(torque("limits.ee_force_max_n"))
+EE_MOMENT_MAX = float(torque("limits.ee_moment_max_nm"))
+
 # Joint-space impedance for JOINT_POS / home() / hold.
 DEFAULT_JOINT_KP = np.asarray(torque("joint_impedance.kp"), dtype=np.float64)
 DEFAULT_JOINT_KD = np.asarray(torque("joint_impedance.kd"), dtype=np.float64)
@@ -301,6 +305,14 @@ def nullspace_torques(
     return nullspace_matrix.T @ pose_torques
 
 
+def _cap_norm(v: np.ndarray, vmax: float) -> tuple[np.ndarray, bool]:
+    """Scale a 3-vector down to length vmax, keeping its direction."""
+    n = float(v @ v) ** 0.5
+    if n > vmax:
+        return v * (vmax / n), True
+    return v, False
+
+
 def clip_delta(delta_pos: np.ndarray, delta_rotvec: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Apply osc.py's effective per-step delta envelope.
 
@@ -330,8 +342,17 @@ class OSCTorqueController:
         nullspace_kp: float = DEFAULT_NULLSPACE_KP,
         lambda_rcond: float = LAMBDA_RCOND,
         cross_coupling_compensation: bool = CROSS_COUPLING_COMPENSATION,
+        ee_force_max: float = EE_FORCE_MAX,
+        ee_moment_max: float = EE_MOMENT_MAX,
     ) -> None:
         self.num_joints = int(num_joints)
+        # Pinned at inf in the parity harness: robosuite has no wrench cap.
+        self.ee_force_max = float(ee_force_max)
+        self.ee_moment_max = float(ee_moment_max)
+        # Law ticks on which either cap bound; read in the NUC health line.
+        self.wrench_cap_ticks = 0
+        self.last_wrench_asked = self.last_wrench_sent = self.last_J = None
+        self.last_cap = (False, False)
         self.uncoupling = bool(uncouple_pos_ori)
         self.nullspace_kp = float(nullspace_kp)
         # Per-instance for the same reason uncoupling is: the parity harness must be
@@ -453,6 +474,17 @@ class OSCTorqueController:
             )
         else:
             decoupled_wrench = lambda_full @ np.concatenate([desired_force, desired_torque])
+
+        # Read-only diagnostics for the saturation profile; nothing in the law reads them.
+        self.last_wrench_asked = decoupled_wrench
+        self.last_J = J_full
+        force, f_capped = _cap_norm(decoupled_wrench[:3], self.ee_force_max)
+        moment, m_capped = _cap_norm(decoupled_wrench[3:], self.ee_moment_max)
+        self.last_cap = (f_capped, m_capped)
+        if f_capped or m_capped:
+            self.wrench_cap_ticks += 1
+            decoupled_wrench = np.concatenate([force, moment])
+        self.last_wrench_sent = decoupled_wrench
 
         task_torque = J_full.T @ decoupled_wrench
         null_torque = (

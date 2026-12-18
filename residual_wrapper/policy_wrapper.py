@@ -97,6 +97,7 @@ class BasePolicy(ObservationHistory):
         self.path = self.core.path
         self.device = self.core.device
         self.n_obs_steps = self.core.n_obs_steps
+        self.n_action_steps = int(self.core.config.n_action_steps)  # rows infer() returns
         self.policy = self.core.policy
 
     def reset(self) -> None:
@@ -139,6 +140,10 @@ class BasePolicy(ObservationHistory):
     def infer(self, window: list[dict]) -> np.ndarray:
         """(T, 10) planned from `window` (ObservationHistory.window, oldest first)."""
         return self.core.infer_frames([_format_obs_for_policy(obs) for obs in window])
+
+    def sample(self, window: list[dict], **guide) -> tuple[np.ndarray, np.ndarray]:
+        """ChunkPolicy.sample on `window`: the whole trajectory, unnormalised and normalised."""
+        return self.core.sample([_format_obs_for_policy(obs) for obs in window], **guide)
 
 
 class Trajectory(ObservationHistory):

@@ -119,3 +119,74 @@ class WrenchTrace:
         self.force.append(w[:3].copy())
         self.torque.append(w[3:6].copy())
         self.t.append(time.perf_counter() - self.t0)
+
+
+class SaturationTrace:
+    """One real episode's joint-saturation samples, one per goal sent, like WrenchTrace.
+
+    Each sample is the NUC's profile (pylibfranka_shm.P_*) and the q of the same state
+    read. Counters arrive cumulative and are stored per step, so a step's row says how
+    many of the law ticks since the previous sample were over, near or wrench-capped.
+    """
+
+    def __init__(self, arm: str) -> None:
+        self.arm = arm
+        self.t0 = time.perf_counter()
+        self.q: list[np.ndarray] = []
+        self.prof: list[np.ndarray] = []
+        self.t: list[float] = []
+        self.missing = 0
+
+    def sample(self, controller) -> None:
+        got = controller.last_saturation_profile.get(self.arm)
+        if got is None:
+            self.missing += 1
+            return
+        q, prof = got
+        self.q.append(np.array(q, dtype=np.float64))
+        self.prof.append(np.array(prof, dtype=np.float64))
+        self.t.append(time.perf_counter() - self.t0)
+
+
+class SaturationLog:
+    """Every episode's SaturationTrace for one run, as joint_saturation.npz.
+
+    Per episode NNN: q_NNN (T,7); peak_NNN (T,9) = clamp utilisation u of joints 1-7
+    over the last policy step, then |F|/force cap and |M|/moment cap; law_ticks_NNN
+    (T,); over_NNN / near_NNN / cap_joint_NNN (T,7) per-step tick counts; cap_force_NNN /
+    cap_moment_NNN (T,); time_NNN (T,). Also the limits the ratios are taken against.
+    """
+
+    def __init__(self, path: Path, limits: dict) -> None:
+        self.path = Path(path)
+        self.arrays: dict[str, np.ndarray] = {k: np.asarray(v) for k, v in limits.items()}
+        self._warned = False
+
+    def add_trace(self, episode: int, trace: SaturationTrace) -> None:
+        if not trace.prof:
+            if trace.missing and not self._warned:
+                self._warned = True
+                logger.warning(
+                    "joint saturation not recorded: arm %r's NUC server does not publish "
+                    "the profile yet. Re-run scripts/deploy_nuc_server.sh for that NUC.",
+                    trace.arm)
+            return
+        p = np.stack(trace.prof)
+        # Per-step counts: the first sample has no predecessor, so it counts nothing.
+        d = np.diff(p, axis=0, prepend=p[:1])
+        k = f"{episode:03d}"
+        self.arrays.update({
+            f"q_{k}": np.stack(trace.q).astype(np.float32),
+            f"peak_{k}": p[:, 0:9].astype(np.float32),
+            f"law_ticks_{k}": d[:, 9].astype(np.int32),
+            f"over_{k}": d[:, 10:17].astype(np.int32),
+            f"near_{k}": d[:, 17:24].astype(np.int32),
+            f"cap_force_{k}": d[:, 24].astype(np.int32),
+            f"cap_moment_{k}": d[:, 25].astype(np.int32),
+            f"cap_joint_{k}": d[:, 26:33].astype(np.int32),
+            f"time_{k}": np.asarray(trace.t, dtype=np.float64),
+        })
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.stem + ".tmp.npz")
+        np.savez_compressed(tmp, **self.arrays)
+        tmp.replace(self.path)

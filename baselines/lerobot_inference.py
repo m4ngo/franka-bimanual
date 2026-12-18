@@ -29,6 +29,24 @@ logger = logging.getLogger(__name__)
 AMP_DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "none": None}
 
 
+def rtc_guide(prev: np.ndarray, shift: int, frozen: int) -> tuple[np.ndarray, np.ndarray]:
+    """Real-time chunking's guidance target and weights (Black et al. 2025, Eq. 5).
+
+    prev is the previous chunk's normalised sample, planned `shift` steps before this
+    one. The first `frozen` rows will have run before this chunk arrives (weight 1); the
+    weight then decays over the rows prev still covers, and is 0 past its end.
+    """
+    h = len(prev)
+    end = max(h - shift, 0)  # rows prev still covers
+    y = np.zeros_like(prev)
+    y[:end] = prev[shift:shift + end]
+    i = np.arange(h)
+    c = (end - i) / max(end - frozen + 1, 1)
+    w = np.where(i < frozen, 1.0, c * np.expm1(c) / (np.e - 1))
+    w[i >= end] = 0.0
+    return y, w
+
+
 class ChunkPolicy:
     """The checkpoint, its saved pre/post-processors, and one chunk per call.
 
@@ -52,6 +70,7 @@ class ChunkPolicy:
         self.config = cfg
         self.policy = get_policy_class(cfg.type).from_pretrained(path, config=cfg)
         self.policy.eval()
+        self.policy.requires_grad_(False)  # sample()'s guidance differentiates w.r.t. the sample only
         self.preprocessor, self.postprocessor = make_pre_post_processors(cfg, pretrained_path=path)
         self.n_obs_steps = int(getattr(cfg, "n_obs_steps", 1) or 1)
         self.policy.reset()
@@ -78,6 +97,68 @@ class ChunkPolicy:
         chunk = chunk.float().squeeze(0)
         return np.stack([self.postprocessor(chunk[i:i + 1]).squeeze(0).cpu().numpy()
                          for i in range(chunk.shape[0])])
+
+    def sample(self, frames: list[dict], prefix: np.ndarray | None = None,
+               weights: np.ndarray | None = None, beta: float = 5.0,
+               noise: torch.Tensor | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """The whole denoised trajectory from `frames`, (horizon, action_dim) unnormalised
+        and normalised; row n_obs_steps - 1 is the newest frame's step. Diffusion only.
+
+        With `weights`, every DDIM step is guided toward `prefix` (normalised, same shape)
+        as real-time chunking guides a flow policy (rtc_guide). DDIM is an Euler step of
+        the flow ODE in A = x / (sqrt(abar) + sqrt(1 - abar)), where the paper's guidance
+        weight min(beta, (1 - tau) / (tau r^2)) is min(beta, 1 / sqrt(abar (1 - abar))) and
+        its velocity correction is a correction of the predicted noise.
+        """
+        diffusion = getattr(self.policy, "diffusion", None)
+        if diffusion is None:
+            raise TypeError(f"{type(self.policy).__name__} is not a diffusion policy")
+        frames = [self._preprocess(obs) for obs in frames]
+        # Guided: no_grad, not inference_mode, whose tensors cannot be saved for the backward pass.
+        grad_off = torch.inference_mode if weights is None else torch.no_grad
+        with grad_off(), self._autocast():
+            self._replay(frames)
+            batch = {k: torch.stack(list(self.policy._queues[k]), dim=1)
+                     for k in frames[-1] if k in self.policy._queues}
+            cond = diffusion._prepare_global_conditioning(batch)
+            if weights is None:
+                out = self._denoise(diffusion, cond, None, None, beta, noise)
+        if weights is not None:
+            with self._autocast():
+                out = self._denoise(diffusion, cond, prefix, weights, beta, noise)
+        norm = out.float().squeeze(0)
+        rows = np.stack([self.postprocessor(norm[i:i + 1]).squeeze(0).cpu().numpy()
+                         for i in range(norm.shape[0])])
+        return rows, norm.cpu().numpy()
+
+    def _denoise(self, diffusion, cond: torch.Tensor, prefix: np.ndarray | None,
+                 weights: np.ndarray | None, beta: float, noise: torch.Tensor | None) -> torch.Tensor:
+        """diffusion.conditional_sample's DDIM loop, guided toward prefix where weights > 0."""
+        cfg, sched = diffusion.config, diffusion.noise_scheduler
+        dtype = next(diffusion.parameters()).dtype
+        x = noise if noise is not None else torch.randn(
+            (1, cfg.horizon, cfg.action_feature.shape[0]), dtype=dtype, device=self.device)
+        guided = weights is not None
+        if guided:
+            y = torch.as_tensor(prefix, dtype=dtype, device=self.device)[None]
+            w = torch.as_tensor(weights, dtype=dtype, device=self.device)[None, :, None]
+            abar = sched.alphas_cumprod.to(self.device)
+        sched.set_timesteps(diffusion.num_inference_steps)
+        for t in sched.timesteps:
+            ts = torch.full((1,), t, dtype=torch.long, device=self.device)
+            if guided:
+                xg = x.detach().requires_grad_(True)
+                eps = diffusion.unet(xg, ts, global_cond=cond)
+                a = abar[t]
+                x0 = (xg - (1 - a).sqrt() * eps) / a.sqrt()
+                g, = torch.autograd.grad(x0, xg, ((y - x0) * w).detach())
+                eps = eps.detach() - (a * (1 - a)).rsqrt().clamp(max=beta) * a.sqrt() * g
+            else:
+                with torch.no_grad():
+                    eps = diffusion.unet(x, ts, global_cond=cond)
+            with torch.no_grad():
+                x = sched.step(eps, t, x).prev_sample
+        return x
 
     def _preprocess(self, obs: dict) -> dict:
         batch = self.preprocessor(prepare_observation_for_inference(obs, self.device))

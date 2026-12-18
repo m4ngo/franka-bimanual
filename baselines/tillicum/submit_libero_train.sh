@@ -8,7 +8,8 @@
 #   bash submit_libero_train.sh libero_10 --steps 200000 --apply -- --extra --wandb
 #
 # --tasks takes indices, `<i>:<backend>` for one backend of a task; default
-# every task_<i> directory in the prep dir. Anything after -- goes to
+# every task_<i> directory in the prep dir. --max-running N lets at most N of
+# the array's trainings hold a GPU at once. Anything after -- goes to
 # baselines.libero_bridge.train. Resubmitting skips what has finished and
 # resumes what has not.
 
@@ -23,7 +24,7 @@ SIF="${SIF:-$TILLICUM_ROOT/containers/franka-baselines.sif}"
 WORKSTATION_HOME="${WORKSTATION_HOME:-/home/franka}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 [ $# -ge 1 ] && [ "${1#-}" = "$1" ] || usage
 SUITE=$1
@@ -31,6 +32,7 @@ shift
 TASKS=""
 BACKENDS="sail bspline"
 STEPS=""
+MAX_RUNNING=""
 APPLY=false
 PASS=()
 while [ $# -gt 0 ]; do
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
         --tasks)   TASKS="$2"; shift 2 ;;
         --backend) BACKENDS="$2"; shift 2 ;;
         --steps)   STEPS="$2"; shift 2 ;;
+        --max-running) MAX_RUNNING="$2"; shift 2 ;;
         --apply)   APPLY=true; shift ;;
         --)        shift; PASS=("$@"); break ;;
         *)         echo "unknown argument: $1" >&2; usage ;;
@@ -75,7 +78,7 @@ done
 [ "${#UNITS[@]}" -gt 0 ] || { echo "nothing to train" >&2; exit 1; }
 
 LOG_DIR="$HOST_PREP/slurm_logs"
-cmd=(sbatch --array="0-$((${#UNITS[@]} - 1))" --job-name="$SUITE"
+cmd=(sbatch --array="0-$((${#UNITS[@]} - 1))${MAX_RUNNING:+%$MAX_RUNNING}" --job-name="$SUITE"
      --output="$LOG_DIR/%x_%A_%a.out"
      --export="ALL,SIF=$SIF,CLUSTER_HOME=$CLUSTER_HOME,WORKSTATION_HOME=$WORKSTATION_HOME"
      "$HERE/train_libero.slurm" "$SUITE" "$STEPS" "$(IFS=,; echo "${UNITS[*]}")" "${PASS[@]}")

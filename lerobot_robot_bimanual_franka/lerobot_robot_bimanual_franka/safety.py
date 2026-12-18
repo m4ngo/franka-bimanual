@@ -1,10 +1,11 @@
-"""The one workstation-side screen: a hard floor under the commanded OSC goal.
+"""The one workstation-side screen: where an OSC goal may be commanded.
 
-`shape_goal` raises a goal position along world-up until the EE collision
-sphere's lowest point sits at or above `worktable.height_m + distance_min_m`.
-That is the whole layer. It is a pure (goal, pose) -> goal transform with no
-dependence on gains, measured velocity, or the previous step, so it cannot
-interact with a tuning sweep: changing kp/kd cannot move the floor.
+`clamp_lead` (EE_POS only) pulls an absolute goal back to within
+`ee_pos_lead.max_m` / `max_rad` of the measured pose. `shape_goal` then raises a
+goal position along world-up until the EE collision sphere's lowest point sits
+at or above `worktable.height_m + distance_min_m`. That is the whole layer. Both
+are pure (goal, pose) -> goal transforms with no dependence on gains, measured
+velocity, or the previous step, so neither can interact with a tuning sweep.
 
 It reasons in WORLD frame. The table is one plane shared by both arms, so each
 arm's goal is lifted through that arm's `robot_base_in_world` before being
@@ -26,10 +27,13 @@ Bimanual arm-repel is not implemented.
 
 import franka_config as fc  # type: ignore
 import numpy as np
+from scipy.spatial.transform import Rotation
 
 WORKTABLE_HEIGHT = fc.worktable_height_m()                             # m, WORLD-frame Z of the worktable surface
 EE_SPHERE = fc.default_ee_sphere()                                     # shared EE collision sphere; arms may override
 WORKTABLE_DISTANCE_MIN = fc.control("worktable_brake.distance_min_m")  # m, minimum clearance above the surface
+EE_POS_LEAD_MAX_M = float(fc.control("ee_pos_lead.max_m"))            # m, EE_POS goal distance from the measured TCP
+EE_POS_LEAD_MAX_RAD = float(fc.control("ee_pos_lead.max_rad"))         # rad, EE_POS goal rotation from the measured pose
 
 
 def _quat_xyzw_to_matrix(q_xyzw) -> np.ndarray:
@@ -103,6 +107,34 @@ class ActionSafetyScreen:
         if center_tool.any():
             center_base = center_base + _quat_xyzw_to_matrix(ee_quat_xyzw) @ center_tool
         return float(pose.apply(center_base)[2]) - self._ee_spheres[arm].radius_m
+
+    @staticmethod
+    def clamp_lead(
+        goals_by_arm: dict[str, tuple[np.ndarray, np.ndarray]],
+        poses_by_arm: dict[str, tuple[np.ndarray, np.ndarray]],
+    ) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+        """Pull each goal back to within `ee_pos_lead` of its arm's measured pose.
+
+        Position is scaled along the goal's own direction and orientation along its
+        own rotation axis, so a goal inside both bounds passes through unchanged.
+        Run before `shape_goal`, so the floor wins.
+        """
+        out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        for arm, (goal_pos, goal_quat) in goals_by_arm.items():
+            ee_pos, ee_quat = (np.asarray(v, dtype=np.float64) for v in poses_by_arm[arm])
+            goal_pos = np.asarray(goal_pos, dtype=np.float64)
+            goal_quat = np.asarray(goal_quat, dtype=np.float64)
+            offset = goal_pos - ee_pos
+            dist = float(np.linalg.norm(offset))
+            if dist > EE_POS_LEAD_MAX_M:
+                goal_pos = ee_pos + offset * (EE_POS_LEAD_MAX_M / dist)
+            ee_rot = Rotation.from_quat(ee_quat)
+            turn = (Rotation.from_quat(goal_quat) * ee_rot.inv()).as_rotvec()
+            angle = float(np.linalg.norm(turn))
+            if angle > EE_POS_LEAD_MAX_RAD:
+                goal_quat = (Rotation.from_rotvec(turn * (EE_POS_LEAD_MAX_RAD / angle)) * ee_rot).as_quat()
+            out[arm] = (goal_pos, goal_quat)
+        return out
 
     def shape_goal(
         self,

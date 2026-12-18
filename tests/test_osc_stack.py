@@ -160,6 +160,9 @@ class FakeModel:
     def coriolis(self, _state):
         return tuple(float(x) for x in self._C)
 
+    def gravity(self, _state):
+        return (0.0,) * 7
+
 
 def make_case(rng, ee_z=0.45):
     """A physically self-consistent state: pose from FK of q, SPD mass matrix."""
@@ -244,6 +247,10 @@ class _PassThroughSafety:
     def shape_goal(self, goals):
         return goals
 
+    @staticmethod
+    def clamp_lead(goals, poses):
+        return goals
+
 
 # Every config field that reaches the control path, at its sim value. Parity is
 # DEFINED at these, so anything tuned on the rig must be pinned here or the suite
@@ -317,9 +324,11 @@ def make_session(case, uncouple=True, friction_kc=0.0,
     # cross_coupling is pinned off for the same reason: it is a term robosuite does
     # not have at all, so with it on every parity case would compare two different
     # laws. test_cross_coupling_* below drive it deliberately.
+    # Wrench caps pinned off: robosuite has none. test_wrench_cap_* drives them.
     s.osc = OSCTorqueController(num_joints=7, uncouple_pos_ori=uncouple,
                                 lambda_rcond=lambda_rcond,
-                                cross_coupling_compensation=cross_coupling)
+                                cross_coupling_compensation=cross_coupling,
+                                ee_force_max=np.inf, ee_moment_max=np.inf)
     s.joint = srv.JointImpedanceController(num_joints=7)
     s._last_cmd_seq = -1.0
     s._goal_ts = 0.0
@@ -1156,11 +1165,47 @@ def test_torque_limits_are_the_only_thing_that_rescales_tau():
     assert set(inspect.signature(_srv._ArmSession.set_tuning).parameters) == {
         "self", "friction_kc"}
 
-    # No torque may be rescaled inside the law at all: _enforce_limits is the only
-    # place that is allowed to, and it runs in the response path.
+    # Inside the law, the wrench cap is the one rescale, and it must be counted.
     law = inspect.getsource(_osc_ctrl_mod.OSCTorqueController.run_controller)
     clips = [ln.strip() for ln in law.splitlines() if "np.clip" in ln]
     assert clips == [], f"unexpected torque rescale inside the law: {clips}"
+    caps = [ln.strip() for ln in law.splitlines() if "_cap_norm(" in ln]
+    assert len(caps) == 2 and all("decoupled_wrench" in c for c in caps), caps
+    assert "self.wrench_cap_ticks += 1" in law, "the wrench cap must be counted"
+
+
+def test_wrench_cap_keeps_direction_and_is_counted():
+    rng = np.random.default_rng(12)
+    case = make_case(rng)
+    J, M = case["J"], case["M"]
+    T = fk_chain(case["q"])[7]
+
+    def wrench(f_max, m_max, goal_dp, goal_dr):
+        osc = OSCTorqueController(num_joints=7, lambda_rcond=0.0,
+                                  ee_force_max=f_max, ee_moment_max=m_max)
+        osc.set_goal(T[:3, 3] + goal_dp, Rotation.from_rotvec(goal_dr).as_matrix() @ T[:3, :3],
+                     np.full(6, 1500.0), np.full(6, 2 * np.sqrt(1500.0)))
+        tau = osc.run_controller(
+            ee_pos=T[:3, 3], ee_ori_mat=T[:3, :3], ee_pos_vel=np.zeros(3),
+            ee_ori_vel=np.zeros(3), J_full=J, q=case["q"], dq=np.zeros(7), mass_matrix=M,
+            coriolis=np.zeros(7), use_nullspace=False)
+        return np.linalg.lstsq(J.T, tau, rcond=None)[0], osc.wrench_cap_ticks
+
+    big_p, big_r = np.array([0.05, -0.03, 0.04]), np.array([0.3, 0.2, -0.4])
+    free, n_free = wrench(np.inf, np.inf, big_p, big_r)
+    capped, n_cap = wrench(150.0, 15.0, big_p, big_r)
+    assert np.linalg.norm(free[:3]) > 150.0 and np.linalg.norm(free[3:]) > 15.0, "case too small"
+    assert np.isclose(np.linalg.norm(capped[:3]), 150.0) and np.isclose(np.linalg.norm(capped[3:]), 15.0)
+    for a, b in ((capped[:3], free[:3]), (capped[3:], free[3:])):
+        assert np.isclose(a @ b, np.linalg.norm(a) * np.linalg.norm(b)), "cap changed the direction"
+    assert (n_free, n_cap) == (0, 1)
+
+    small_p, small_r = np.array([0.002, 0.0, 0.0]), np.zeros(3)
+    a, n_a = wrench(150.0, 15.0, small_p, small_r)
+    b, _ = wrench(np.inf, np.inf, small_p, small_r)
+    assert np.allclose(a, b) and n_a == 0, "a wrench under the cap was changed"
+    return (f"|F| {np.linalg.norm(free[:3]):.0f} -> 150 N, "
+            f"|T| {np.linalg.norm(free[3:]):.1f} -> 15 Nm, direction kept")
 
 
 def test_bias_feedforward_is_a_plant_correction_not_a_command():
@@ -1418,9 +1463,9 @@ def test_homing_speed_budget_reaches_every_joint():
     # ...without asking for more torque than the joint has.
     assert np.all(tau_at_lead <= np.asarray(JOINT_TORQUE_LIMITS) * homing.TAU_FRACTION + 1e-9)
 
-    # And a full-scale move fits inside the default timeout with margin. Joint 5 is
-    # the binding one at 0.30 rad/s -- its 30 Nm clamp against kd 20 -- so 1 rad
-    # genuinely needs 3.3 s and homing.max_time_s has to leave room for it.
+    # And a full-scale move fits inside the default timeout with margin. Joints 5-7
+    # bind at 0.35 rad/s -- the 11 Nm clamp against kd 10 -- so 1 rad genuinely
+    # needs 2.8 s and homing.max_time_s has to leave room for it.
     import franka_config as fc_
 
     max_time_s = fc_.control("homing.max_time_s")
@@ -1710,16 +1755,22 @@ def test_torque_limit_and_rate_limit():
             return 1e-3
 
     huge = np.array([500.0, -500, 500, -500, 500, -500, 500])
-    out = srv.ControlLoop._enforce_limits(huge, np.zeros(7), _Dur())
+    g0 = np.zeros(7)
+    out = srv.ControlLoop._enforce_limits(huge, np.zeros(7), _Dur(), g0)
     assert np.all(np.abs(out) <= 1.0 + 1e-12), "rate limit not applied from tau_prev=0"
-    out2 = srv.ControlLoop._enforce_limits(huge, huge, _Dur())
+    out2 = srv.ControlLoop._enforce_limits(huge, huge, _Dur(), g0)
     assert np.all(np.abs(out2) <= srv._TAU_LIMIT + 1e-9), "per-joint clamp not applied"
-    nan = srv.ControlLoop._enforce_limits(np.full(7, np.nan), np.zeros(7), _Dur())
+    nan = srv.ControlLoop._enforce_limits(np.full(7, np.nan), np.zeros(7), _Dur(), g0)
     assert np.all(np.isfinite(nan)), "NaN torque not sanitised"
-    # The clamp is the datasheet limit itself: no safety factor in between, so
-    # what the log calls a clamp trip is the joint's real ceiling.
+    # The robot adds gravity after the clamp, so the clamp must bound tau + g.
+    g = np.array([0.0, -50.0, 1.0, 21.0, 0.8, 2.2, 0.0])
+    out3 = srv.ControlLoop._enforce_limits(huge, huge, _Dur(), g)
+    assert np.all(np.abs(out3 + g) <= srv._TAU_LIMIT + 1e-9), "clamp ignores gravity"
+    assert np.allclose(np.abs(out3 + g), srv._TAU_LIMIT), "clamp narrower than the limit"
     from lerobot_robot_bimanual_franka.osc_torque_controller import JOINT_TORQUE_LIMITS
     assert np.allclose(srv._TAU_LIMIT, JOINT_TORQUE_LIMITS)
+    # Measured tau_J overshoots what was sent, so the clamp must sit under the rating.
+    assert np.all(srv._TAU_LIMIT < srv._TAU_RATING), "clamp has no margin under the FR3 rating"
 
 
 def test_worktable_brake_never_commands_below_the_floor():
@@ -1733,6 +1784,36 @@ def test_worktable_brake_never_commands_below_the_floor():
     # sphere sits, and the arm's base pose lifts it into world.
     bottom = robot.safety.sphere_bottom_world_z("r", goal_pos, goal_quat)
     assert bottom >= robot.safety.goal_z_floor - 1e-12
+
+
+def test_ee_pos_goal_stays_within_lead_of_the_arm():
+    from lerobot_robot_bimanual_franka.safety import EE_POS_LEAD_MAX_M, EE_POS_LEAD_MAX_RAD
+    case = make_case(np.random.default_rng(9), ee_z=0.6)
+    r0 = Rotation.from_matrix(case["R"])
+
+    def dispatched(offset, turn):
+        p = case["ee_pos"] + np.asarray(offset)
+        q = (Rotation.from_rotvec(turn) * r0).as_quat()
+        robot = make_robot(case, mode=ControlMode.EE_POS, safety=True)
+        robot.send_action({"r_x": p[0], "r_y": p[1], "r_z": p[2], "r_qx": q[0], "r_qy": q[1],
+                           "r_qz": q[2], "r_qw": q[3], "r_gripper": 0.0, "kp": 0.0, "kd": 0.0})
+        gp, gq = robot.robot_manager.osc_goals[-1]["r"][:2]
+        return gp - case["ee_pos"], (Rotation.from_quat(gq) * r0.inv()).as_rotvec(), robot
+
+    far_p, far_r = np.array([0.18, 0.0, 0.24]), np.array([0.6, 0.0, 1.9])
+    dp, dr, robot = dispatched(far_p, far_r)
+    assert np.allclose(dp, far_p * EE_POS_LEAD_MAX_M / np.linalg.norm(far_p)), dp
+    assert np.allclose(dr, far_r * EE_POS_LEAD_MAX_RAD / np.linalg.norm(far_r)), dr
+    clip_m, clip_rad = robot._last_lead_clip["r"]
+    assert np.isclose(clip_m, np.linalg.norm(far_p) - EE_POS_LEAD_MAX_M)
+    assert np.isclose(clip_rad, np.linalg.norm(far_r) - EE_POS_LEAD_MAX_RAD)
+
+    unit = lambda v: np.asarray(v) / np.linalg.norm(v)  # noqa: E731
+    near_p = 0.6 * EE_POS_LEAD_MAX_M * unit([0.05, -0.04, 0.05])
+    near_r = 0.6 * EE_POS_LEAD_MAX_RAD * unit([0.3, -0.2, 0.4])
+    dp, dr, robot = dispatched(near_p, near_r)
+    assert np.allclose(dp, near_p) and np.allclose(dr, near_r), "a goal inside the lead was moved"
+    assert np.allclose(robot._last_lead_clip["r"], 0.0, atol=1e-7)
 
 
 # --------------------------------------------------------------------------
@@ -2041,7 +2122,8 @@ def _wrench_at(q, drot, rcond, cross=False):
     J = zero_jacobian(q, ee_pos_base=T[:3, 3])
     M = sim_dynamics.mass_matrix(q)
     osc = OSCTorqueController(num_joints=7, uncouple_pos_ori=bool(cross),
-                              lambda_rcond=rcond, cross_coupling_compensation=cross)
+                              lambda_rcond=rcond, cross_coupling_compensation=cross,
+                              ee_force_max=np.inf, ee_moment_max=np.inf)
     osc.set_goal(T[:3, 3], Rotation.from_rotvec(drot).as_matrix() @ T[:3, :3],
                  np.full(6, 125.0), np.full(6, 2 * np.sqrt(125.0)))
     tau = osc.run_controller(
@@ -2133,6 +2215,55 @@ def test_lambda_conditioning_is_never_silent():
 
 
 
+
+def test_saturation_profile_measures_without_touching_tau():
+    """The profiler reads tau and the wrench; it must never change either. A capped
+    wrench is attributed to the joint the UNcapped law would have loaded hardest."""
+    import franka_config as fc_
+    window = fc_.control("torque.loop.profile_window_law_ticks")
+    law_hz = 1000 / fc_.control("torque.loop.control_decimation")
+    assert window == law_hz / fc_.control_fps(), "profile window is not one policy step"
+    assert _shm.S_PROF.stop <= _shm.STATE_SIZE and _shm.S_PROF.start >= _shm.S_F_EXT.stop
+    assert _shm.S_PROF.stop - _shm.S_PROF.start == _shm.PROF_SIZE
+
+    case = make_case(np.random.default_rng(12))
+    T = fk_chain(case["q"])[7]
+    goal = (T[:3, 3] + np.array([0.05, -0.03, 0.04]),
+            Rotation.from_matrix(Rotation.from_rotvec([0.3, 0.2, -0.4]).as_matrix() @ T[:3, :3]).as_quat(),
+            np.full(6, 1500.0), np.full(6, 2 * np.sqrt(1500.0)), None)
+    state = FakeState(case["q"], case["dq"], case["ee_pos"], case["R"])
+
+    def tau_at(f_max, m_max):
+        s = make_session(case)
+        s.osc.ee_force_max, s.osc.ee_moment_max = f_max, m_max
+        s._sat, s._sat_i = np.zeros(_shm.PROF_SIZE), 0
+        s._sat_ring = np.zeros((srv._PROFILE_WINDOW, 9))
+        s._raw_tau = s._compute_tau(state, _goal_block(s, *goal))[0]
+        return s
+
+    free = tau_at(np.inf, np.inf)
+    s = tau_at(150.0, 15.0)
+    before = s._raw_tau.copy()
+    s._profile_law_tick()
+    assert np.array_equal(s._raw_tau, before), "the profiler changed tau"
+    p, g = s._sat, s._gravity
+    u = np.abs(before + g) / srv._TAU_LIMIT
+    assert np.allclose(p[_shm.P_PEAK][:7], u)
+    assert p[_shm.P_PEAK][7] > 1.0 and p[_shm.P_PEAK][8] > 1.0, "case does not cap"
+    assert (p[_shm.P_LAW_TICKS], p[_shm.P_CAP_F], p[_shm.P_CAP_M]) == (1, 1, 1)
+    assert np.array_equal(p[_shm.P_OVER], (u > 1.0).astype(float))
+    want = int(np.argmax(np.abs(free._raw_tau + g) / srv._TAU_LIMIT))
+    assert p[_shm.P_CAP_JOINT].sum() == 1 and p[_shm.P_CAP_JOINT][want] == 1, (
+        p[_shm.P_CAP_JOINT], want)
+
+    # The peak forgets a tick once a full window of quieter ticks has passed.
+    s._raw_tau = -g
+    for _ in range(srv._PROFILE_WINDOW):
+        s._profile_law_tick()
+    assert np.allclose(p[_shm.P_PEAK], 0.0) and p[_shm.P_LAW_TICKS] == 1 + srv._PROFILE_WINDOW
+    return f"cap attributed to J{want + 1}, peak u {u.max():.1f}"
+
+
 # --------------------------------------------------------------------------
 # torque.osc.cross_coupling_compensation. Pinned off everywhere above, because
 # robosuite has no such term at all.
@@ -2148,7 +2279,8 @@ def _task_accel(q, F, T, uncouple, cross):
     M = sim_dynamics.mass_matrix(q)
     Mi = np.linalg.inv(M)
     osc = OSCTorqueController(num_joints=7, uncouple_pos_ori=uncouple,
-                              lambda_rcond=0.0, cross_coupling_compensation=cross)
+                              lambda_rcond=0.0, cross_coupling_compensation=cross,
+                              ee_force_max=np.inf, ee_moment_max=np.inf)
     osc.goal_pos, osc.goal_ori = np.zeros(3), np.eye(3)
     osc.kp, osc.kd = np.ones(6), np.zeros(6)
     lf, lp, lo, _, _, B = _osc_ctrl_mod.opspace_matrices(M, J, J[:3], J[3:])

@@ -84,6 +84,11 @@ class FramosCamera(Camera):
         self._blob_filter_enabled: bool = bool(getattr(config, "blob_filter", True))
         self._blob_filter_min_neighbors: int = int(getattr(config, "blob_filter_min_neighbors", 20))
         self._blob_filter_radius_m: float = float(getattr(config, "blob_filter_radius_m", 0.01))
+        # Table band: world z within _table_margin of the table top _table_z.
+        self._table_z = float(config.table_surface_m)
+        self._table_margin = float(config.table_margin_m)
+        self._drop_below_table_enabled = bool(config.below_table_filter)
+        self._table_keep = float(config.table_band_keep_fraction)
 
     @property
     def is_connected(self) -> bool:
@@ -243,6 +248,19 @@ class FramosCamera(Camera):
         self._profile = None
         self._aligner = None
 
+    def _drop_below_table(self, points: np.ndarray) -> np.ndarray:
+        """Drop world points more than the margin under the table top; no-op when off."""
+        if not self._drop_below_table_enabled:
+            return points
+        return points[points[:, 2] >= self._table_z - self._table_margin]
+
+    def _thin_table_band(self, points: np.ndarray) -> np.ndarray:
+        """Keep `_table_keep` of the points within the margin of the table top; 1.0 = no-op."""
+        if self._table_keep >= 1.0:
+            return points
+        band = np.abs(points[:, 2] - self._table_z) <= self._table_margin
+        return points[~band | (self._rng.random(points.shape[0]) < self._table_keep)]
+
     def _filter_lone_points(self, points: np.ndarray) -> np.ndarray:
         """Remove isolated points ("blob detection" for point clouds).
 
@@ -349,7 +367,9 @@ class FramosCamera(Camera):
             cam_points = np.stack((x_cam[keep], y_cam[keep], z[keep]), axis=1).astype(np.float64, copy=False)
             world_points = (self._r_world_from_cam @ cam_points.T).T + self._t_world_from_cam
             world_points = world_points[np.max(np.abs(world_points - center_w), axis=1) <= radius_m]
+            world_points = self._drop_below_table(world_points)
             world_points = self._filter_lone_points(world_points)
+            world_points = self._thin_table_band(world_points)
             if world_points.shape[0] == 0:
                 return np.zeros((num_points, 3), dtype=np.float32)
             sel = self._rng.choice(world_points.shape[0], size=num_points,
@@ -358,7 +378,9 @@ class FramosCamera(Camera):
 
         cam_points = np.stack((x_cam, y_cam, z), axis=1).astype(np.float64, copy=False)
         world_points = (self._r_world_from_cam @ cam_points.T).T + self._t_world_from_cam
+        world_points = self._drop_below_table(world_points)
         world_points = self._filter_lone_points(world_points)
+        world_points = self._thin_table_band(world_points)
         if world_points.shape[0] == 0:
             return np.zeros((num_points, 3), dtype=np.float32)
         sel = self._rng.choice(world_points.shape[0], size=num_points,

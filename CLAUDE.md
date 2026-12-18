@@ -102,8 +102,9 @@ Hard rules:
   produced a silent 180° world rotation.
 - **Poses are `<child>_in_<parent>`**, meaning `p_parent = R @ p_child + t`.
   `robot_base_in_world` maps base → world and is **never inverted** by consumers.
-- **World is floor-origin**: z=0 floor, table top `world.worktable.height_m`
-  (what the safety brake compares against), arm bases 0.912. Camera extrinsics
+- **World is floor-origin**: z=0 floor, real table top `world.worktable.surface_m`
+  (0.905), brake plane `world.worktable.height_m` (what the safety brake compares
+  against, set above the table on purpose), arm bases 0.912. Camera extrinsics
   are stored in the calibration frame — origin at the board **centre** — and
   lifted by `world.calib_origin_in_world`, which is the single place the
   board-to-world offset lives. Never bake an offset into an extrinsic.
@@ -236,7 +237,7 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
   — `home()`'s per-joint speed budget and the ramp that respects it. The budget is
   a closed-form result about the joint-impedance gains
   (`tau_fraction · tau_limit / (kd · (1 + lead_margin))`), and it is **read**, not
-  re-derived, by the test that asserts it. Joint 5 binds at 0.48 rad/s.
+  re-derived, by the test that asserts it. Joints 5–7 bind at 0.35 rad/s.
 - [torque_config.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/torque_config.py)
   — resolves `control.yaml`'s `torque:` block on either side of the RPyC link.
   See "Getting config onto the NUC" above.
@@ -253,10 +254,11 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
   which the real rollouts record as the end-effector force
   (`baselines/ROLLOUT.md`, "End-effector force").
 - [safety.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/safety.py)
-  — `ActionSafetyScreen.shape_goal` raises an OSC goal along world-up until the
-  EE collision sphere's lowest point clears
-  `world.worktable.height_m + worktable_brake.distance_min_m`. That is the whole
-  layer: a pure `(goal, pose) → goal` clamp with no dependence on gains,
+  — `ActionSafetyScreen.clamp_lead` (EE_POS only) pulls an absolute goal back to
+  within `ee_pos_lead` of the measured pose; then `shape_goal`
+  raises an OSC goal along world-up until the EE collision sphere's lowest point
+  clears `world.worktable.height_m + worktable_brake.distance_min_m`, so the floor
+  wins. That is the whole layer: pure `(goal, pose) → goal` clamps with no dependence on gains,
   measured velocity, or the previous step, so a gain sweep cannot move the floor
   and the floor cannot eat part of a commanded delta.
   - It reasons in **world frame**: constructed with each arm's
@@ -292,7 +294,8 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
 - **`JOINT_POS`**: keys `l_joint_1…l_joint_7, l_gripper, r_joint_1…`. Dispatched
   as a joint-impedance goal at `torque.joint_impedance.kp`.
 - **`EE_POS`**: keys `l_{x,y,z,qx,qy,qz,qw,gripper}` and `r_*`, an absolute pose
-  used directly as the OSC goal.
+  used as the OSC goal, held within `ee_pos_lead` of the measured pose
+  (`safety.clamp_lead`).
 - **`EE_DELTA`**: same keys as a delta. `goal = ee_pos + delta`, rebuilt from the
   *current* pose every policy step (never accumulated onto the previous goal),
   delta clipped to `torque.delta.*` (osc_pose.json's ±0.05 m / ±0.5 rad).
@@ -414,6 +417,14 @@ single-arm instances; per-arm calibrations live in `{id}_left.json` /
     run-to-run on identical input, which is irreproducible policy input.
     Off by default (`cameras.yaml` `defaults.framos.blob_filter`) because it
     changes what the policy sees.
+  - Before that, points more than `table_margin_m` (1 cm) under
+    `world.worktable.surface_m` are dropped (`below_table_filter`, on); after it,
+    points within `table_margin_m` of the table top are kept at
+    `table_band_keep_fraction` (0.25) before the random subsample, so the table
+    takes fewer of the policy's points. Sim's table hides everything beneath it,
+    but sim does keep the table surface at full density. Both are keyed
+    to the real table top, **not** the brake plane `height_m`, which would drop
+    ~89% of a recorded cloud, table and object bottoms included.
 
 Both camera modules guard the heavy import with `try/except` in `__init__.py`
 so config-only consumers can import the configs without pulling in Aravis or
@@ -471,10 +482,12 @@ groups every real/sim record, replay and compare entry point by purpose.
 | `bspline_rollout.sh` | Roll a trained B-Spline policy out with upstream's spline loop at `--speed N`; starts its server in `.venv-bspline` | EE_POS |
 | `check_policy_server.py <sail\|bspline>` | Handshake + one synthetic inference against a running policy server; the preflight for a new checkpoint | — |
 | `check_baseline_rollout_offline.py` | Both baseline loops against a fake arm and fake policy servers, plus the servers' request handling under a stubbed robomimic | — |
-| `check_residual_executor_offline.py` | `run_residual.py`'s EE_POS-base executor against `reach_residual.py`'s own functions and a fake arm: chunk-relative targets, FAST's composition, one-step deltas, the delta-checkpoint refusal | — |
+| `check_residual_executor_offline.py` | `run_residual.py`'s EE_POS-base executor against `reach_residual.py`'s own functions and a fake arm: chunk-relative targets, FAST's composition, one-step deltas, the delta-checkpoint refusal, `--rtc`'s timing | — |
+| `check_rtc_sampler.py --ckpt <pretrained_model> --dataset <run>/dataset` | A diffusion base's real-time-chunking sampler on its real checkpoint, without the arm: parity with the stock sampler, whether guidance (`--rtc-beta`) pulls a chunk toward the previous one, and the timing that sets `--rtc-delay` | — |
 | `rollout_summary.py <task>` | Compare every method's rollouts recorded under one task | — |
 | `package_real_eval.py <repo_id>` | The real comparison as one folder and zip: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP (any checkpoints), their charts, stats, per-episode 3D pages and labelled clips | — |
 | `check_spacemouse.py` | Print raw SpaceMouse channels and the base-frame delta they become | — |
+| `check_franka_gripper.py --arm <left\|right>` | Open/close one Franka Hand from the terminal and time each command; `--stack` goes through `FrankaGripper.move()` as `send_action` does, `--bench` runs a fixed timing sequence, `--watch` adds when the fingers actually moved | — |
 | `measure_joint_friction.py` | Per-joint Coulomb/viscous friction; sets `torque.friction.coulomb_nm` | joint |
 | `local_module_check.sh` | Editable-install + uninstall recipe for all six packages | — |
 
@@ -493,9 +506,12 @@ table rather than re-deriving it — the record script used to take `--teleop-mo
 and `--control-mode` independently, which let a 5 cm per-tick delta be recorded as
 an absolute goal pose.
 
-**`EE_POS` has no delta envelope, and that is faithful to osc.py** — `scale_action`
-is only reached on the `control_delta=True` branch, and `position_limits` /
-`orientation_limits` are null. But it means the *leader* owns the bound. An
+**`EE_POS` has no delta envelope in osc.py** — `scale_action` is only reached on
+the `control_delta=True` branch, and `position_limits` / `orientation_limits` are
+null. This stack adds one deviation: `safety.clamp_lead` holds every EE_POS goal
+within `ee_pos_lead` of the measured pose, recorded per step in
+`BimanualFranka._last_lead_clip`. It bounds the worst case only; the *leader* still
+owns the working bound. An
 integrating leader has none by construction: the SpaceMouse advances its target
 `translation_scale` per tick whether or not the arm follows, so a held stick ran
 the goal away at 1.0 m/s and `kp·error` grew without limit. `SpaceMouse.bind_pose_source`
@@ -533,11 +549,18 @@ connects cleanly and then does nothing.
   in `pylibfranka_control.py`; anything at policy rate (goal composition, safety
   shaping, gains) belongs in `bimanual_franka.py`. Re-deploy the NUC side after
   touching it or after editing `torque:` — the workstation copy is not what runs.
-- **There are exactly two limit layers, and adding a third is a regression.**
-  `safety.shape_goal` bounds *where* the workstation may command the EE (a
-  world-frame floor under the collision sphere); `pylibfranka_control`'s
-  `_enforce_limits` bounds *what reaches the joints* (torque rate limit, then
-  the datasheet clamp). Nothing else may rescale a goal, a delta, or a torque.
+- **There are exactly three limit layers, each counted, and adding a fourth is a
+  regression.** `safety` bounds *where* the workstation may command the EE
+  (`clamp_lead`'s EE_POS lead, then a world-frame floor under the collision sphere);
+  the OSC law caps the hand wrench before Jᵀ (`torque.limits.ee_force_max_n` /
+  `ee_moment_max_nm`, scaled by norm so the direction is kept, "wrench caps" in the
+  NUC health line); `pylibfranka_control`'s `_enforce_limits` bounds *what reaches
+  the joints* (torque rate limit, then a clamp set under the FR3 rating —
+  `limits.joint_torque_nm` under `joint_rating_nm` — on τ_cmd + gravity, since
+  the measured τ_J overshoots what we send, the robot adds gravity after us, and
+  `tau_j_range_violation` checks the sum). Nothing else may rescale a goal, a
+  delta, or a torque. The wrench cap is not in osc.py, so the parity harness pins
+  it at infinity.
   This stack previously had six overlapping envelopes — a velocity guard with
   a two-stage brake, a `sqrt(2·a·d)` descent envelope coupled to `kp/kd`,
   L2 velocity clamps, DLS regularisation, per-joint torque factors, and a
@@ -634,7 +657,8 @@ limiter, and that every hardware-bridging knob is a no-op at its default.
 `test_torque_limits_are_the_only_thing_that_rescales_tau` is a **structural**
 test, not a numerical one: it reads `ControlLoop.run`'s source and rejects any
 second scaling of tau, any `guard`/`brake`-shaped name, and any `set_tuning`
-parameter beyond `friction_kc`. It is written that way because a reintroduced
+parameter beyond `friction_kc`; inside the law it allows only the two counted
+`_cap_norm` calls on the wrench. It is written that way because a reintroduced
 velocity guard passes every numerical test in the file — it only fires outside
 their range. If it fails, a limit layer came back; that is the thing to remove,
 not the assertion.
@@ -733,3 +757,8 @@ For code-level debugging:
   MOVE to clear the axis. Grep the run log for `[WSG] ERR`.
 - Gripper FAST STOP latched after a crash → re-`connect()` clears it via
   `ack_fast_stop()` in `WSG.__init__`.
+- Franka Hand stops responding and the NUC shows `[rpyc_classic] <defunct>` →
+  something opened a second hand connection. The hand allows one, a new one cuts
+  off the old, and the next command on the old one kills the gripper server with
+  SIGPIPE and nothing in `~/gripper_server.log`. Re-run `deploy_nuc_server.sh`.
+  `scripts/check_franka_gripper.py` opens its own connection, so stop robot scripts first.

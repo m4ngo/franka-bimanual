@@ -31,6 +31,7 @@ import env_wrapper as ew  # noqa: E402
 import reach_residual  # noqa: E402
 import run_residual  # noqa: E402
 from policy_wrapper import BasePolicy, ObservationHistory  # noqa: E402
+from baselines.lerobot_inference import rtc_guide  # noqa: E402
 from viz import EpisodeRecorder  # noqa: E402
 from baselines.force_log import WrenchTrace  # noqa: E402
 
@@ -220,6 +221,27 @@ class RelLineBase(LineBase):
         return np.array([[0.02 * (k + 1), 0, 0, 0, 0, 0, 0.5, 0.0, 0.0] for k in range(10)])
 
 
+class RtcLineBase(LineBase):
+    """A diffusion-shaped base for --rtc: a 16-row sample whose row j is for step
+    o - 1 + j (o the newest observed step), aimed at x = 0.45 m + 2 mm per step, so a goal
+    sent on the wrong step lands off that line. The normalised sample holds each row's
+    step, so a guidance prefix shows which steps it was aligned to."""
+
+    n_action_steps = 10
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[dict] = []
+
+    def sample(self, window: list[dict], prefix=None, weights=None, beta: float = 5.0):
+        o = window[-1]["_step"]
+        self.calls.append(dict(o=o, steps=[w["_step"] for w in window], prefix=prefix, weights=weights))
+        ticks = o - 1 + np.arange(16)
+        q = window[-1]["_quat"]
+        rows = np.array([[0.45 + 0.002 * k, 0.0, 0.25, *q, 0.5, 0.0, 0.0] for k in ticks])
+        return rows, np.repeat(ticks[:, None].astype(np.float64), 10, axis=1)
+
+
 class ConstResidual:
     """0.4 units (2 cm) of +y on every step, gains kp 0.3 / kd -0.1."""
     center_on_eef = False
@@ -234,6 +256,16 @@ class ConstResidual:
         self.chunks.append(np.array(obs["action_chunk"]))
         r = np.zeros((5, 9))
         r[:, 3], r[:, 1], r[:, 0] = 0.4, 0.3, -0.1
+        return r
+
+
+class RampGainResidual(ConstResidual):
+    """ConstResidual with kp 0, 0.1, ... 0.4 and kd 0, -0.1, ... -0.4 down each chunk, so the
+    sent gains jump back at every chunk boundary."""
+
+    def infer(self, obs: dict) -> np.ndarray:
+        r = super().infer(obs)
+        r[:, 1], r[:, 0] = 0.1 * np.arange(5), -0.1 * np.arange(5)
         return r
 
 
@@ -265,11 +297,12 @@ def check_loop() -> None:
     run_residual._stdin_key_pressed = lambda: False
 
     def run(residual, wrench=None, drift=(0.0, 0.0, 0.0), infer_lead=1, base_cls=LineBase,
-            reanchor=False):
+            reanchor=False, rtc_delay=None, rtc_beta=0.0, gain_smooth=1, horizons=None):
         arm, base, recorder = FakeArm(drift), base_cls(), EpisodeRecorder()
         run_residual._run_episode(arm, base, residual, dataset=None, episode_time_s=0.5, fps=50.0,
                                   recorder=recorder, infer_lead=infer_lead, wrench=wrench,
-                                  reanchor=reanchor)
+                                  reanchor=reanchor, rtc_delay=rtc_delay, rtc_beta=rtc_beta,
+                                  gain_smooth=gain_smooth, horizons=horizons)
         return arm, base, recorder
 
     wrench = WrenchTrace("r")
@@ -325,6 +358,89 @@ def check_loop() -> None:
     check("residual gains drive the arm",
           all(abs(a["kp"] - 0.3) < 1e-6 and abs(a["kd"] + 0.1) < 1e-6 for a in arm.sent))
     check("x still advances 2 cm per step", np.allclose([a["r_x"] for a in arm.sent], 0.02, atol=1e-9))
+
+    print("_run_episode with real-time chunking")
+    prev = np.repeat(np.arange(16.0)[:, None], 10, axis=1)
+    y, w = rtc_guide(prev, 5, 2)
+    c = (11 - np.arange(2, 11)) / 10
+    check("rtc_guide: the previous chunk shifted by 5, weights 1 on the 2 frozen rows, "
+          "Eq. 5's decay over the overlap, 0 past its end",
+          np.array_equal(y[:11], prev[5:]) and not y[11:].any() and np.all(w[:2] == 1)
+          and np.allclose(w[2:11], c * np.expm1(c) / (np.e - 1)) and not w[11:].any(),
+          str(np.round(w, 3)))
+    arm, base, _ = run(None, base_cls=RtcLineBase, rtc_delay=1)
+    x = np.array(arm.goals)[:, 0]
+    check("--rtc-beta 0: no chunk is guided, and every step's goal is still the row planned for it",
+          all(k["prefix"] is None for k in base.calls)
+          and np.allclose(x, 0.45 + 0.002 * np.arange(len(x)), atol=1e-9))
+    for d in (1, 2):
+        arm, base, _ = run(None, base_cls=RtcLineBase, rtc_delay=d, rtc_beta=5.0)
+        x = np.array(arm.goals)[:, 0]
+        check(f"delay {d}: every step's goal is the row planned for that step",
+              len(x) >= 15 and np.allclose(x, 0.45 + 0.002 * np.arange(len(x)), atol=1e-9),
+              str(np.round((x - 0.45) / 0.002, 2)))
+        obs = [k["o"] for k in base.calls]
+        want = [0] + [ew._CHUNK_EXEC * n - d for n in range(1, len(obs))]
+        check(f"delay {d}: the first chunk is planned in step, each later one {d} step(s) "
+              "before its first row, from the two latest steps",
+              obs == want and all(k["steps"] == [max(k["o"] - 1, 0), k["o"]] for k in base.calls),
+              str(obs))
+        guided = base.calls[1:]
+        ok = base.calls[0]["prefix"] is None and len(guided) >= 2
+        for prev_o, k in zip(obs, guided):
+            end = 16 - (k["o"] - prev_o)
+            ok &= (np.array_equal(k["prefix"][:end, 0], k["o"] - 1 + np.arange(end))
+                   and np.all(k["weights"][:1 + d] == 1) and k["weights"][1 + d] < 1
+                   and not k["weights"][end:].any())
+        check(f"delay {d}: each later chunk is guided by the previous one aligned by step, "
+              f"{1 + d} rows frozen", ok)
+    residual = ConstResidual()
+    arm, _, _ = run(residual, base_cls=RtcLineBase, rtc_delay=1)
+    first = [ch[0, 0] for ch in residual.chunks]
+    check("the student sees each later chunk from the step it runs on, two steps (4 mm, "
+          "0.08 units) past the observed pose rather than one",
+          len(first) >= 3 and np.allclose(first[1:], 0.08), str(np.round(first, 3)))
+    check("the residual's 5 rows cover every step a chunk runs (+2 cm y throughout)",
+          np.allclose(np.array(arm.goals)[:, 1], 0.02, atol=1e-9))
+
+    print("_run_episode with --gain-smooth")
+    raw, _, _ = run(RampGainResidual())
+    smooth, _, _ = run(RampGainResidual(), gain_smooth=3)
+    ma = lambda v: [float(np.mean(v[max(0, i - 2):i + 1])) for i in range(len(v))]
+    kp, kd = [a["kp"] for a in raw.sent], [a["kd"] for a in raw.sent]
+    check("each step's kp/kd is the mean of the last 3 commanded, across chunk boundaries",
+          len(kp) >= 10 and np.allclose([a["kp"] for a in smooth.sent], ma(kp))
+          and np.allclose([a["kd"] for a in smooth.sent], ma(kd)))
+    check("only the gains change",
+          all(np.allclose([a[k] for k in a if k not in ("kp", "kd")],
+                          [b[k] for k in b if k not in ("kp", "kd")]) for a, b in zip(raw.sent, smooth.sent)))
+    one, _, _ = run(RampGainResidual(), gain_smooth=1)
+    check("--gain-smooth 1 sends the gains as commanded",
+          [a["kp"] for a in one.sent] == kp and [a["kd"] for a in one.sent] == kd)
+
+    print("_run_episode with --exec-horizon / --base-exec-horizon")
+    for res_h, base_h in ((1, 1), (1, 5), (2, 4), (5, 5)):
+        tag = f"residual {res_h} / base {base_h}"
+        residual = ConstResidual()
+        arm, base, _ = run(residual, base_cls=RtcLineBase, horizons=(res_h, base_h))
+        n, x = len(arm.sent), np.array(arm.goals)[:, 0]
+        res_steps = [t for t in range(n) if (t % base_h) % res_h == 0]
+        check(f"{tag}: every step's goal is the base plan's row for that step",
+              n >= 15 and np.allclose(x, 0.45 + 0.002 * np.arange(n), atol=1e-9),
+              str(np.round((x - 0.45) / 0.002, 2)))
+        check(f"{tag}: the base plans every {base_h} step(s), from the two latest steps",
+              [k["o"] for k in base.calls] == list(range(0, n, base_h))
+              and all(k["steps"] == [max(k["o"] - 1, 0), k["o"]] for k in base.calls),
+              str([k["o"] for k in base.calls]))
+        check(f"{tag}: the residual is queried on steps {res_steps[:6]}...",
+              len(residual.chunks) == len(res_steps), f"{len(residual.chunks)} queries")
+        # Step 0's row is the start pose itself; every later query reads the arm a step behind.
+        check(f"{tag}: the residual sees the plan from the step it runs on, one step "
+              "(2 mm, 0.04 units) past the pose read then",
+              all(abs(c[0, 0] - 0.04) < 1e-6 and len(c) == 10 for c in residual.chunks[1:]),
+              str(np.round([c[0, 0] for c in residual.chunks], 3)))
+        check(f"{tag}: the residual's +2 cm y holds on the base's y = 0 plan throughout",
+              np.allclose(np.array(arm.goals)[:, 1], 0.02, atol=1e-9))
 
     print("_run_episode with a CHUNK_RELATIVE base")
     for label, kwargs in (("base only", {}), ("drifting arm", {"drift": (0.0, 0.0, 0.004)}),

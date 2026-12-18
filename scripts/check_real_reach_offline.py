@@ -31,7 +31,7 @@ from lerobot_robot_bimanual_franka.safety import ActionSafetyScreen  # noqa: E40
 from lerobot_robot_bimanual_franka.reach_record import ReachEpisodeRecorder  # noqa: E402
 from lerobot_robot_bimanual_franka.real_reach import RealReach  # noqa: E402
 from lerobot_robot_bimanual_franka.real_reach_geometry import (  # noqa: E402
-	_home_key, base_to_world, keep_out_sphere, safety_z_floor_world,
+	base_to_world, keep_out_sphere, reach_home_q, safety_z_floor_world,
 )
 from real_reach_rollout import flush, run_metadata  # noqa: E402
 from utils.base_policy_utils import ReachBaseWrapper  # noqa: E402
@@ -68,7 +68,7 @@ class FakeArm:
 		self._home()
 
 	def _home(self):
-		q = np.asarray(fc.home_q(key=_home_key(self.arm)))[None, :]
+		q = np.asarray(reach_home_q(self.arm))[None, :]
 		pos, quat = eef_poses_from_qpos(q)
 		# Reported as the measured q. Zeros here would make the recorded qpos0
 		# a pose no arm was ever in, and a sim replay would start from it.
