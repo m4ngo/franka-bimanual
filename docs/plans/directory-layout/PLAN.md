@@ -38,6 +38,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 14 | A new stdlib-only checker, `tests/check_layout.py`, proves the move statically (imports resolve, no stray sys.path edits, no old paths) | This machine has no lerobot, so the real tests cannot run here | defaulted |
 | 15 | The three submodules move with their part: `multi-fast` to `sysid/multi-fast`, SAIL to `policy/sail`, B-Spline to `policy/bspline_policy`; the user rebuilds the three venvs once after updating | Matches the brief; one-time cost accepted | user |
 | 16 | Overlap with c87027a04b29: keep the plan as it is. Shared work: the install recipe (`local_module_check.sh`) and `setup_baseline_envs.sh`, which that thread was folding into a new one-command setup script in `scripts/` at the time; they move to `operate/` and `policy/` here and whichever thread merges second updates its paths (overlap card a23fb2de-3d82-4341-bb9c-fa221e79decb) | User picked it | user |
+| 17 | The three Python 3.11 venvs reach the workspace through a `franka_ws.pth` file (repo root + `config/franka_config`) instead of an install; the main venv installs the root project without compat mode | Root project requires 3.12; compat mode leaks `tests` as a package | review-round-1 |
 | 10 | Hardware-operation scripts (teleop, record, replay, homing, NUC deploy, bring-up, device checks) get their own top-level `operate/`; `robot/` holds only the lerobot packages | Commands typed most often should be easiest to find | user |
 
 ## Spec
@@ -99,7 +100,7 @@ and `osc_check/check_osc_axes.py` -> `operate/check_osc_axes.py`.
   `sail_bridge/schedule.py` -> `sail_schedule.py`, `bspline_bridge/rollout.py` -> `bspline_rollout.py`,
   `bspline_bridge/spline_plan.py` -> `bspline_spline_plan.py`; from `scripts/`: `sail_rollout.sh`,
   `bspline_rollout.sh`.
-- `baselines/libero_bridge/` -> `rollouts/libero/` whole (including its training, which is
+- `baselines/libero_bridge/` -> `rollouts/libero_sim/` whole (including its training, which is
   LIBERO-specific), plus `baselines/LIBERO_SIM.md` and `scripts/libero_rollout.sh`.
 - From `scripts/`: `real_reach_rollout.py`, `real_trajectory_rollout.py`, `replay_dataset.py`,
   `results_json_to_hdf5.py`, `openpi_client_franka.py` -> `rollouts/`.
@@ -133,20 +134,31 @@ names; the worker records it in the plan's Log.
 
 **S2.1 Workspace install.** The root `pyproject.toml` keeps its `[project]` table and dependency
 list unchanged, and gains a setuptools `[build-system]` and
-`[tool.setuptools.packages.find]` with `include = ["operate*", "calibration*", "policy*",
-"rollouts*", "sysid*", "viz*"]` and `exclude` for `policy.sail*`, `policy.bspline_policy*` (and
-anything under `sysid/multi-fast`). `tests`, `robot`, `config`, `docs` are not packages of it.
+`[tool.setuptools.packages.find]` with `namespaces = false`, `include = ["operate*",
+"calibration*", "policy*", "rollouts*", "sysid*", "viz*"]` and `exclude = ["policy.sail*",
+"policy.bspline_policy*", "sysid.multi-fast*"]`. `tests`, `robot`, `config`, `docs` are not
+packages of it. `requires-python` is not changed.
 Every folder in those six parts that holds Python gets an empty `__init__.py` (empty so that
 import-light interpreters can import a deep module without pulling anything in).
 
 **S2.2 Install recipe.** `operate/local_module_check.sh` installs, in order, `config/franka_config`,
 the five `robot/<project>`, then the repo root, each `uv pip install --no-deps -e <path> -C
-editable_mode=compat`, all paths under `~/franka_ws`. Its uninstall comment lists the workspace
-project (`franka-ws`) too. It adds a commented block that installs the repo root and
-`config/franka_config` `--no-deps -e` into `sysid/multi-fast/.venv` with `--python`.
-`policy/setup_baseline_envs.sh` installs the repo root and `config/franka_config` `--no-deps -e`
-into `.venv-sail` and `.venv-bspline` after their existing installs, and its submodule paths become
-`policy/sail`, `policy/bspline_policy`.
+editable_mode=compat`, all paths under `~/franka_ws`, except the repo root, which is installed
+`uv pip install --no-deps -e ~/franka_ws` **without** compat mode: setuptools' default editable
+install exposes only the six listed packages, whereas compat mode puts the whole root on
+`sys.path` and makes `tests`, `robot`, `config` importable as namespace packages. Its uninstall
+comment lists the workspace project (`franka-ws`) too.
+
+The three other interpreters (`.venv-sail`, `.venv-bspline`, `sysid/multi-fast/.venv`) are Python
+3.11 and cannot install the root project (`requires-python >= 3.12`). Each instead gets a
+`franka_ws.pth` file in its `site-packages` with two lines: the absolute repo root and the absolute
+`config/franka_config`. This is how an editable install works underneath; no Python file edits
+`sys.path`. In these venvs `tests`, `robot`, `config` are therefore importable as namespace
+packages; nothing imports them, so that is accepted. `policy/setup_baseline_envs.sh` writes the
+file for `.venv-sail` and `.venv-bspline` after their existing installs (site-packages found with
+`"$py" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`), and its submodule paths
+become `policy/sail`, `policy/bspline_policy`. `operate/local_module_check.sh` gains a commented
+block that writes the same file into `sysid/multi-fast/.venv`.
 
 **S2.3 Imports.** Every import of in-repo code outside the NUC modules is a qualified import
 (`from rollouts.baselines import run_record as rr`, `from operate.teleop_single_arm import ...`,
@@ -177,8 +189,12 @@ launchers' `_wait_policy_server.py`, `libero_bridge/evaluate.py`'s calls) use th
 `baselines/interpreters.py`'s venvs stay at the repo root (`.venv`, `.venv-sail`,
 `.venv-bspline`); `multi-fast/.venv` becomes `sysid/multi-fast/.venv` everywhere.
 
-**S2.6 Name clashes.** No module file in the six packages is named after a workspace package
-(`operate`, `calibration`, `policy`, `rollouts`, `sysid`, `viz`) or `tests`. The three viz modules
+**S2.6 Name clashes.** No module or package in the six packages is named after a workspace
+package (`operate`, `calibration`, `policy`, `rollouts`, `sysid`, `viz`), `tests`, or a
+third-party or multi-fast top-level name the repo imports (at least `libero`, `robosuite`,
+`lerobot`, `utils`, `cfg`, `scripts`, `robomimic`, `diffusion_policy`; the submodule folders
+`policy/sail` and `policy/bspline_policy` are excluded from this rule), because running a file by
+path puts its own folder first on `sys.path`. The three viz modules
 get the distinct names in S1.8.
 
 ### S3. Config, containers, editor, docs
@@ -190,13 +206,25 @@ get the distinct names in S1.8.
   and `repo_root()` stays the repo root.
 - `operate/deploy_nuc_server.sh` copies from `robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka`.
 - Root `Dockerfile`: every COPY/RUN path follows the move (`policy/cluster/train.sh` etc.).
-- `policy/tillicum/`: `sync.sh` copies from the new paths and stages them at their new
-  repo-relative paths (same layout as the repo, so imports match); `submit_diffusion_train.sh`,
-  `dp_server.sh`, `train_diffusion.slurm`, `eval_libero.slurm`, `train_libero.slurm`, the
-  Dockerfiles and dockerignores name the new paths and module names
-  (`python -m rollouts.libero.evaluate`, etc.); `Dockerfile.eval`'s `PYTHONPATH` becomes
-  `/opt/franka_ws:/opt/franka_ws/config/franka_config` and its multi-fast COPYs read from
-  `sysid/multi-fast/`. Drop the dead `scripts/old` ignore line.
+- `policy/tillicum/sync.sh` (training image stage): the workspace Python files it copies
+  (from `baselines/` and `scripts/` today) are staged at their **new repo-relative paths**, so the
+  qualified imports resolve with the stage root on the path. The flat part of the stage is kept
+  exactly: the `lerobot_robot_bimanual_franka/` stub with its four files and `franka_config/` stay
+  at their current stage-root destinations (only their sources change to
+  `robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/` and
+  `config/franka_config/franka_config/`), and `config/*.yaml` stays at `config/`. So
+  `submit_diffusion_train.sh`'s flat-layout checks for the stub and `franka_config` keep their
+  paths; its checks for the recipe, `diffusion_recipe.py` and the bspline `ema_model.py` take the
+  new paths. `dp_server.sh`, `train_diffusion.slurm`, `eval_libero.slurm`, `train_libero.slurm`
+  name the new paths and module names (`/opt/franka_ws/policy/training/lerobot_train_recipe.py`,
+  `python -m rollouts.libero_sim.evaluate`, etc.), and the stage root `/opt/franka_ws` is on
+  `PYTHONPATH` or is the working directory wherever they run Python.
+- `policy/tillicum/Dockerfile.eval` copies whole folders: it COPYs the new top-level folders it
+  needs to the same relative paths under `/opt/franka_ws` (multi-fast parts from
+  `sysid/multi-fast/`), its `PATH` names `/opt/franka_ws/sysid/multi-fast/.venv/bin`, and
+  `PYTHONPATH` becomes `/opt/franka_ws:/opt/franka_ws/config/franka_config`. Its dockerignore
+  allow-list follows, and the dead `scripts/old` line is dropped. The other Dockerfiles and
+  dockerignores follow the same way.
 - `.gitmodules`: paths `sysid/multi-fast`, `policy/sail`, `policy/bspline_policy` (via `git mv`,
   which rewrites it); URLs unchanged.
 - `.vscode/settings.json` `python.analysis.extraPaths`: `config/franka_config` and the five
@@ -238,6 +266,8 @@ problem. Scope: tracked files (`git ls-files`), excluding `sysid/multi-fast/`, `
    `residual_wrapper`, `frames/camera`, a top-level `home_poses/` or `pipelines/`, or `multi-fast/`
    not preceded by `sysid/` (word-boundary matches; `~/franka_data/...` paths and other outside paths
    that merely contain these words are allowed by an explicit, commented allowlist in the checker).
+   Paths inside a submodule (`sysid/multi-fast/scripts/reach/...`, `policy/sail/...`,
+   `policy/bspline_policy/...`) are not old locations and are allowed.
 
 ### S5. Validation (run on this machine; record results at the comparison commit first)
 
@@ -250,7 +280,12 @@ may fail only where they failed before, for the same reason.
 - V4 `PYTHONPATH=config/franka_config python3 -c "import franka_config as fc; assert fc.repo_root().resolve() == __import__('pathlib').Path('.').resolve(); assert fc.home_poses_dir().is_dir(); print(fc.control_fps(), fc.home_q(key='r'))"` prints `20` and a 7-joint vector, and `PYTHONPATH=config/franka_config python3 -m franka_config dump world` succeeds.
 - V5 `python3 tests/check_doc_refs.py`: every problem left is a missing file inside `sysid/multi-fast/`, `policy/sail/` or `policy/bspline_policy/` (empty submodules here).
 - V6 the existing suites `python3 tests/test_osc_stack.py`, `tests/test_spacemouse_action.py`, `tests/test_grippers.py`: same result as at the comparison commit (expected: import failures for missing lerobot/robosuite here).
-- V7 install: `uv venv -p 3.12 "$T/v" && uv pip install --python "$T/v/bin/python" --no-deps -e . -C editable_mode=compat`, then from `/tmp`: `"$T/v/bin/python" -c "import operate, calibration, policy, rollouts, sysid, viz, policy.sail_bridge, policy.training, rollouts.baselines.run_record, rollouts.libero, sysid.multifast; import importlib.util as u; assert u.find_spec('tests') is None"` succeeds. If `uv` cannot fetch Python 3.12, record that and run the same with `-p 3.10` after lowering nothing (report it as not run).
+- V7 install: `uv venv -p 3.12 "$T/v" && uv pip install --python "$T/v/bin/python" --no-deps -e .` (no compat mode, as S2.2), then from `/tmp`: `"$T/v/bin/python" -c "import operate, calibration, policy, rollouts, sysid, viz, policy.sail_bridge, policy.training, rollouts.baselines.run_record, rollouts.libero_sim, sysid.multifast; import importlib.util as u; assert u.find_spec('tests') is None"` succeeds. If `uv` cannot fetch Python 3.12, report V7 as not run. Also: `uv venv -p 3.11 "$T/w"`, write the `franka_ws.pth` exactly as S2.2 does, install `pyyaml` into it, and from `/tmp` `"$T/w/bin/python" -c "import policy.sail_bridge, rollouts.baselines.run_record, sysid.multifast, franka_config"` succeeds.
+- V9 submodules: in the verifier's own copy, try `git submodule update --init`. If it works,
+  run V5 again (now with no exceptions) and grep the three submodules for imports or paths naming
+  this repo's moved code (`franka_config`, `baselines`, `residual_wrapper`, `scripts/`,
+  `lerobot_robot_bimanual_franka`); report every hit and whether it still resolves. If it cannot
+  fetch, report it as not run.
 - V8 `git status --porcelain` is clean and `git ls-files scripts baselines residual_wrapper frames home_poses pipelines franka_config lerobot_robot_bimanual_franka train.sh` prints nothing.
 
 ### Non-goals
@@ -264,6 +299,12 @@ no shims at old paths, no edits inside submodules, no change to what any script 
 | Risk | Why accepted | Round |
 |------|--------------|-------|
 
+## Check Once Built
+
+| # | What to check | Round |
+|---|---------------|-------|
+| 1 | Code inside multi-fast, SAIL or B-Spline that imports or names this repo's moved code still resolves (V9) | review-round-1 |
+
 ## Review Rounds
 
 ### Round 1 — 2026-12-18
@@ -271,6 +312,25 @@ no shims at old paths, no edits inside submodules, no change to what any script 
 **Lanes:** claude (both lenses, one reviewer); cross-family: no.
 
 **Changed since Round 0:** n/a (first round — whole Spec in scope)
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+| claude | blocking | Root project needs Python 3.12; the three other venvs are 3.11, so `-e .` into them fails | upheld | S2.2: those venvs get a `franka_ws.pth`; Decision 17 |
+| claude | major | Compat editable mode exposes `tests`/`robot`/`config` as namespace packages; multi-fast exclude needs a pattern | upheld | S2.1 `namespaces = false` + explicit excludes; S2.2 root without compat; V7 |
+| claude | minor | `rollouts/libero` shadows third-party `libero` | upheld | renamed `rollouts/libero_sim`; S2.6 covers third-party names |
+| claude | minor | Tillicum stage layout for the robot stub and franka_config unspecified | upheld | S3 split into sync.sh (flat parts kept) and Dockerfile.eval |
+| claude | minor | Check 6 would flag submodule-internal `scripts/` paths | upheld | S4 item 6 exception |
+| claude | minor | Submodule code importing moved names is unverified | check-once-built | Check Once Built 1; V9 |
+
+### Round 2 — 2026-12-18
+
+**Lanes:** claude (both lenses, one reviewer); cross-family: no.
+
+**Changed since Round 1:** S2.1 (packages.find: `namespaces = false`, explicit excludes,
+`requires-python` unchanged); S2.2 (root installed without compat mode; `franka_ws.pth` for the three
+3.11 venvs); S1.6 and S3 (`rollouts/libero_sim`); S2.6 (third-party names); S3 Tillicum split into
+`sync.sh` and `Dockerfile.eval`; S4 item 6 submodule exception; V7 rewritten; V9 added; Decision 17;
+Check Once Built 1.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
