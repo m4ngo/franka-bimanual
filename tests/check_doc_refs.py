@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that `file.py#L<n>` links in the repo's markdown still point at code.
 
-    python scripts/check_doc_refs.py [doc ...]
+    python tests/check_doc_refs.py [doc ...]
 
 Line-numbered links rot the moment anything is inserted above them, and a
 reference that silently drifts is worse than none -- it sends a reader to the
@@ -18,8 +18,8 @@ import re
 import sys
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DOCS = ("baselines/LIBERO_SIM.md", "baselines/README.md", "ENTRYPOINTS.md")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_DOCS = ("rollouts/libero_sim/LIBERO_SIM.md", "policy/README.md", "ENTRYPOINTS.md")
 _LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 

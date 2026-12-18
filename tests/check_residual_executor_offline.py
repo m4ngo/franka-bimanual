@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """run_residual.py's executor for an EE_POS or CHUNK_RELATIVE base, off the arm.
 
-    python scripts/check_residual_executor_offline.py
+    python tests/check_residual_executor_offline.py
 
 The runner executes a LeRobot base the way reach_residual.py executes the
 analytic reach base: absolute targets taken relative to the chunk anchor, the
@@ -23,17 +23,17 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT / "residual_wrapper"))
-sys.path.insert(0, str(_REPO_ROOT))
+from sysid.multifast import add_to_path
 
-import env_wrapper as ew  # noqa: E402
-import reach_residual  # noqa: E402
-import run_residual  # noqa: E402
-from policy_wrapper import BasePolicy, ObservationHistory  # noqa: E402
-from baselines.lerobot_inference import rtc_guide  # noqa: E402
-from viz import EpisodeRecorder  # noqa: E402
-from baselines.force_log import WrenchTrace  # noqa: E402
+add_to_path()
+
+from policy.lerobot_inference import rtc_guide  # noqa: E402
+from rollouts.baselines.force_log import WrenchTrace  # noqa: E402
+from rollouts.residual import env_wrapper as ew  # noqa: E402
+from rollouts.residual import reach_residual  # noqa: E402
+from rollouts.residual import run_residual  # noqa: E402
+from rollouts.residual.policy_wrapper import BasePolicy, ObservationHistory  # noqa: E402
+from viz.residual_viz import EpisodeRecorder  # noqa: E402
 
 rng = np.random.default_rng(0)
 failures: list[str] = []

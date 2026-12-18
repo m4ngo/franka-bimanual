@@ -1,6 +1,6 @@
 """Element-wise parity check: osc_torque_controller vs robosuite's own osc.py.
 
-Loads the real robosuite modules out of multi-fast/ and compares our port
+Loads the real robosuite modules out of sysid/multi-fast/ and compares our port
 against them numerically -- helpers, goal composition, and the full
 run_controller torque. Run after touching either side.
 
@@ -15,7 +15,9 @@ import numpy as np
 
 # Load robosuite's util modules directly: importing the package proper pulls in
 # mujoco, which the workstation venv does not have (and does not need).
-_RS = "/home/franka/franka_ws/multi-fast/robosuite/robosuite"
+from sysid.multifast import MULTIFAST_DIR
+
+_RS = str(MULTIFAST_DIR / "robosuite" / "robosuite")
 for _name, _path in (("robosuite", None), ("robosuite.utils", None)):
     _m = types.ModuleType(_name)
     _m.__path__ = [_RS if _name == "robosuite" else _RS + "/utils"]

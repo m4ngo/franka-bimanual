@@ -5,7 +5,7 @@ Samples many episodes and asserts every waypoint is (a) clear of the worktable
 by the safety margin and (b) inside the arm's fast-reach radius. Run this before
 the arm ever moves, and again after touching config/reach.yaml.
 
-  python scripts/check_reach_workspace.py --arm right -n 10000
+  python tests/check_reach_workspace.py --arm right -n 10000
 """
 
 import argparse
@@ -14,11 +14,9 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-import franka_config as fc  # noqa: E402
-from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # noqa: E402
-from lerobot_robot_bimanual_franka.real_reach_geometry import (  # noqa: E402
+import franka_config as fc
+from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos
+from lerobot_robot_bimanual_franka.real_reach_geometry import (
 	_home_key,
 	base_to_world,
 	keep_out_sphere,

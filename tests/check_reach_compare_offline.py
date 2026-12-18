@@ -6,8 +6,8 @@ asserts the viz and the error summary report exactly the perturbation. Catches
 the three things that fail silently: a frame inversion, a sim trace clipped out
 of the scene, and animation frames mapped onto the wrong traces.
 
-  python scripts/check_real_reach_offline.py -n 3 --out /tmp/fake_run
-  python scripts/check_reach_compare_offline.py /tmp/fake_run
+  python tests/check_real_reach_offline.py -n 3 --out /tmp/fake_run
+  python tests/check_reach_compare_offline.py /tmp/fake_run
 """
 
 import argparse
@@ -17,14 +17,10 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
-sys.path.insert(0, str(_ROOT / "scripts"))
-
-from lerobot_robot_bimanual_franka import gain_schedule as gs  # noqa: E402
-from lerobot_robot_bimanual_franka.osc_torque_controller import resolve_gains  # noqa: E402
-from lerobot_robot_bimanual_franka.real_reach_geometry import base_to_world  # noqa: E402
-from plot_episodes import (  # noqa: E402
+from lerobot_robot_bimanual_franka import gain_schedule as gs
+from lerobot_robot_bimanual_franka.osc_torque_controller import resolve_gains
+from lerobot_robot_bimanual_franka.real_reach_geometry import base_to_world
+from viz.plot_episodes import (
 	_episode_arrays, _sim_arrays, build_reach_figure, compute_reach_errors, load_run,
 )
 

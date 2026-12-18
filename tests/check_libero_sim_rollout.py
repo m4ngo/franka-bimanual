@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Replay recorded LIBERO demos through the sim rollout's own action path.
 
-    multi-fast/.venv/bin/python scripts/check_libero_sim_rollout.py --task 9
-    multi-fast/.venv/bin/python scripts/check_libero_sim_rollout.py --task 9 \
+    sysid/multi-fast/.venv/bin/python tests/check_libero_sim_rollout.py --task 9
+    sysid/multi-fast/.venv/bin/python tests/check_libero_sim_rollout.py --task 9 \
         --targets reached --osc-kp 300 --osc-damping-ratio 0.5
 
 The rollout drives LIBERO through ABSOLUTE pose targets, which the env does not
@@ -20,7 +20,7 @@ not a pass/fail: it asks whether a controller can follow SAIL's targets at
 SAIL's speed with no policy in the loop (the SAIL paper's App. G.1). The labels
 come from the converted `sail.hdf5`, so SAIL's AWE pass must have run on it.
 
-Runs in multi-fast/.venv (robosuite + libero). No policy and no ZMQ.
+Runs in sysid/multi-fast/.venv (robosuite + libero). No policy and no ZMQ.
 """
 
 from __future__ import annotations
@@ -33,17 +33,11 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-for _p in (str(_REPO_ROOT), str(_REPO_ROOT / "franka_config")):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
-
-import franka_config as fc  # noqa: E402
-
-from baselines.libero_bridge import sim_env  # noqa: E402
-from baselines.libero_bridge.rollout import Stepper  # noqa: E402
-from baselines.libero_bridge.train import task_dirs  # noqa: E402
-from baselines.policy_math import slowdown_mode  # noqa: E402
+import franka_config as fc
+from rollouts.baselines.policy_math import slowdown_mode
+from rollouts.libero_sim import sim_env
+from rollouts.libero_sim.rollout import Stepper
+from rollouts.libero_sim.train import task_dirs
 
 DEFAULT_SOURCE = Path.home() / "libero_data"
 DEFAULT_PREP = Path.home() / "franka_data" / "baseline_prep"
