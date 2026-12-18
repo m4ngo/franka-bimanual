@@ -1,6 +1,6 @@
 ---
 slug: directory-layout
-status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
+status: approved   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-18
 ---
 
@@ -46,6 +46,19 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 Read `MAP.md` and the three area maps first; they list every path-sensitive line by file and
 line. Everything here is a move plus the edits the move forces. No behaviour change: a moved
 script takes the same arguments, reads the same inputs and writes the same outputs.
+
+How a script finds the rest of the code after the move (S2), per interpreter:
+
+```mermaid
+flowchart LR
+  run["python <part>/<file>.py<br/>from any folder"] --> which{which venv}
+  which -->|".venv (3.12)"| inst["repo root installed editable<br/>(only operate, calibration, policy,<br/>rollouts, sysid, viz)"]
+  which -->|".venv-sail, .venv-bspline,<br/>multi-fast/.venv (3.11)"| pth["franka_ws.pth:<br/>repo root + config/franka_config"]
+  inst --> imp["qualified imports<br/>rollouts.baselines.run_record, ..."]
+  pth --> imp
+  imp --> cfg["franka_config finds config/<br/>by walking up; repo_root() = repo root"]
+  imp -->|"needs multi-fast utils"| mf["sysid.multifast.add_to_path()<br/>(the only sys.path edit)"]
+```
 
 ### S1. Target layout
 
@@ -226,7 +239,9 @@ get the distinct names in S1.8.
   allow-list follows, and the dead `scripts/old` line is dropped. The other Dockerfiles and
   dockerignores follow the same way.
 - `.gitmodules`: paths `sysid/multi-fast`, `policy/sail`, `policy/bspline_policy` (via `git mv`,
-  which rewrites it); URLs unchanged.
+  which rewrites `path =`); section names (`[submodule "multi-fast"]` etc.) and URLs unchanged, so
+  existing clones keep their `.git/modules` entries. `.gitmodules` is on the S4 item 6 allowlist
+  for those names.
 - `.vscode/settings.json` `python.analysis.extraPaths`: `config/franka_config` and the five
   `robot/<project>` (drop `residual_wrapper`; the workspace is the root).
 - `.gitignore`: any path entry follows its folder.
@@ -253,7 +268,8 @@ problem. Scope: tracked files (`git ls-files`), excluding `sysid/multi-fast/`, `
    five robot packages resolves to an existing module or package file in the repo (using the
    layout in S1/S2, not an import).
 3. No import whose first name is `baselines`, `residual_wrapper`, `scripts`, or the stem of
-   another tracked `.py` file outside the importing file's own folder (bare sibling imports). The
+   another tracked `.py` file anywhere in the repo, its own folder included (bare sibling imports),
+   unless that first name is a workspace or robot package or `franka_config`. The
    NUC modules' flat fallbacks inside `except ImportError` and imports between files in `tests/`
    are allowed.
 4. No module named after a workspace package (S2.6).
@@ -275,17 +291,19 @@ Some suites need lerobot, robosuite and the submodules, which this machine lacks
 changing anything, run V5 and V6 at the comparison commit and save their output; afterwards they
 may fail only where they failed before, for the same reason.
 - V1 `python3 tests/check_layout.py` exits 0.
-- V2 `python3 -m compileall -q operate calibration policy rollouts sysid/*.py viz tests robot config/franka_config` exits 0 (exclude the submodules).
+- V2 `python3 -m compileall -q -x '(policy/sail|policy/bspline_policy|sysid/multi-fast)/' operate calibration policy rollouts sysid viz tests robot config/franka_config` exits 0.
 - V3 `for f in $(git ls-files '*.sh'); do bash -n "$f" || echo BAD $f; done` prints nothing.
 - V4 `PYTHONPATH=config/franka_config python3 -c "import franka_config as fc; assert fc.repo_root().resolve() == __import__('pathlib').Path('.').resolve(); assert fc.home_poses_dir().is_dir(); print(fc.control_fps(), fc.home_q(key='r'))"` prints `20` and a 7-joint vector, and `PYTHONPATH=config/franka_config python3 -m franka_config dump world` succeeds.
 - V5 `python3 tests/check_doc_refs.py`: every problem left is a missing file inside `sysid/multi-fast/`, `policy/sail/` or `policy/bspline_policy/` (empty submodules here).
 - V6 the existing suites `python3 tests/test_osc_stack.py`, `tests/test_spacemouse_action.py`, `tests/test_grippers.py`: same result as at the comparison commit (expected: import failures for missing lerobot/robosuite here).
-- V7 install: `uv venv -p 3.12 "$T/v" && uv pip install --python "$T/v/bin/python" --no-deps -e .` (no compat mode, as S2.2), then from `/tmp`: `"$T/v/bin/python" -c "import operate, calibration, policy, rollouts, sysid, viz, policy.sail_bridge, policy.training, rollouts.baselines.run_record, rollouts.libero_sim, sysid.multifast; import importlib.util as u; assert u.find_spec('tests') is None"` succeeds. If `uv` cannot fetch Python 3.12, report V7 as not run. Also: `uv venv -p 3.11 "$T/w"`, write the `franka_ws.pth` exactly as S2.2 does, install `pyyaml` into it, and from `/tmp` `"$T/w/bin/python" -c "import policy.sail_bridge, rollouts.baselines.run_record, sysid.multifast, franka_config"` succeeds.
+- V7 install: `uv venv -p 3.12 "$T/v" && uv pip install --python "$T/v/bin/python" --no-deps -e .` (no compat mode, as S2.2), then from `/tmp`: `"$T/v/bin/python" -c "import operate, calibration, policy, rollouts, sysid, viz, policy.sail_bridge, policy.training, rollouts.baselines.run_record, rollouts.libero_sim, sysid.multifast; import importlib.util as u; assert u.find_spec('tests') is None"` succeeds. If `uv` cannot fetch Python 3.12, report V7 as not run. Also: `uv venv -p 3.11 "$T/w"`, write the `franka_ws.pth` exactly as S2.2 does, install `pyyaml` and `numpy` into it, and from `/tmp` `"$T/w/bin/python" -c "import policy.sail_bridge, rollouts.baselines.run_record, sysid.multifast, franka_config"` succeeds.
 - V9 submodules: in the verifier's own copy, try `git submodule update --init`. If it works,
   run V5 again (now with no exceptions) and grep the three submodules for imports or paths naming
   this repo's moved code (`franka_config`, `baselines`, `residual_wrapper`, `scripts/`,
-  `lerobot_robot_bimanual_franka`); report every hit and whether it still resolves. If it cannot
-  fetch, report it as not run.
+  `lerobot_robot_bimanual_franka`); report every hit and whether it still resolves. Also list
+  multi-fast's top-level entries and report any named `operate`, `calibration`, `policy`,
+  `rollouts`, `sysid`, `viz` or `tests` (each would shadow a workspace package after
+  `add_to_path()`). If it cannot fetch, report it as not run.
 - V8 `git status --porcelain` is clean and `git ls-files scripts baselines residual_wrapper frames home_poses pipelines franka_config lerobot_robot_bimanual_franka train.sh` prints nothing.
 
 ### Non-goals
@@ -304,6 +322,7 @@ no shims at old paths, no edits inside submodules, no change to what any script 
 | # | What to check | Round |
 |---|---------------|-------|
 | 1 | Code inside multi-fast, SAIL or B-Spline that imports or names this repo's moved code still resolves (V9) | review-round-1 |
+| 2 | No top-level name inside multi-fast shadows a workspace package once `add_to_path()` runs (V9) | review-round-2 |
 
 ## Review Rounds
 
@@ -326,7 +345,7 @@ no shims at old paths, no edits inside submodules, no change to what any script 
 
 **Lanes:** claude (both lenses, one reviewer); cross-family: no.
 
-**Changed since Round 1:** S2.1 (packages.find: `namespaces = false`, explicit excludes,
+**Changed since Round 1 (scope of round 2):** S2.1 (packages.find: `namespaces = false`, explicit excludes,
 `requires-python` unchanged); S2.2 (root installed without compat mode; `franka_ws.pth` for the three
 3.11 venvs); S1.6 and S3 (`rollouts/libero_sim`); S2.6 (third-party names); S3 Tillicum split into
 `sync.sh` and `Dockerfile.eval`; S4 item 6 submodule exception; V7 rewritten; V9 added; Decision 17;
@@ -334,6 +353,13 @@ Check Once Built 1.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| claude | minor | V7 3.11 check lacks numpy for franka_config | upheld | V7 installs numpy too |
+| claude | minor | `.gitmodules` keeps old section names, which check 6 would flag | upheld | S3: names kept, `.gitmodules` allowlisted |
+| claude | minor | S4 item 3 lets same-folder bare imports pass, contradicting S2.3 | upheld | item 3 covers its own folder too |
+| claude | minor | V2 compileall descends into initialised submodules | upheld | V2 `-x` pattern |
+| claude | minor | multi-fast top-level names could shadow workspace packages | check-once-built | Check Once Built 2; V9 |
+
+Clean round: no blocking or major finding upheld.
 
 ## Implementation Tasks
 
