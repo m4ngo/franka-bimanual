@@ -10,16 +10,6 @@ created: 2026-12-18
 
 ## Open Questions
 
-### Q3: Move the three submodules, or leave them where they are
-- **Context:** multi-fast, SAIL and B-Spline are git submodules with venvs built against their
-  current paths (`multi-fast/.venv`; `.venv-sail` and `.venv-bspline` hold editable installs of
-  `baselines/sail` and `baselines/bspline_policy`). Moving a submodule means, on deepblue after
-  updating: move or re-clone the submodule folder, and rebuild those three venvs.
-- **Options:** (a) move them with their part (`sysid/multi-fast`, `policy/sail`,
-  `policy/bspline_policy`), one-time rebuild; (b) leave all three at their current paths
-  (`multi-fast/` stays top-level, SAIL and B-Spline stay under a small `baselines/` folder).
-- **Recommendation:** (a): it is what the brief asks, and the rebuild is a one-time step.
-
 ### Q4: Overlap with c87027a04b29 (Quick setup script): one-command setup script
 - **Context:** That thread is adding a one-command setup script (likely `scripts/setup.sh`) folding in
   `scripts/local_module_check.sh`, maybe calling `setup_baseline_envs.sh`, plus a README pointer. This
@@ -52,6 +42,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 12 | The only sys.path edit left in the repo is one helper that puts multi-fast on the path (multi-fast cannot be a package: hyphenated, and its `utils` is imported top-level) | multi-fast's own code cannot be edited | defaulted |
 | 13 | A module may not share its name with a workspace package (`sysid/sysid.py` is renamed `sysid/run_sysid.py`), because running a file by path puts its folder first on sys.path | Otherwise `import sysid.x` from that script finds the file, not the package | defaulted |
 | 14 | A new stdlib-only checker, `tests/check_layout.py`, proves the move statically (imports resolve, no stray sys.path edits, no old paths) | This machine has no lerobot, so the real tests cannot run here | defaulted |
+| 15 | The three submodules move with their part: `multi-fast` to `sysid/multi-fast`, SAIL to `policy/sail`, B-Spline to `policy/bspline_policy`; the user rebuilds the three venvs once after updating | Matches the brief; one-time cost accepted | user |
 | 10 | Hardware-operation scripts (teleop, record, replay, homing, NUC deploy, bring-up, device checks) get their own top-level `operate/`; `robot/` holds only the lerobot packages | Commands typed most often should be easiest to find | user |
 
 ## Spec
