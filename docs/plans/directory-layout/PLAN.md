@@ -1,6 +1,6 @@
 ---
 slug: directory-layout
-status: planning   # planning | ready-for-review | approved | implementing | verifying | done
+status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-18
 ---
 
@@ -10,13 +10,7 @@ created: 2026-12-18
 
 ## Open Questions
 
-### Q4: Overlap with c87027a04b29 (Quick setup script): one-command setup script
-- **Context:** That thread is adding a one-command setup script (likely `scripts/setup.sh`) folding in
-  `scripts/local_module_check.sh`, maybe calling `setup_baseline_envs.sh`, plus a README pointer. This
-  plan moves and edits both scripts.
-- **Options:** keep the plan (whichever lands second adapts); give setup its own home in this layout;
-  leave the install scripts out of this plan.
-- **Recommendation:** keep the plan, with `operate/` as the home for install scripts.
+(none)
 
 ## Watch List
 
@@ -43,11 +37,227 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 13 | A module may not share its name with a workspace package (`sysid/sysid.py` is renamed `sysid/run_sysid.py`), because running a file by path puts its folder first on sys.path | Otherwise `import sysid.x` from that script finds the file, not the package | defaulted |
 | 14 | A new stdlib-only checker, `tests/check_layout.py`, proves the move statically (imports resolve, no stray sys.path edits, no old paths) | This machine has no lerobot, so the real tests cannot run here | defaulted |
 | 15 | The three submodules move with their part: `multi-fast` to `sysid/multi-fast`, SAIL to `policy/sail`, B-Spline to `policy/bspline_policy`; the user rebuilds the three venvs once after updating | Matches the brief; one-time cost accepted | user |
+| 16 | Overlap with c87027a04b29: keep the plan as it is. Shared work: the install recipe (`local_module_check.sh`) and `setup_baseline_envs.sh`, which that thread was folding into a new one-command setup script in `scripts/` at the time; they move to `operate/` and `policy/` here and whichever thread merges second updates its paths (overlap card a23fb2de-3d82-4341-bb9c-fa221e79decb) | User picked it | user |
 | 10 | Hardware-operation scripts (teleop, record, replay, homing, NUC deploy, bring-up, device checks) get their own top-level `operate/`; `robot/` holds only the lerobot packages | Commands typed most often should be easiest to find | user |
 
 ## Spec
 
-(Written once the open questions are settled.)
+Read `MAP.md` and the three area maps first; they list every path-sensitive line by file and
+line. Everything here is a move plus the edits the move forces. No behaviour change: a moved
+script takes the same arguments, reads the same inputs and writes the same outputs.
+
+### S1. Target layout
+
+Top level after the change (nothing else at the top level except the files listed in S1.10):
+`robot/`, `operate/`, `config/`, `calibration/`, `policy/`, `rollouts/`, `sysid/`, `viz/`, `tests/`,
+`docs/`. Every move is a `git mv` so history follows. Afterwards these no longer exist:
+`scripts/`, `baselines/`, `residual_wrapper/`, `frames/`, `home_poses/`, `pipelines/`,
+`multi-fast` (top level), `franka_config/` (top level), the five top-level `lerobot_*` folders,
+top-level `train.sh`, `train_multigpu.sh`, `train_diffusion_multigpu.sh`, `train_act_4gpu.slurm`.
+
+**S1.1 `robot/`**: `lerobot_robot_bimanual_franka/`, `lerobot_teleoperator_gello/`,
+`lerobot_teleoperator_spacemouse/`, `lerobot_camera_arv/`, `lerobot_camera_framos/`, each moved
+whole (`robot/<project>/<project>/...`, own `pyproject.toml` kept). `robot/` itself is not a
+Python package (no `__init__.py`).
+
+**S1.2 `config/`**: the YAML files stay; `home_poses/` -> `config/home_poses/`;
+`franka_config/` -> `config/franka_config/` (project folder, own pyproject kept).
+
+**S1.3 `calibration/`**: `frames/camera/{camera_calibration.py,frames.py,live_feed.py,cam_2_matrices.txt,cam_6_matrices.txt}`
+-> `calibration/`; `scripts/check_camera_calibration.py`, `scripts/capture_framos.py` -> `calibration/`.
+
+**S1.4 `operate/`** (rig operation, from `scripts/`): `_config.sh`, `teleop.sh`, `gello_ee_teleop.sh`,
+`spacemouse_teleop.sh`, `single_arm_teleop.sh`, `teleop_single_arm.py`, `record_data.sh`,
+`ee_record_data.sh`, `record_data_homed.sh`, `rollout_policy.sh`, `rollout_policy_homed.sh`,
+`lerobot_record_homed.py`, `single_arm_record_data_homed.sh`, `single_arm_rollout_policy_homed.sh`,
+`lerobot_record_homed_single_arm.py`, `replay.sh`, `single_arm_replay.sh`, `filter_noop_actions.py`,
+`strip_depth.py`, `home_pose.py`, `bringup.sh`, `deploy_nuc_server.sh`, `kill_nuc_server.sh`,
+`kill_open_fci.sh`, `open_fci.sh`, `local_module_check.sh`, `check_franka_gripper.py`,
+`check_spacemouse.py`, `measure_joint_friction.py`, `calibrate_joint_friction.py`, `ee_speed_test.py`,
+and `osc_check/check_osc_axes.py` -> `operate/check_osc_axes.py`.
+
+**S1.5 `policy/`** (shared diffusion recipe and the baselines' training and serving):
+- From `baselines/`: `diffusion_recipe.py`, `train_common.py`, `interpreters.py`, `common.py`,
+  `lerobot_inference.py`, `README.md`, `SAIL.md`, `BSPLINE_POLICY.md`; submodules `sail` ->
+  `policy/sail`, `bspline_policy` -> `policy/bspline_policy`.
+- `baselines/sail_bridge/` -> `policy/sail_bridge/` except `rollout.py` and `schedule.py` (S1.6).
+- `baselines/bspline_bridge/` -> `policy/bspline_bridge/` except `rollout.py` and `spline_plan.py` (S1.6).
+- `baselines/dp_bridge/` -> `policy/dp_bridge/`.
+- From `scripts/`: `train_pipeline.py`, `prepare_baseline_datasets.py`, `setup_baseline_envs.sh`,
+  `check_policy_server.py`, `_wait_policy_server.py`, `check_rtc_sampler.py`, `training/` ->
+  `policy/training/`, and `scripts/train.sh` -> `policy/training/train.sh`.
+- `pipelines/` -> `policy/pipelines/`.
+- `baselines/tillicum/` -> `policy/tillicum/`.
+- Top-level `train.sh`, `train_multigpu.sh`, `train_diffusion_multigpu.sh`, `train_act_4gpu.slurm`
+  -> `policy/cluster/` (what the root `Dockerfile` copies).
+
+**S1.6 `rollouts/`**:
+- `residual_wrapper/` -> `rollouts/residual/`, except `viz.py`, `plot_policy_pcd.py`,
+  `stitch_videos.py` (S1.8).
+- `rollouts/baselines/`: from `baselines/`: `rollout_common.py`, `run_record.py`, `force_log.py`,
+  `policy_math.py`, `zmq_client.py`, `ROLLOUT.md`; `sail_bridge/rollout.py` -> `sail_rollout.py`,
+  `sail_bridge/schedule.py` -> `sail_schedule.py`, `bspline_bridge/rollout.py` -> `bspline_rollout.py`,
+  `bspline_bridge/spline_plan.py` -> `bspline_spline_plan.py`; from `scripts/`: `sail_rollout.sh`,
+  `bspline_rollout.sh`.
+- `baselines/libero_bridge/` -> `rollouts/libero/` whole (including its training, which is
+  LIBERO-specific), plus `baselines/LIBERO_SIM.md` and `scripts/libero_rollout.sh`.
+- From `scripts/`: `real_reach_rollout.py`, `real_trajectory_rollout.py`, `replay_dataset.py`,
+  `results_json_to_hdf5.py`, `openpi_client_franka.py` -> `rollouts/`.
+
+**S1.7 `sysid/`**: current files stay, except `viz.py`, `_viz.py`, `aggregate_viz.py` (S1.8);
+`sysid/sysid.py` -> `sysid/run_sysid.py` (Decision 13); `multi-fast` -> `sysid/multi-fast`;
+`scripts/combine_aggregates.py` -> `sysid/`. New `sysid/multifast.py` (S2.4).
+
+**S1.8 `viz/`**: from `scripts/`: `plot_episodes.py`, `plot_dataset_coverage.py`,
+`plot_joint_saturation.py`, `rollout_report.py`, `rollout_summary.py`, `package_real_eval.py`,
+`collect_rollout_report.sh`, `compare_residual_rollouts.py`, `compare_real_libero_demos.py`,
+`visualize_episode.py`, `visualize_episode.sh`; `baselines/rollout_viz.py` -> `viz/rollout_viz.py`;
+`residual_wrapper/viz.py` -> `viz/residual_viz.py`; `residual_wrapper/plot_policy_pcd.py`,
+`residual_wrapper/stitch_videos.py` -> `viz/`; `sysid/viz.py` -> `viz/sysid_viz.py`;
+`sysid/_viz.py` -> `viz/sysid_plot_common.py`; `sysid/aggregate_viz.py` -> `viz/sysid_aggregate.py`.
+
+**S1.9 `tests/`**: current files stay; from `scripts/`: `check_baseline_rollout_offline.py`,
+`check_residual_executor_offline.py`, `check_reach_compare_offline.py`, `check_real_reach_offline.py`,
+`check_reach_workspace.py`, `check_libero_sim_rollout.py`, `check_doc_refs.py`,
+`osc_check/check_osc_parity.py`, `osc_check/check_osc_e2e.py`. New `tests/check_layout.py` (S4).
+`tests/` is not installed and has no `__init__.py`.
+
+**S1.10 Stays at the top level**: `README.md`, `CLAUDE.md`, the other top-level `*.md` notes,
+`docker_instruct.md`, `Dockerfile`, `pyproject.toml`, `requirements.txt`, `.gitignore`,
+`.gitmodules`, `.python-version`, `.vscode/`, `docs/`.
+
+Any tracked file this list misses goes to the part its map row (`scripts-inventory.md`, `MAP.md`)
+names; the worker records it in the plan's Log.
+
+### S2. How code finds code
+
+**S2.1 Workspace install.** The root `pyproject.toml` keeps its `[project]` table and dependency
+list unchanged, and gains a setuptools `[build-system]` and
+`[tool.setuptools.packages.find]` with `include = ["operate*", "calibration*", "policy*",
+"rollouts*", "sysid*", "viz*"]` and `exclude` for `policy.sail*`, `policy.bspline_policy*` (and
+anything under `sysid/multi-fast`). `tests`, `robot`, `config`, `docs` are not packages of it.
+Every folder in those six parts that holds Python gets an empty `__init__.py` (empty so that
+import-light interpreters can import a deep module without pulling anything in).
+
+**S2.2 Install recipe.** `operate/local_module_check.sh` installs, in order, `config/franka_config`,
+the five `robot/<project>`, then the repo root, each `uv pip install --no-deps -e <path> -C
+editable_mode=compat`, all paths under `~/franka_ws`. Its uninstall comment lists the workspace
+project (`franka-ws`) too. It adds a commented block that installs the repo root and
+`config/franka_config` `--no-deps -e` into `sysid/multi-fast/.venv` with `--python`.
+`policy/setup_baseline_envs.sh` installs the repo root and `config/franka_config` `--no-deps -e`
+into `.venv-sail` and `.venv-bspline` after their existing installs, and its submodule paths become
+`policy/sail`, `policy/bspline_policy`.
+
+**S2.3 Imports.** Every import of in-repo code outside the NUC modules is a qualified import
+(`from rollouts.baselines import run_record as rr`, `from operate.teleop_single_arm import ...`,
+`from viz.residual_viz import ...`). No bare sibling imports between files (the one exception:
+files in `tests/` importing another file in `tests/`, which works because Python puts a script's
+own folder first). Every `sys.path.insert/append` and `sys.path[...] = ` in tracked Python is
+removed, except inside `sysid/multifast.py` and inside the three submodules (never edited). The
+NUC modules (`pylibfranka_server.py`, `pylibfranka_control.py`, `pylibfranka_shm.py`,
+`osc_torque_controller.py`, `torque_config.py`, `franka_jacobian.py`) keep their
+relative-then-flat try/except exactly as is.
+
+**S2.4 multi-fast.** `sysid/multifast.py` (stdlib only) defines `MULTIFAST_DIR =
+Path(__file__).resolve().parent / "multi-fast"` and `add_to_path()`, which inserts it at the
+front of `sys.path` once. Every file that imports multi-fast's `utils.*`, `cfg`, or robosuite
+from it calls `add_to_path()` first. Files that only need a path into multi-fast use
+`MULTIFAST_DIR` (for example `rollouts/residual/run_residual.py`'s `cfg/plant`).
+`robot/lerobot_robot_bimanual_franka/.../real_reach_geometry.py` uses
+`franka_config.repo_root() / "sysid" / "multi-fast"` (a robot package must not import a
+workspace package). Existing loads of multi-fast files by explicit path (`importlib` from a file)
+stay loads by path, with the new location.
+
+**S2.5 Locating files.** Code that needs the repo root uses `franka_config.repo_root()` where it
+already imports franka_config; elsewhere `Path(__file__).resolve().parents[n]` with `n` correct
+for the new depth. Shell scripts compute `REPO_ROOT="$(cd "$(dirname "$0")/<..>" && pwd)"` with the
+right depth and source `"$REPO_ROOT/operate/_config.sh"` when outside `operate/`. Hard-coded
+strings naming other scripts (`train_pipeline.py`, `collect_rollout_report.sh`, the rollout
+launchers' `_wait_policy_server.py`, `libero_bridge/evaluate.py`'s calls) use the new paths.
+`baselines/interpreters.py`'s venvs stay at the repo root (`.venv`, `.venv-sail`,
+`.venv-bspline`); `multi-fast/.venv` becomes `sysid/multi-fast/.venv` everywhere.
+
+**S2.6 Name clashes.** No module file in the six packages is named after a workspace package
+(`operate`, `calibration`, `policy`, `rollouts`, `sysid`, `viz`) or `tests`. The three viz modules
+get the distinct names in S1.8.
+
+### S3. Config, containers, editor, docs
+
+- `config/arms.yaml` `home_poses.dir: config/home_poses`; `config/calibration.yaml`
+  `paths.root: calibration`; `config/cameras.yaml` `source:` paths `calibration/cam_N_matrices.txt`
+  (cam_7's file is already missing today; only its path changes). `franka_config`'s loader is not
+  changed: walking up from `config/franka_config/franka_config/` still finds `<root>/config/world.yaml`,
+  and `repo_root()` stays the repo root.
+- `operate/deploy_nuc_server.sh` copies from `robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka`.
+- Root `Dockerfile`: every COPY/RUN path follows the move (`policy/cluster/train.sh` etc.).
+- `policy/tillicum/`: `sync.sh` copies from the new paths and stages them at their new
+  repo-relative paths (same layout as the repo, so imports match); `submit_diffusion_train.sh`,
+  `dp_server.sh`, `train_diffusion.slurm`, `eval_libero.slurm`, `train_libero.slurm`, the
+  Dockerfiles and dockerignores name the new paths and module names
+  (`python -m rollouts.libero.evaluate`, etc.); `Dockerfile.eval`'s `PYTHONPATH` becomes
+  `/opt/franka_ws:/opt/franka_ws/config/franka_config` and its multi-fast COPYs read from
+  `sysid/multi-fast/`. Drop the dead `scripts/old` ignore line.
+- `.gitmodules`: paths `sysid/multi-fast`, `policy/sail`, `policy/bspline_policy` (via `git mv`,
+  which rewrites it); URLs unchanged.
+- `.vscode/settings.json` `python.analysis.extraPaths`: `config/franka_config` and the five
+  `robot/<project>` (drop `residual_wrapper`; the workspace is the root).
+- `.gitignore`: any path entry follows its folder.
+- Docs: every path, `python ...` command and `python -m baselines...` module name in `README.md`,
+  `CLAUDE.md` (its package-layout tree and scripts table included), the other top-level notes,
+  `config/README.md`, YAML comments, `policy/*.md`, `rollouts/**/*.md`, `sysid/SYSID.md`, and
+  docstrings/usage strings in moved files, names the new location. Content is otherwise not
+  rewritten (package part 6). `tests/check_doc_refs.py`'s `DEFAULT_DOCS` and repo-root lookup follow
+  the move. `README.md`'s plaintext passwords are not copied anywhere.
+- A short "After updating deepblue" section in `README.md`: `git submodule sync && git submodule
+  update --init`, remove the old empty `multi-fast/` and `baselines/` folders if git left them,
+  re-run the install recipe, rebuild `.venv-sail`/`.venv-bspline` with
+  `policy/setup_baseline_envs.sh`, rebuild `sysid/multi-fast/.venv` the way multi-fast builds it,
+  and re-run `operate/deploy_nuc_server.sh` for each NUC.
+
+### S4. `tests/check_layout.py`
+
+Stdlib only, runs with `python3 tests/check_layout.py` from any folder, exits non-zero listing every
+problem. Scope: tracked files (`git ls-files`), excluding `sysid/multi-fast/`, `policy/sail/`,
+`policy/bspline_policy/`, `docs/plans/`, `docs/maps/`. It checks:
+1. No `sys.path` edit (`sys.path.insert`, `.append`, `.extend`, slice or item assignment, found
+   with `ast`) outside `sysid/multifast.py`.
+2. Every absolute import whose first name is a workspace package, `franka_config`, or one of the
+   five robot packages resolves to an existing module or package file in the repo (using the
+   layout in S1/S2, not an import).
+3. No import whose first name is `baselines`, `residual_wrapper`, `scripts`, or the stem of
+   another tracked `.py` file outside the importing file's own folder (bare sibling imports). The
+   NUC modules' flat fallbacks inside `except ImportError` and imports between files in `tests/`
+   are allowed.
+4. No module named after a workspace package (S2.6).
+5. Every repo-relative path literal in tracked `.py`, `.sh`, `.slurm`, `.yaml`, `Dockerfile*` and
+   `.md` files that starts with a top-level folder name from S1 (`robot/`, `operate/`, `config/`,
+   `calibration/`, `policy/`, `rollouts/`, `sysid/`, `viz/`, `tests/`) and ends in a file extension
+   exists, except paths inside the submodules (empty in some checkouts) and paths containing a
+   placeholder (`<`, `{`, `*`, `$`).
+6. No tracked file outside the exclusions names an old location: `scripts/`, `baselines/`,
+   `residual_wrapper`, `frames/camera`, a top-level `home_poses/` or `pipelines/`, or `multi-fast/`
+   not preceded by `sysid/` (word-boundary matches; `~/franka_data/...` paths and other outside paths
+   that merely contain these words are allowed by an explicit, commented allowlist in the checker).
+
+### S5. Validation (run on this machine; record results at the comparison commit first)
+
+Some suites need lerobot, robosuite and the submodules, which this machine lacks. Before
+changing anything, run V5 and V6 at the comparison commit and save their output; afterwards they
+may fail only where they failed before, for the same reason.
+- V1 `python3 tests/check_layout.py` exits 0.
+- V2 `python3 -m compileall -q operate calibration policy rollouts sysid/*.py viz tests robot config/franka_config` exits 0 (exclude the submodules).
+- V3 `for f in $(git ls-files '*.sh'); do bash -n "$f" || echo BAD $f; done` prints nothing.
+- V4 `PYTHONPATH=config/franka_config python3 -c "import franka_config as fc; assert fc.repo_root().resolve() == __import__('pathlib').Path('.').resolve(); assert fc.home_poses_dir().is_dir(); print(fc.control_fps(), fc.home_q(key='r'))"` prints `20` and a 7-joint vector, and `PYTHONPATH=config/franka_config python3 -m franka_config dump world` succeeds.
+- V5 `python3 tests/check_doc_refs.py`: every problem left is a missing file inside `sysid/multi-fast/`, `policy/sail/` or `policy/bspline_policy/` (empty submodules here).
+- V6 the existing suites `python3 tests/test_osc_stack.py`, `tests/test_spacemouse_action.py`, `tests/test_grippers.py`: same result as at the comparison commit (expected: import failures for missing lerobot/robosuite here).
+- V7 install: `uv venv -p 3.12 "$T/v" && uv pip install --python "$T/v/bin/python" --no-deps -e . -C editable_mode=compat`, then from `/tmp`: `"$T/v/bin/python" -c "import operate, calibration, policy, rollouts, sysid, viz, policy.sail_bridge, policy.training, rollouts.baselines.run_record, rollouts.libero, sysid.multifast; import importlib.util as u; assert u.find_spec('tests') is None"` succeeds. If `uv` cannot fetch Python 3.12, record that and run the same with `-p 3.10` after lowering nothing (report it as not run).
+- V8 `git status --porcelain` is clean and `git ls-files scripts baselines residual_wrapper frames home_poses pipelines franka_config lerobot_robot_bimanual_franka train.sh` prints nothing.
+
+### Non-goals
+
+No regrouping of tests or a runner (part 3), no output-folder or manifest changes (part 4), no
+merging of plotting code (part 5), no doc rewrites beyond paths (part 6), no deletions of scripts,
+no shims at old paths, no edits inside submodules, no change to what any script does.
 
 ## Accepted Risks
 
@@ -55,6 +265,15 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 |------|--------------|-------|
 
 ## Review Rounds
+
+### Round 1 — 2026-12-18
+
+**Lanes:** (filled at launch)
+
+**Changed since Round 0:** n/a (first round — whole Spec in scope)
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
 
 ## Implementation Tasks
 
