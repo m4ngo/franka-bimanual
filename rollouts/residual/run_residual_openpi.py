@@ -30,10 +30,10 @@ from pathlib import Path
 import franka_config as fc
 import numpy as np
 
-import env_wrapper
+from rollouts.residual import env_wrapper
 # Reuse the entire episode loop, dataset builder, and CLI plumbing from the
 # existing residual entry point -- only the base-policy construction differs.
-from run_residual import (
+from rollouts.residual.run_residual import (
     _build_dataset,
     _run_episode,
     _save_viz,
@@ -44,9 +44,9 @@ from run_residual import (
 )
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.datasets.video_utils import VideoEncodingManager
-from openpi_policy_wrapper import OpenPIBasePolicy
-from policy_wrapper import ResidualPolicy
-from baselines.force_log import ForceLog, WrenchTrace, note as force_note
+from rollouts.residual.openpi_policy_wrapper import OpenPIBasePolicy
+from rollouts.residual.policy_wrapper import ResidualPolicy
+from rollouts.baselines.force_log import ForceLog, WrenchTrace, note as force_note
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ def main() -> None:
                              "channel (OpenPI has no notion of gains)")
     parser.add_argument(
         "--residual-policy",
-        default=str(Path(__file__).resolve().parent.parent / "best.pt"),
+        default=str(fc.repo_root() / "best.pt"),
         help="Path to residual policy checkpoint (best.pt)",
     )
     parser.add_argument("--save-videos", action="store_true",
@@ -215,7 +215,7 @@ def main() -> None:
         print("homing...")
         if not controller.home(**home_kwargs):
             logger.warning("homing did not converge; proceeding anyway")
-        from viz import EpisodeRecorder
+        from viz.residual_viz import EpisodeRecorder
         recorder = EpisodeRecorder() if args.viz_dir else None
         wrench = WrenchTrace(env_wrapper._ARM_KEY)
         try:
@@ -248,7 +248,7 @@ def main() -> None:
             if not controller.home(**home_kwargs):
                 logger.warning("homing did not converge; proceeding anyway")
 
-            from viz import EpisodeRecorder
+            from viz.residual_viz import EpisodeRecorder
             for ep_idx in range(args.num_episodes):
                 print(f"press right arrow to start episode {dataset.num_episodes} / {args.num_episodes} "
                       f"({args.episode_time_s:.0f}s)...")

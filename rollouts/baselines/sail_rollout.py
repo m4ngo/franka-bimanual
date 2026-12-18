@@ -2,10 +2,10 @@
 """Roll a trained SAIL policy out on the bimanual_franka hardware (single arm).
 
     # in the SAIL venv, first:
-    python baselines/sail_bridge/policy_server.py --ckpt-path <CKPT.pth> --port 5556
+    python -m policy.sail_bridge.policy_server --ckpt-path <CKPT.pth> --port 5556
 
     # then, in the workspace venv:
-    python -m baselines.sail_bridge.rollout --rig single_arm_right --speed 2 --num-episodes 10
+    python -m rollouts.baselines.sail_rollout --rig single_arm_right --speed 2 --num-episodes 10
 
 The repo ships only SAIL's simulator executor
 (SAIL/run_trained_agent_receding_horizon.py). It assumes the simulator stops while
@@ -16,7 +16,7 @@ by kd/kp, and the trailing then switches error-adaptive guidance off, so
 successive plans disagree. That is the shaking and the bouncing.
 
 This is the hardware executor the paper describes instead (arXiv 2506.11948,
-Sec. 4.4 and App. D.1; see sail_bridge/schedule.py):
+Sec. 4.4 and App. D.1; see sail_schedule.py):
 
   * receding horizon: execute `execute_n_actions` rows of a plan from the row it
     took over at, then observe and infer. The plan keeps running meanwhile, and
@@ -48,25 +48,21 @@ from __future__ import annotations
 import argparse
 import itertools
 import logging
-import sys
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-
 import franka_config as fc  # noqa: E402
 
-from baselines import rollout_common as rc  # noqa: E402
-from baselines import run_record as rr  # noqa: E402
-from baselines.policy_math import apply_lead  # noqa: E402
-from baselines.rollout_viz import render_after_run  # noqa: E402
-from baselines.sail_bridge.schedule import ScheduledPlan  # noqa: E402
-from baselines.zmq_client import PolicyClient  # noqa: E402
+from rollouts.baselines import rollout_common as rc  # noqa: E402
+from rollouts.baselines import run_record as rr  # noqa: E402
+from rollouts.baselines.policy_math import apply_lead  # noqa: E402
+from viz.rollout_viz import render_after_run  # noqa: E402
+from rollouts.baselines.sail_schedule import ScheduledPlan  # noqa: E402
+from rollouts.baselines.zmq_client import PolicyClient  # noqa: E402
 from lerobot_robot_bimanual_franka import ControlMode  # noqa: E402
 
 logger = logging.getLogger("baselines.sail")

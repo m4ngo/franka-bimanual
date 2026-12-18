@@ -10,7 +10,7 @@ Cameras:
   against config/cameras.yaml.
 
 Usage:
-  python3 scripts/openpi_client_franka.py \\
+  python3 rollouts/openpi_client_franka.py \\
       --server-ip <openpi-host> \\
       --server-port 8000 \\
       --prompt "pick up the red block"
@@ -21,25 +21,17 @@ from __future__ import annotations
 import argparse
 import logging
 import ssl as _ssl
-import sys
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import franka_config as fc
 import numpy as np
 import websockets.sync.client
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-OPENPI_CLIENT_ROOT = Path("/home/franka/lerobot_ur5e_gello")
-for _p in (WORKSPACE_ROOT, OPENPI_CLIENT_ROOT):
-    if str(_p) not in sys.path:
-        sys.path.insert(0, str(_p))
-
 from lerobot_camera_arv import ArvCamera, ArvCameraConfig
 from lerobot_camera_framos import FramosCamera, FramosCameraConfig
-from lerobot_robot_bimanual_franka.lerobot_robot_bimanual_franka.franka_process import (
+from lerobot_robot_bimanual_franka.franka_process import (
     MultiRobotWrapper,
 )
 from lerobot_robot_bimanual_franka.wsg import WSG

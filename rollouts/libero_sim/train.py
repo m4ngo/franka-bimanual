@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Train SAIL and B-Spline on the converted LIBERO tasks, one policy per task.
 
-    python -m baselines.libero_bridge.train ~/franka_data/baseline_prep/libero_90 \
-        --tasks-file baselines/libero_bridge/teacher_tasks.txt --steps 100000
+    python -m rollouts.libero_sim.train ~/franka_data/baseline_prep/libero_90 \
+        --tasks-file rollouts/libero_sim/teacher_tasks.txt --steps 100000
 
 A loop, not a new trainer: each task's HDF5 is handed to the unchanged
-`baselines.{sail,bspline}_bridge.train` as a subprocess, so the sim and the
+`policy.{sail,bspline}_bridge.train` as a subprocess, so the sim and the
 hardware policies are trained by exactly the same code. Both trainers derive
 their output directory from the id the converter stamped on the file, so
 checkpoints land under `~/franka_data/policies/<suite>/task_<i>/<backend>/`
@@ -31,13 +31,12 @@ import sys
 import time
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
-from baselines import diffusion_recipe  # noqa: E402
-from baselines.libero_bridge import sim_env  # noqa: E402
-from baselines.run_record import read_source_repo_id  # noqa: E402
-from baselines.train_common import policies_dir  # noqa: E402
+from policy import diffusion_recipe  # noqa: E402
+from rollouts.libero_sim import sim_env  # noqa: E402
+from rollouts.baselines.run_record import read_source_repo_id  # noqa: E402
+from policy.train_common import policies_dir  # noqa: E402
 
 logger = logging.getLogger("baselines.libero.train")
 
@@ -116,7 +115,7 @@ def converted(task_dir: Path) -> bool:
 
 
 def prep_suite(prep_dir: Path) -> str:
-    """The LIBERO suite `libero_bridge.dataset` stamped on this directory's tasks."""
+    """The LIBERO suite `rollouts.libero_sim.dataset` stamped on this directory's tasks."""
     import h5py
 
     found = set()
@@ -168,7 +167,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("prep_dir", type=Path,
-                   help="directory of <task>/{sail,bspline}.hdf5 from libero_bridge.dataset")
+                   help="directory of <task>/{sail,bspline}.hdf5 from rollouts.libero_sim.dataset")
     p.add_argument("--backend", nargs="+", choices=BACKENDS, default=list(BACKENDS))
     p.add_argument("--tasks", nargs="+", default=None,
                    help="task indices in the suite (9), their tags (task_9) or directory "
@@ -222,7 +221,7 @@ def main() -> int:
             skipped += 1
             continue
 
-        cmd = [sys.executable, "-m", f"baselines.{backend}_bridge.train", str(hdf5)]
+        cmd = [sys.executable, "-m", f"policy.{backend}_bridge.train", str(hdf5)]
         if args.steps is not None:
             cmd += ["--steps", str(args.steps)]
         resumable = args.resume and not args.retrain and not stale and done is None

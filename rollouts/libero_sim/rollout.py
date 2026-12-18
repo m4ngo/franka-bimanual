@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Roll a trained SAIL, B-Spline or diffusion-base (dp) policy out on LIBERO, in simulation.
 
-    ./scripts/libero_rollout.sh --backend sail --start-server --ckpt <CKPT.pth> --task 9
+    ./rollouts/libero_sim/libero_rollout.sh --backend sail --start-server --ckpt <CKPT.pth> --task 9
 
-or, by hand, the policy in its own venv and this in multi-fast/.venv:
+or, by hand, the policy in its own venv and this in sysid/multi-fast/.venv:
 
-    multi-fast/.venv/bin/python -m baselines.libero_bridge.rollout \
+    sysid/multi-fast/.venv/bin/python -m rollouts.libero_sim.rollout \
         --backend sail --task <TASK> --num-episodes 20
 
 The sim counterpart of `sail_bridge/rollout.py` and `bspline_bridge/rollout.py`.
@@ -24,7 +24,7 @@ cannot drift.
 
 Episode time is reported in SIMULATED seconds (the sum of step periods), which is
 what makes a time-to-success comparable between methods and between machines.
-It is written to `wall_time_s` so `scripts/rollout_summary.py` reads it unchanged;
+It is written to `wall_time_s` so `viz/rollout_summary.py` reads it unchanged;
 the real elapsed time is recorded beside it as `clock_time_s`.
 
 The wrist force/torque sensor is read after every env step, as multi-fast's
@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -46,28 +45,23 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-for _p in (str(_REPO_ROOT), str(_REPO_ROOT / "franka_config")):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
-
 import franka_config as fc  # noqa: E402
 
-from baselines import run_record as rr  # noqa: E402
-from baselines.force_log import ForceLog  # noqa: E402
-from baselines.bspline_bridge.spline_plan import (  # noqa: E402
+from rollouts.baselines import run_record as rr  # noqa: E402
+from rollouts.baselines.force_log import ForceLog  # noqa: E402
+from rollouts.baselines.bspline_spline_plan import (  # noqa: E402
     GRIPPER_INDEX, POSE_DIM as BSPLINE_POSE_DIM, SplinePlanner, decode_action,
 )
-from baselines.libero_bridge import sim_env  # noqa: E402
-from baselines.policy_math import lead_goal, slowdown_mode, tracking_error_low  # noqa: E402
-from baselines.zmq_client import PolicyClient  # noqa: E402
+from rollouts.libero_sim import sim_env  # noqa: E402
+from rollouts.baselines.policy_math import lead_goal, slowdown_mode, tracking_error_low  # noqa: E402
+from rollouts.baselines.zmq_client import PolicyClient  # noqa: E402
 
 logger = logging.getLogger("baselines.libero.rollout")
 
 BACKENDS = ("sail", "bspline", "dp", "pi05")
 # The ones that live behind a ZMQ policy server in their own venv. pi05 is
 # multi-fast's base policy and loads in THIS process -- openpi is already in
-# multi-fast/.venv, which is the interpreter this loop runs in.
+# sysid/multi-fast/.venv, which is the interpreter this loop runs in.
 SERVED = ("sail", "bspline", "dp")
 
 
@@ -432,7 +426,7 @@ def pi05_episode(stepper: Stepper, policy, chunk_size: int, ep: SimEpisode) -> N
     predicting its own future poses, and upstream's own LIBERO evaluation
     replans on a fixed stride.
     """
-    from baselines.libero_bridge import pi05 as pi05_mod
+    from rollouts.libero_sim import pi05 as pi05_mod
 
     while not stepper.finished:
         chunk = np.asarray(policy(pi05_mod.observation(stepper.raw), return_numpy=True))
@@ -515,7 +509,7 @@ def main() -> int:
                         "bspline_planner_kwargs")
     p.add_argument("--chunk-size", type=int, default=None,
                    help="pi05: steps executed per replan; default the value in "
-                        "multi-fast/cfg/libero/fast_libero_90.yaml")
+                        "sysid/multi-fast/cfg/libero/fast_libero_90.yaml")
     args = p.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(message)s", force=True)
@@ -550,9 +544,9 @@ def main() -> int:
                     f"but this rollout is {args.suite} task {i} ({name}). Check --suite "
                     f"and --task against --ckpt; if they agree, another run's server is "
                     f"still holding the port -- kill it and retry "
-                    f"(baselines/LIBERO_SIM.md, 'When a run fails').")
+                    f"(rollouts/libero_sim/LIBERO_SIM.md, 'When a run fails').")
     else:
-        from baselines.libero_bridge import pi05 as pi05_mod
+        from rollouts.libero_sim import pi05 as pi05_mod
         chunk_size = int(args.chunk_size or pi05_mod.CHUNK_SIZE)
         task_index = sim_env.resolve_task(args.suite, args.task)
         policy = pi05_mod.load(args.suite, task_index, chunk_size=chunk_size)

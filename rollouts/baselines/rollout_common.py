@@ -30,11 +30,6 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-for _p in (str(_REPO_ROOT), str(_REPO_ROOT / "scripts")):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
-
 import franka_config as fc  # noqa: E402
 from lerobot.robots import make_robot_from_config  # noqa: E402
 
@@ -42,17 +37,17 @@ from lerobot_robot_bimanual_franka import ControlMode, SingleArmFrankaConfig  # 
 from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # noqa: E402
 from lerobot_robot_bimanual_franka.lerobot_source import EE_KEYS  # noqa: E402
 
-from baselines import run_record as rr  # noqa: E402
-from baselines.force_log import ForceLog, WrenchTrace, note as force_note  # noqa: E402
-from baselines.rollout_viz import CHUNKS_FILE, ChunkLog  # noqa: E402
-from baselines.policy_math import (  # noqa: E402,F401  re-exported for the entrypoints
+from rollouts.baselines import run_record as rr  # noqa: E402
+from rollouts.baselines.force_log import ForceLog, WrenchTrace, note as force_note  # noqa: E402
+from viz.rollout_viz import CHUNKS_FILE, ChunkLog  # noqa: E402
+from rollouts.baselines.policy_math import (  # noqa: E402,F401  re-exported for the entrypoints
     rot6d_to_quat_xyzw, slowdown_mode, tracking_error_low,
 )
-from baselines.zmq_client import PolicyTimeout  # noqa: E402
+from rollouts.baselines.zmq_client import PolicyTimeout  # noqa: E402
 
 # The --rig choices and the exposed key prefix have exactly one definition in
 # the tree; importing it costs the lerobot import we take anyway.
-from teleop_single_arm import _ARM_KEY as ARM_KEY, _RIGS as RIGS  # noqa: E402
+from operate.teleop_single_arm import _ARM_KEY as ARM_KEY, _RIGS as RIGS  # noqa: E402
 
 logger = logging.getLogger("baselines.rollout")
 
@@ -123,8 +118,8 @@ class Measured:
 def measure(obs: dict) -> Measured:
     """Robot observation -> Measured.
 
-    The pose is `eef_poses_from_qpos`, the function baselines/common.py built
-    every training observation from -- not residual_wrapper's current_ee_pose.
+    The pose is `eef_poses_from_qpos`, the function policy/common.py built
+    every training observation from -- not rollouts/residual's current_ee_pose.
     """
     q = np.array([obs[f"{ARM_KEY}_joint_{i}"] for i in range(1, NUM_JOINTS + 1)],
                  dtype=np.float64)
@@ -193,7 +188,7 @@ def check_camera_coverage(meta: dict, controller, allow_missing: bool = False) -
 
 
 def sail_obs(m: Measured, shapes: dict) -> dict:
-    """The obs keys baselines/sail_bridge/dataset.py writes."""
+    """The obs keys policy/sail_bridge/dataset.py writes."""
     return {
         "robot0_eef_pos": m.pos.astype(np.float32),
         "robot0_eef_quat": m.quat_xyzw.astype(np.float32),
@@ -204,7 +199,7 @@ def sail_obs(m: Measured, shapes: dict) -> dict:
 
 
 def bspline_obs(m: Measured, shapes: dict) -> dict:
-    """The obs keys baselines/bspline_bridge/dataset.py writes."""
+    """The obs keys policy/bspline_bridge/dataset.py writes."""
     return {
         "arm_pos": m.pos.astype(np.float32),
         "arm_quat": m.quat_xyzw.astype(np.float32),
@@ -514,7 +509,7 @@ def configure_process() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Keyboard  (copied from residual_wrapper/run_residual.py, plus left-arrow)
+# Keyboard  (copied from rollouts/residual/run_residual.py, plus left-arrow)
 # ---------------------------------------------------------------------------
 
 def stdin_key_pressed() -> bool:
@@ -672,7 +667,7 @@ def resolve_home(args, train_dataset: dict) -> dict:
                "The policy would start outside its training distribution.")
         if not getattr(args, "allow_home_mismatch", False):
             raise ValueError(
-                f"{msg} Save that start as a home pose (scripts/home_pose.py save <name>, "
+                f"{msg} Save that start as a home pose (operate/home_pose.py save <name>, "
                 "with the arm there) and pass --home-pose-name <name>, or pass "
                 "--allow-home-mismatch to roll out from here anyway.")
         logger.warning("%s Proceeding: --allow-home-mismatch.", msg)
@@ -1023,7 +1018,7 @@ def bspline_parameters(args, meta: dict, planner_kwargs: dict, control_freq: flo
 
 
 def add_output_args(p) -> None:
-    """Where a run is filed. Shared with residual_wrapper so all three methods
+    """Where a run is filed. Shared with rollouts/residual so all three methods
     land in the same tree under one set of flag names."""
     p.add_argument("--train-dataset", default=None,
                    help="repo id of the dataset this policy was TRAINED on; names "

@@ -1,7 +1,7 @@
 """Pure (numpy + scipy) helpers shared by the hardware and the sim rollouts.
 
-Split out of rollout_common so `libero_bridge/rollout.py` can use them: that
-loop runs in multi-fast/.venv, which has no lerobot and no franka_config, and a
+Split out of rollout_common so `rollouts/libero_sim/rollout.py` can use them: that
+loop runs in sysid/multi-fast/.venv, which has no lerobot and no franka_config, and a
 second copy of an upstream port is how an executor drifts from the one it was
 diffed against.
 """

@@ -56,10 +56,7 @@ from __future__ import annotations
 import argparse
 import logging
 import shutil
-import sys
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import franka_config as fc  # noqa: E402
 import numpy as np  # noqa: E402

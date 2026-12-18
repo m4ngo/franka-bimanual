@@ -2,8 +2,8 @@
 """Translate a legacy rollout run (results.json + sim_episode_*.json) into
 episodes.hdf5 + sim_replay.hdf5, the layout everything now reads.
 
-  python scripts/results_json_to_hdf5.py ~/franka_data/real_reach/20260913_094502
-  python scripts/results_json_to_hdf5.py ~/franka_data/real_traj/*/* --remove-json
+  python rollouts/results_json_to_hdf5.py ~/franka_data/real_reach/20260913_094502
+  python rollouts/results_json_to_hdf5.py ~/franka_data/real_traj/*/* --remove-json
 
 The JSON files are left in place unless --remove-json is given, and it only
 removes them after the written files validate. See EPISODE_HDF5.md.
@@ -16,21 +16,19 @@ Nothing that reads episode files does this.
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
-
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
-sys.path.insert(0, str(_ROOT / "multi-fast"))
 
 import franka_config as fc  # noqa: E402
 from lerobot_robot_bimanual_franka.osc_torque_controller import resolve_gains  # noqa: E402
 from lerobot_robot_bimanual_franka.reach_record import (  # noqa: E402
 	POLICY_ACTION_LEROBOT, POLICY_ACTION_REACH, episode_name,
 )
+from sysid.multifast import add_to_path  # noqa: E402
+
+add_to_path()
 from utils.sysid import episode_hdf5  # noqa: E402
 
 
@@ -210,7 +208,7 @@ def translate(run_dir: Path, arm: str | None, remove_json: bool) -> int:
 		if episodes[0][2].get("arm"):
 			root["arm"] = episodes[0][2]["arm"]
 		path = episode_hdf5.write_episodes(run_dir / episode_hdf5.REAL_FILE, episodes, root,
-										   producer="scripts/results_json_to_hdf5.py")
+										   producer="rollouts/results_json_to_hdf5.py")
 		written.append(Path(path))
 
 	sims = []
@@ -223,7 +221,7 @@ def translate(run_dir: Path, arm: str | None, remove_json: bool) -> int:
 		sims.append(ep)
 	if sims:
 		path = episode_hdf5.write_episodes(run_dir / episode_hdf5.SIM_FILE, sims,
-										   producer="scripts/results_json_to_hdf5.py")
+										   producer="rollouts/results_json_to_hdf5.py")
 		written.append(Path(path))
 
 	bad = 0

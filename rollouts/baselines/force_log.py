@@ -2,10 +2,10 @@
 
 Both record the force and torque at the end effector once per control step and
 summarise |F| the way multi-fast's eval_fast.py does. The sim reads robosuite's
-wrist sensor (libero_bridge/sim_env.py); the arm reads libfranka's estimated
+wrist sensor (rollouts/libero_sim/sim_env.py); the arm reads libfranka's estimated
 external wrench, O_F_ext_hat_K (BimanualFranka.last_ee_wrench).
 
-Numpy only, so it imports in multi-fast/.venv and the workspace venv alike.
+Numpy only, so it imports in sysid/multi-fast/.venv and the workspace venv alike.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ class ForceLog:
             self._warned = True
             logger.warning(
                 "EE force not recorded: arm %r's NUC server does not publish the "
-                "wrench yet. Re-run scripts/deploy_nuc_server.sh for that NUC.",
+                "wrench yet. Re-run operate/deploy_nuc_server.sh for that NUC.",
                 trace.arm)
         return self.add(episode, trace.force, trace.torque, trace.t)
 
@@ -168,7 +168,7 @@ class SaturationLog:
                 self._warned = True
                 logger.warning(
                     "joint saturation not recorded: arm %r's NUC server does not publish "
-                    "the profile yet. Re-run scripts/deploy_nuc_server.sh for that NUC.",
+                    "the profile yet. Re-run operate/deploy_nuc_server.sh for that NUC.",
                     trace.arm)
             return
         p = np.stack(trace.prof)

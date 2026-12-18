@@ -4,12 +4,12 @@
 # simulation, in utils/envs/comparison_env.py's environment.
 #
 # Three interpreters, none of which can be merged: the policy runs in
-# .venv-sail / .venv-bspline / .venv (baselines/interpreters.py), the LIBERO env in
-# multi-fast/.venv -- the only one with robosuite and libero -- and this
+# .venv-sail / .venv-bspline / .venv (policy/interpreters.py), the LIBERO env in
+# sysid/multi-fast/.venv -- the only one with robosuite and libero -- and this
 # script's `cfg` helper in the workspace venv. With --start-server this script
 # launches the policy server; otherwise start it yourself and pass --port.
 #
-#   ./scripts/libero_rollout.sh --backend sail --start-server \
+#   ./rollouts/libero_sim/libero_rollout.sh --backend sail --start-server \
 #       --ckpt ~/franka_data/policies/libero_10/task_2/sail/<run>/models/model_epoch_N.pth \
 #       --suite libero_10 --task 2 --num-episodes 20
 #
@@ -19,16 +19,16 @@ set -euo pipefail
 # Job control: each background job gets its own process group whose PGID is $!,
 # which is what cleanup() kills. Without it the server's python child survives.
 set -m
-source "$(dirname "$0")/_config.sh"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$REPO_ROOT/operate/_config.sh"
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SIM_PYTHON="${SIM_PYTHON:-$REPO_ROOT/multi-fast/.venv/bin/python}"
+SIM_PYTHON="${SIM_PYTHON:-$REPO_ROOT/sysid/multi-fast/.venv/bin/python}"
 
 BACKEND=""
 START_SERVER=0
 CKPT=""
 # SAIL's guidance config as its README evaluates; --guide-config "" runs unguided.
-GUIDE="$REPO_ROOT/baselines/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json"
+GUIDE="$REPO_ROOT/policy/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json"
 PORT=""
 ARGS=()
 while [[ $# -gt 0 ]]; do
@@ -49,7 +49,7 @@ done
 
 case "$BACKEND" in
     # pi05 is multi-fast's base policy; it loads inside the rollout process
-    # (openpi is already in multi-fast/.venv), so it has no server and no port.
+    # (openpi is already in sysid/multi-fast/.venv), so it has no server and no port.
     sail|bspline|dp|pi05) ;;
     *) echo "--backend must be sail, bspline, dp or pi05 (got '${BACKEND}')" >&2; exit 1 ;;
 esac
@@ -103,16 +103,16 @@ if [[ "$START_SERVER" == 1 ]]; then
         echo "that is a previous run's policy server. kill ${HOLDER} and retry." >&2
         exit 1
     fi
-    SRV=("$REPO_ROOT/baselines/${BACKEND}_bridge/policy_server.py"
+    SRV=("$REPO_ROOT/policy/${BACKEND}_bridge/policy_server.py"
          --ckpt-path "$CKPT" --port "$PORT")
     [[ "$BACKEND" == sail && -n "$GUIDE" ]] && SRV+=(--guide-config "$GUIDE")
-    mapfile -t POLICY_PY < <(python -m baselines.interpreters "$BACKEND")
+    mapfile -t POLICY_PY < <(python -m policy.interpreters "$BACKEND")
     echo "starting the ${BACKEND} policy server with '${POLICY_PY[*]}' on port ${PORT}"
     "${POLICY_PY[@]}" "${SRV[@]}" &
     SERVER_PGID=$!
     # Wait on the handshake rather than a fixed sleep: loading a diffusion
     # checkpoint onto the GPU takes tens of seconds and varies.
-    python "$(dirname "$0")/_wait_policy_server.py" "$BACKEND" "$PORT"
+    python "$REPO_ROOT/policy/_wait_policy_server.py" "$BACKEND" "$PORT"
 fi
 
 echo "${BACKEND} rollout on LIBERO (comparison environment)"
@@ -120,7 +120,7 @@ cd "$REPO_ROOT"
 STATUS=0
 PORT_ARG=()
 [[ -n "$PORT" ]] && PORT_ARG=(--port "$PORT")
-"$SIM_PYTHON" -m baselines.libero_bridge.rollout "${PORT_ARG[@]}" "${ARGS[@]}" || STATUS=$?
+"$SIM_PYTHON" -m rollouts.libero_sim.rollout "${PORT_ARG[@]}" "${ARGS[@]}" || STATUS=$?
 # Not `exec`: that would replace this shell and discard the EXIT trap, orphaning
 # the policy server. A stale server keeps the port, so the next run would
 # handshake with it and silently evaluate the PREVIOUS checkpoint.

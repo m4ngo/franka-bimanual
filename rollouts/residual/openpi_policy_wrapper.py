@@ -42,14 +42,14 @@ import numpy as np
 
 import franka_config as fc
 
-from env_wrapper import (
+from rollouts.residual.env_wrapper import (
     _PANDA_FINGER_MAX_M,
     current_ee_pose,
     ee_pose_to_world,
     to_sim_world_pose,
 )
-from env_wrapper_openpi_ext import ee_deltas_to_ee_chunk, quat2axisangle
-from policy_wrapper import ObservationHistory
+from rollouts.residual.env_wrapper_openpi_ext import ee_deltas_to_ee_chunk, quat2axisangle
+from rollouts.residual.policy_wrapper import ObservationHistory
 
 logger = logging.getLogger(__name__)
 

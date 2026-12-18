@@ -1,6 +1,6 @@
 """ZMQ REQ client for the two baseline policy servers.
 
-Both baselines run in their own conda env (baselines/README.md: they conflict
+Both baselines run in their own conda env (policy/README.md: they conflict
 with each other and with ours), so the policy is a separate process and this is
 the only thing that talks to it. One client serves both because the two servers
 answer the same four request shapes:
@@ -12,7 +12,7 @@ answer the same four request shapes:
 
 The B-Spline half of that protocol is upstream's, unchanged: its
 `policy_server_bspline.py` is a submodule file and we do not edit it. SAIL's
-server (sail_bridge/policy_server.py) was written to match.
+server (policy/sail_bridge/policy_server.py) was written to match.
 
 Ported from bspline_policy/real_env/yam_teleop/policies.py's RemotePolicy, which
 is behind flask/teleop imports we cannot take here.
@@ -100,7 +100,7 @@ class PolicyClient:
             raise RuntimeError(
                 f"{self._addr} did not answer the meta handshake (got {rep!r}). "
                 "Upstream's policy_server_bspline.py ignores unknown keys and "
-                "replies {} -- start it through scripts/bspline_rollout.sh, which "
+                "replies {} -- start it through rollouts/baselines/bspline_rollout.sh, which "
                 "wraps it with the meta responder."
             )
         return rep

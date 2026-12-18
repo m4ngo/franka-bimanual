@@ -2,16 +2,16 @@
 """Roll a trained B-Spline Policy out on the bimanual_franka hardware (single arm).
 
     # in the B-Spline venv, first:
-    python baselines/bspline_bridge/policy_server.py --ckpt-path <CKPT> --port 5555
+    python -m policy.bspline_bridge.policy_server --ckpt-path <CKPT> --port 5555
 
     # then, in the workspace venv:
-    python -m baselines.bspline_bridge.rollout --rig single_arm_right --speed 2 --num-episodes 10
+    python -m rollouts.baselines.bspline_rollout --rig single_arm_right --speed 2 --num-episodes 10
 
-or both at once: ./scripts/bspline_rollout.sh --start-server --ckpt <CKPT>
+or both at once: ./rollouts/baselines/bspline_rollout.sh --start-server --ckpt <CKPT>
 
 The control loop is upstream's `rollout_episode`
 (real_env/yam_teleop/rollout_local_policy.py) and the plan management is
-`PolicyLocalBSpline` (spline_plan.py), with the model behind the policy server:
+`PolicyLocalBSpline` (bspline_spline_plan.py), with the model behind the policy server:
 every 1/control_freq s a new spline is requested if the current one ends within
 `predict_before_end` s, a new spline is time-aligned onto the old one, and the
 plan is sampled at wall-clock `t = elapsed * speed_up_times * origin_time_scale`.
@@ -36,7 +36,7 @@ resumes where it stopped: pause, grasp, unpause. The gripper stays
 commanded closed until the plan opens it again: resumed mid-transition, the
 plan's own value would reopen the fingers around what they just grasped.
 
-Control mode is EE_POS: `bspline_bridge/dataset.py` trains on the absolute
+Control mode is EE_POS: `policy/bspline_bridge/dataset.py` trains on the absolute
 commanded pose. The sampled action is 10-dim -- xyz + rot6d + gripper -- because
 B-Spline's dataset loader turns our 7-dim [pos, rotvec, gripper] rows into
 rotation_6d.
@@ -47,24 +47,20 @@ from __future__ import annotations
 import argparse
 import itertools
 import logging
-import sys
 import time
-from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-
 import franka_config as fc  # noqa: E402
 
-from baselines import rollout_common as rc  # noqa: E402
-from baselines import run_record as rr  # noqa: E402
-from baselines.policy_math import lead_goal  # noqa: E402
-from baselines.rollout_viz import render_after_run  # noqa: E402
-from baselines.bspline_bridge.spline_plan import (  # noqa: E402
+from rollouts.baselines import rollout_common as rc  # noqa: E402
+from rollouts.baselines import run_record as rr  # noqa: E402
+from rollouts.baselines.policy_math import lead_goal  # noqa: E402
+from viz.rollout_viz import render_after_run  # noqa: E402
+from rollouts.baselines.bspline_spline_plan import (  # noqa: E402
     GRIPPER_INDEX, POSE_DIM, HoldClock, SplinePlanner, decode_action as decode,
 )
-from baselines.zmq_client import PolicyClient  # noqa: E402
+from rollouts.baselines.zmq_client import PolicyClient  # noqa: E402
 from lerobot_robot_bimanual_franka import ControlMode  # noqa: E402
 
 logger = logging.getLogger("baselines.bspline")
@@ -266,7 +262,7 @@ def main() -> int:
                server={"host": args.host, "port": port, **{k: v for k, v in meta.items()}},
                control_mode=ControlMode.EE_POS.value,
                control_mode_source="fixed",
-               control_mode_reason="bspline_bridge/dataset.py trains on absolute poses")
+               control_mode_reason="policy/bspline_bridge/dataset.py trains on absolute poses")
 
     controller = rc.build_robot(args.rig, ControlMode.EE_POS)
     gains = rc.stock_gains()

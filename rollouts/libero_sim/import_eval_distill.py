@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """File an eval_distill.py comparison run beside the SAIL / B-Spline / dp rollouts.
 
-    python -m baselines.libero_bridge.import_eval_distill \
+    python -m rollouts.libero_sim.import_eval_distill \
         ~/checkpoints/<student>/libero_90_9/comparison.json \
         ~/checkpoints/<student>/libero_90_9/comparison_base.json
 
@@ -9,10 +9,10 @@ eval_distill.py runs ZAP (base dp + residual) and, with eval_base=True, the
 base alone, in multi-fast's own process and container, where this package is
 not installed. With `libero.comparison_env=True` it writes one comparison.json
 per run: the environment it ran in and every start state's outcome. This turns
-each into the run directory libero_bridge.rollout writes -- filed under the
+each into the run directory rollouts.libero_sim.rollout writes -- filed under the
 base's training dataset, as method `multifast` or `dp` -- so
-scripts/rollout_summary.py reads all four methods as one table, and
-scripts/rollout_report.py draws them once they carry a --sweep-id.
+viz/rollout_summary.py reads all four methods as one table, and
+viz/rollout_report.py draws them once they carry a --sweep-id.
 """
 
 from __future__ import annotations
@@ -20,20 +20,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import sys
 from pathlib import Path
-
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-for _p in (str(_REPO_ROOT), str(_REPO_ROOT / "franka_config")):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
 
 import franka_config as fc  # noqa: E402
 
-from baselines import run_record as rr  # noqa: E402
-from baselines.force_log import ForceLog  # noqa: E402
-from baselines.libero_bridge.rollout import SimEpisode  # noqa: E402
-from baselines.libero_bridge.sim_env import task_names  # noqa: E402
+from rollouts.baselines import run_record as rr  # noqa: E402
+from rollouts.baselines.force_log import ForceLog  # noqa: E402
+from rollouts.libero_sim.rollout import SimEpisode  # noqa: E402
+from rollouts.libero_sim.sim_env import task_names  # noqa: E402
 
 
 def import_run(path: Path, root: Path, train_dataset: str | None, sweep: str | None) -> Path:

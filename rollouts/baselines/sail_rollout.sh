@@ -3,15 +3,15 @@
 # Roll a trained SAIL policy out on the arm.
 #
 # Two processes: the policy lives in its own venv (.venv-sail, made by
-# scripts/setup_baseline_envs.sh) which cannot coexist with this workspace's,
+# policy/setup_baseline_envs.sh) which cannot coexist with this workspace's,
 # so it runs behind ZMQ. With --start-server this script launches it; otherwise
 # start it yourself and point --port at it. $SAIL_PYTHON overrides which
-# interpreter runs the server (baselines/interpreters.py).
+# interpreter runs the server (policy/interpreters.py).
 #
 # --speed N runs SAIL's fast steps at N times the demonstrations' rate; precision
-# steps stay at 1x. See baselines/ROLLOUT.md.
+# steps stay at 1x. See rollouts/baselines/ROLLOUT.md.
 #
-#   ./scripts/sail_rollout.sh --start-server --ckpt ~/franka_data/sail/best.pth \
+#   ./rollouts/baselines/sail_rollout.sh --start-server --ckpt ~/franka_data/sail/best.pth \
 #       --rig=single_arm_right --speed 2 --num-episodes 10
 #
 # Everything not consumed below is passed through to the python entrypoint.
@@ -21,15 +21,15 @@ set -euo pipefail
 # is $!, which is what cleanup() below kills. Without it the server's
 # python child survives the trap.
 set -m
-source "$(dirname "$0")/_config.sh"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$REPO_ROOT/operate/_config.sh"
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="$(cfg policy.baselines.zmq.sail_port)"
 
 START_SERVER=0
 CKPT=""
 # SAIL's guidance config as its README evaluates; --guide-config "" runs unguided.
-GUIDE="$REPO_ROOT/baselines/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json"
+GUIDE="$REPO_ROOT/policy/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json"
 RIG=single_arm_franka
 ARGS=()
 while [[ $# -gt 0 ]]; do
@@ -64,22 +64,22 @@ trap cleanup EXIT INT TERM
 
 if [[ "$START_SERVER" == 1 ]]; then
     [[ -n "$CKPT" ]] || { echo "--start-server needs --ckpt" >&2; exit 1; }
-    SRV=("$REPO_ROOT/baselines/sail_bridge/policy_server.py"
+    SRV=("$REPO_ROOT/policy/sail_bridge/policy_server.py"
          --ckpt-path "$CKPT" --port "$PORT")
     [[ -n "$GUIDE" ]] && SRV+=(--guide-config "$GUIDE")
-    mapfile -t SAIL_PY < <(python -m baselines.interpreters sail)
+    mapfile -t SAIL_PY < <(python -m policy.interpreters sail)
     echo "starting the SAIL policy server with '${SAIL_PY[*]}' on port ${PORT}"
     "${SAIL_PY[@]}" "${SRV[@]}" &
     SERVER_PGID=$!
     # Wait on the handshake rather than a fixed sleep: loading a diffusion
     # checkpoint onto the GPU takes tens of seconds and varies.
-    python "$(dirname "$0")/_wait_policy_server.py" sail "$PORT"
+    python "$REPO_ROOT/policy/_wait_policy_server.py" sail "$PORT"
 fi
 
 echo "sail rollout on ${RIG}"
 cd "$REPO_ROOT"
 STATUS=0
-python -m baselines.sail_bridge.rollout --port "$PORT" "${ARGS[@]}" || STATUS=$?
+python -m rollouts.baselines.sail_rollout --port "$PORT" "${ARGS[@]}" || STATUS=$?
 # Not `exec`: that would replace this shell and discard the EXIT trap,
 # orphaning the policy server started above. A stale server keeps the
 # port, so the next run would handshake with it and silently evaluate

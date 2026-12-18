@@ -48,7 +48,7 @@ def decode_action(row) -> tuple[np.ndarray, np.ndarray, float]:
     Decoded here rather than through upstream's `decode_action_vector`, whose
     formats all return YAM/X5 action dicts.
     """
-    from baselines.policy_math import rot6d_to_quat_xyzw
+    from rollouts.baselines.policy_math import rot6d_to_quat_xyzw
 
     row = np.asarray(row, dtype=np.float64).reshape(-1)
     if row.size != ACT_DIM:

@@ -45,10 +45,10 @@ DEFAULT_ROOT = Path.home() / "franka_data" / "outputs"
 # pi05 and dp are base policies on their own -- multi-fast's pi0.5 and our
 # diffusion base -- and multifast is a base plus a trained residual (ZAP). Kept
 # apart so a base-only run cannot be read as the whole method
-# (baselines/libero_bridge/pi05.py, dp_bridge/policy_server.py).
+# (rollouts/libero_sim/pi05.py, policy/dp_bridge/policy_server.py).
 METHODS = ("sail", "bspline", "multifast", "pi05", "dp")
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 # ---------------------------------------------------------------------------
@@ -112,7 +112,7 @@ def describe_lerobot_dataset(root: str | Path | None) -> dict:
 
 
 def read_source_repo_id(hdf5_path: str | Path | None) -> str | None:
-    """The training dataset id `baselines/common.py` stamped on a converted HDF5.
+    """The training dataset id `policy/common.py` stamped on a converted HDF5.
 
     Read by the policy servers, which run in the upstream conda envs -- this
     module is stdlib-only precisely so they can import it. Returns None for a
@@ -435,7 +435,7 @@ def resolve_train_dataset(flag: str | None, from_checkpoint: str | None,
             "cannot tell which dataset this policy trained on. Pass "
             "--train-dataset <repo-id>, or re-run the converter with "
             "--source-repo-id so the checkpoint's HDF5 carries it "
-            "(baselines/ROLLOUT.md, 'Provenance')."
+            "(rollouts/baselines/ROLLOUT.md, 'Provenance')."
         )
     agrees = None
     if flag and from_checkpoint:
@@ -470,9 +470,9 @@ def osc_settings(environment: dict | None) -> dict | None:
     """The OSC a sim run ran: kp, damping ratio, and the largest position step one
     env step may command, in cm.
 
-    From `environment.osc`, which libero_bridge/rollout.py reads off the live
+    From `environment.osc`, which rollouts/libero_sim/rollout.py reads off the live
     controller. None when the manifest predates that record; those runs used
-    robosuite's stock OSC (baselines/LIBERO_SIM.md, "Traps").
+    robosuite's stock OSC (rollouts/libero_sim/LIBERO_SIM.md, "Traps").
     """
     osc = (environment or {}).get("osc")
     if not osc:

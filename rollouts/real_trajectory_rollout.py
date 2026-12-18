@@ -2,15 +2,15 @@
 """LeRobot dataset episodes as real-side trajectory records, for a sim diff or a fit.
 
 Emits the same `episodes.hdf5` the reach rollout does (base frame, see
-EPISODE_HDF5.md), so `multi-fast/scripts/reach/replay_goals_in_sim.py` and
-`scripts/plot_episodes.py` consume it unchanged. There is just no curve.
+EPISODE_HDF5.md), so `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` and
+`viz/plot_episodes.py` consume it unchanged. There is just no curve.
 `--episode N` records one episode; `--all` records every episode of the
 dataset into one file, as `ep000`, `ep001`, ... -- the input the plant fit
 wants, once `sysid/merge_episodes.py` has joined it with an excitation run.
 
 The episode's actions are converted OFFLINE to the absolute OSC goals they
 produced, through the robot's own `OSCGoalBuilder` + `ActionSafetyScreen`
-(`scripts/replay_dataset.py::episode_goals`). An EE_DELTA recording is anchored
+(`rollouts/replay_dataset.py::episode_goals`). An EE_DELTA recording is anchored
 on its own recorded joint states; an EE_POS recording is its rows, screened.
 Which one it is gets decided by reach, because both write the same feature
 names -- a pose read as a delta becomes "5 cm further and 0.5 rad more from
@@ -30,10 +30,10 @@ Two things can stand in for "real":
                      not converge is retried once, then the run stops with the
                      episodes already done on disk.
 
-  python scripts/real_trajectory_rollout.py --repo-id HuskyMango/basket-7-24 --episode 3
-  python scripts/real_trajectory_rollout.py --repo-id HuskyMango/basket-7-24 --episode 3 --source arm
-  python scripts/real_trajectory_rollout.py --repo-id HuskyMango/sysid-8-28 --episode 4 --source arm --gain-amp 0.3
-  python scripts/real_trajectory_rollout.py --repo-id HuskyMango/basket-7-24 --all --source arm --no-viz
+  python rollouts/real_trajectory_rollout.py --repo-id HuskyMango/basket-7-24 --episode 3
+  python rollouts/real_trajectory_rollout.py --repo-id HuskyMango/basket-7-24 --episode 3 --source arm
+  python rollouts/real_trajectory_rollout.py --repo-id HuskyMango/sysid-8-28 --episode 4 --source arm --gain-amp 0.3
+  python rollouts/real_trajectory_rollout.py --repo-id HuskyMango/basket-7-24 --all --source arm --no-viz
 
 The kp/kd action columns ride along as `replay.gain_action`, and the sim replay
 follows them under variable impedance. `--gain-amp` (arm source only) adds a
@@ -49,15 +49,11 @@ action t); the fit's loader re-rows that as `pre_action` itself.
 """
 
 import argparse
-import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
 
 import franka_config as fc  # noqa: E402
 from lerobot.datasets.lerobot_dataset import LeRobotDataset  # noqa: E402
@@ -67,8 +63,8 @@ from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # n
 from lerobot_robot_bimanual_franka.reach_record import (  # noqa: E402
 	POLICY_ACTION_LEROBOT, EpisodeRecorder,
 )
-from real_reach_rollout import flush, run_metadata, write_viz  # noqa: E402
-from replay_dataset import NUM_JOINTS, episode_goals, episode_slice  # noqa: E402
+from rollouts.real_reach_rollout import flush, run_metadata, write_viz  # noqa: E402
+from rollouts.replay_dataset import NUM_JOINTS, episode_goals, episode_slice  # noqa: E402
 
 KEY = "r"      # both single-arm profiles expose their arm under r_
 GAIN = slice(8, 10)   # kp, kd: the last two action columns
@@ -227,7 +223,7 @@ def main() -> int:
 	meta = run_metadata(arm, seed=-1)
 	meta.update({"repo_id": args.repo_id, "episodes": episodes, "source": args.source,
 				 "gain_schedule": schedule})
-	producer = "scripts/real_trajectory_rollout.py"
+	producer = "rollouts/real_trajectory_rollout.py"
 
 	rec = EpisodeRecorder(arm, source=args.source, policy_action_format=POLICY_ACTION_LEROBOT)
 	results = []
