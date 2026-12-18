@@ -365,12 +365,12 @@ Clean round: no blocking or major finding upheld.
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | robot, config, calibration, operate paths, imports, install recipe, editor settings (S2, S3) | `robot/**`, `config/**`, `calibration/**`, `operate/**`, `.vscode/`, `.gitignore` | standard | - | py_compile, bash -n, V4 | pending |
-| T2 | policy, tillicum, containers (S2, S3) | `policy/**` except the two submodules, root `Dockerfile`, `requirements.txt`, `docker_instruct.md` | standard | - | py_compile, bash -n, leftover grep | pending |
-| T3 | rollouts (S2, S3) | `rollouts/**` | standard | - | py_compile, bash -n, leftover grep | pending |
-| T4 | viz and sysid, new `sysid/multifast.py` (S2.4) | `viz/**`, `sysid/**` except `multi-fast` | standard | - | py_compile, bash -n, add_to_path check | pending |
-| T5 | tests fix-up and new `tests/check_layout.py` (S4) | `tests/**` | standard | - | py_compile, check_layout, check_doc_refs | pending |
-| T6 | top-level docs and "After updating deepblue" (S3) | top-level `*.md` | standard | - | path-exists script, leftover grep | pending |
+| T1 | robot, config, calibration, operate paths, imports, install recipe, editor settings (S2, S3) | `robot/**`, `config/**`, `calibration/**`, `operate/**`, `.vscode/`, `.gitignore` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker | py_compile, bash -n, V4 | in_progress |
+| T2 | policy, tillicum, containers (S2, S3) | `policy/**` except the two submodules, root `Dockerfile`, `requirements.txt`, `docker_instruct.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-2 | py_compile, bash -n, leftover grep | in_progress |
+| T3 | rollouts (S2, S3) | `rollouts/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-3 | py_compile, bash -n, leftover grep | in_progress |
+| T4 | viz and sysid, new `sysid/multifast.py` (S2.4) | `viz/**`, `sysid/**` except `multi-fast` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-4 | py_compile, bash -n, add_to_path check | in_progress |
+| T5 | tests fix-up and new `tests/check_layout.py` (S4) | `tests/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-5 | py_compile, check_layout, check_doc_refs | in_progress |
+| T6 | top-level docs and "After updating deepblue" (S3) | top-level `*.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-6 | path-exists script, leftover grep | in_progress |
 
 ## Log
 
