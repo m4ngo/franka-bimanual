@@ -365,7 +365,15 @@ Clean round: no blocking or major finding upheld.
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
+| T1 | robot, config, calibration, operate paths, imports, install recipe, editor settings (S2, S3) | `robot/**`, `config/**`, `calibration/**`, `operate/**`, `.vscode/`, `.gitignore` | standard | - | py_compile, bash -n, V4 | pending |
+| T2 | policy, tillicum, containers (S2, S3) | `policy/**` except the two submodules, root `Dockerfile`, `requirements.txt`, `docker_instruct.md` | standard | - | py_compile, bash -n, leftover grep | pending |
+| T3 | rollouts (S2, S3) | `rollouts/**` | standard | - | py_compile, bash -n, leftover grep | pending |
+| T4 | viz and sysid, new `sysid/multifast.py` (S2.4) | `viz/**`, `sysid/**` except `multi-fast` | standard | - | py_compile, bash -n, add_to_path check | pending |
+| T5 | tests fix-up and new `tests/check_layout.py` (S4) | `tests/**` | standard | - | py_compile, check_layout, check_doc_refs | pending |
+| T6 | top-level docs and "After updating deepblue" (S3) | top-level `*.md` | standard | - | path-exists script, leftover grep | pending |
 
 ## Log
 
 - Ready check 2026-12-18: hub and machine service answer; Claude CLI installed and signed in; Codex not used. Ready.
+- 2026-12-18 - Baseline taken at comparison commit d5321e9 before any move: V5 (`scripts/check_doc_refs.py`, submodules empty) 34 problems; V6 all three suites fail at import (missing lerobot/robosuite sources under empty `multi-fast/`). Saved in /tmp/wc-1000/dl-base/.
+- 2026-12-18 - Serial move batch done as `git mv` (commits f38ce43, 9665bb2): `scripts/osc_check/check_osc_{parity,e2e}.py` went flat to `tests/check_osc_{parity,e2e}.py` (S1.9 does not give a sub-folder). The three submodules were checked out (`git submodule update --init`) after the move so the gitlink commit could be made; they stay checked out locally. `__init__.py` markers and root `pyproject.toml` build config committed by the sub-lead (S2.1).
