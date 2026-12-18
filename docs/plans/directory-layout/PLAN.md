@@ -367,3 +367,5 @@ Clean round: no blocking or major finding upheld.
 |---|-----------|--------------------|------|-----------|------------|--------|
 
 ## Log
+
+- Ready check 2026-12-18: hub and machine service answer; Claude CLI installed and signed in; Codex not used. Ready.
