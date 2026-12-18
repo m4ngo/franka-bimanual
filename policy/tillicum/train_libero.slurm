@@ -55,11 +55,11 @@ if [ "$BACKEND" = sail ]; then
 fi
 
 # The wrappers need only h5py, numpy and cv2, which the SAIL env has; each
-# trainer then runs in its own env (baselines/interpreters.py).
+# trainer then runs in its own env (policy/interpreters.py).
 apptainer exec --nv --containall --writable-tmpfs \
     --home "$CLUSTER_HOME:$WORKSTATION_HOME" \
     "${BINDS[@]}" "${ENVS[@]}" \
     --pwd /opt/franka_ws \
     "$SIF" \
-    /opt/franka_ws/.venv-sail/bin/python -m baselines.libero_bridge.train "$PREP" \
+    /opt/franka_ws/.venv-sail/bin/python -m rollouts.libero_sim.train "$PREP" \
         --tasks "$TASK" --backend "$BACKEND" --steps "$STEPS" --resume "$@"

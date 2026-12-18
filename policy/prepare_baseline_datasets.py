@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """One EE_POS recording -> three training-ready artifacts: sysid HDF5, SAIL
-HDF5, B-Spline HDF5. See baselines/README.md for what each one contains and why.
+HDF5, B-Spline HDF5. See policy/README.md for what each one contains and why.
 
-    python scripts/prepare_baseline_datasets.py --source-repo-id sysid-8-28 \
+    python policy/prepare_baseline_datasets.py --source-repo-id sysid-8-28 \
         --out-dir ~/franka_data/baseline_prep/sysid-8-28
 
 All three converters read the same recording purely offline (parquet + the
@@ -14,16 +14,12 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
-
-import baselines.bspline_bridge.dataset as bspline_dataset  # noqa: E402
-import baselines.sail_bridge.dataset as sail_dataset  # noqa: E402
-import sysid.lerobot_to_hdf5 as sysid_hdf5  # noqa: E402
-from baselines.common import parse_image_size  # noqa: E402
+import policy.bspline_bridge.dataset as bspline_dataset
+import policy.sail_bridge.dataset as sail_dataset
+import sysid.lerobot_to_hdf5 as sysid_hdf5
+from policy.common import parse_image_size
 
 logger = logging.getLogger("prepare_baseline_datasets")
 

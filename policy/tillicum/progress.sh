@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# How far along each training is, from its logs (baselines/LIBERO_SIM.md,
+# How far along each training is, from its logs (rollouts/libero_sim/LIBERO_SIM.md,
 # "Training on Tillicum"). Run on the login node:
 #
 #   bash progress.sh real                                          # SAIL and B-Spline, train_logs

@@ -1,6 +1,6 @@
-"""Make SAIL's robomimic honour baselines/diffusion_recipe.py. Runs in .venv-sail.
+"""Make SAIL's robomimic honour policy/diffusion_recipe.py. Runs in .venv-sail.
 
-    from baselines.sail_bridge import recipe_patch; recipe_patch.install()
+    from policy.sail_bridge import recipe_patch; recipe_patch.install()
 
 before any robomimic config is built, i.e. before training starts and before
 `FileUtils.policy_from_checkpoint`. Upstream hardcodes what the recipe changes:

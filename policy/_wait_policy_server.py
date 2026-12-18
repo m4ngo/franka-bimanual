@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Block until a baseline policy server answers the meta handshake.
 
-    python scripts/_wait_policy_server.py <backend> <port> [timeout_s]
+    python policy/_wait_policy_server.py <backend> <port> [timeout_s]
 
 Used by sail_rollout.sh and bspline_rollout.sh instead of a fixed sleep: loading
 a diffusion checkpoint onto the GPU takes tens of seconds and varies, and a

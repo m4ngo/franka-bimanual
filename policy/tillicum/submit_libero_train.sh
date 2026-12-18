@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Train LIBERO baselines on Tillicum, every task_<i>:<backend> at once: one Slurm
-# array element per training, each on its own GPU (baselines/LIBERO_SIM.md,
+# array element per training, each on its own GPU (rollouts/libero_sim/LIBERO_SIM.md,
 # "Training on Tillicum"). Prints the sbatch line; --apply submits it.
 #
 #   bash submit_libero_train.sh libero_10 --tasks "3 4 5 6 7 8 9" --steps 200000 --apply
@@ -10,7 +10,7 @@
 # --tasks takes indices, `<i>:<backend>` for one backend of a task; default
 # every task_<i> directory in the prep dir. --max-running N lets at most N of
 # the array's trainings hold a GPU at once. Anything after -- goes to
-# baselines.libero_bridge.train. Resubmitting skips what has finished and
+# rollouts.libero_sim.train. Resubmitting skips what has finished and
 # resumes what has not.
 
 set -euo pipefail

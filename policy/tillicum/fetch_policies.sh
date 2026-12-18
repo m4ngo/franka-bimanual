@@ -3,7 +3,7 @@
 # policy, SAIL and B-Spline, plus their training logs (sync.sh fetch). Run on the
 # workstation once progress.sh says finished:
 #
-#   bash baselines/tillicum/fetch_policies.sh <tillicum_user> HuskyMango/<dataset>
+#   bash policy/tillicum/fetch_policies.sh <tillicum_user> HuskyMango/<dataset>
 #
 # They land under ~/franka_data/policies/HuskyMango/<dataset>/. The newest
 # checkpoint of each is printed at the end; the rollouts take any of them.

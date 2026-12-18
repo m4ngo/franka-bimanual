@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Convert a LeRobot EE_POS recording into SAIL's robomimic HDF5 format.
 
-    python -m baselines.sail_bridge.dataset ~/franka_data/my-recording --out my.hdf5
+    python -m policy.sail_bridge.dataset ~/franka_data/my-recording --out my.hdf5
 
-Field list and why the fields are what they are: baselines/README.md.
+Field list and why the fields are what they are: policy/README.md.
 """
 
 from __future__ import annotations
@@ -11,15 +11,11 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
+import numpy as np
 
-import numpy as np  # noqa: E402
-
-from baselines.common import (  # noqa: E402
+from policy.common import (
     NUM_JOINTS,
     home_rotvec_axis,
     parse_image_size,
@@ -27,8 +23,8 @@ from baselines.common import (  # noqa: E402
     reached_and_commanded_poses,
     run_conversion,
 )
-from lerobot_robot_bimanual_franka.ee_goals import OSCGoalBuilder  # noqa: E402
-from lerobot_robot_bimanual_franka.lerobot_source import GRIPPER  # noqa: E402
+from lerobot_robot_bimanual_franka.ee_goals import OSCGoalBuilder
+from lerobot_robot_bimanual_franka.lerobot_source import GRIPPER
 
 
 def convert_episode(actions, states, arm, screen):
@@ -67,7 +63,7 @@ _ENV_ARGS = json.dumps({"env_name": "bimanual_franka", "type": 6, "env_kwargs": 
 
 def convert(source: str, out: Path, **kwargs) -> int:
     return run_conversion(
-        source, out, convert_episode, "baselines/sail_bridge/dataset.py",
+        source, out, convert_episode, "policy/sail_bridge/dataset.py",
         root_attrs={"env_args": _ENV_ARGS, "rotvec_hemisphere": "home EE axis (common.canonical_rotvec)"},
         **kwargs,
     )

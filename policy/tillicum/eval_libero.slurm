@@ -62,7 +62,7 @@ for ((slot = 0; slot < PER_GPU; slot++)); do
         "${ENVS[@]}" \
         --pwd /opt/franka_ws \
         "$SIF" \
-        python -m baselines.libero_bridge.evaluate "$PREP" \
+        python -m rollouts.libero_sim.evaluate "$PREP" \
             --tasks "$TASK" --backend "$BACKEND" --sweep-id "$SWEEP" --resume \
             --log-dir "$PREP/rollout_logs_$SWEEP" "${EVAL_ARGS[@]}" \
             --extra --port "$PORT" "${ROLLOUT_ARGS[@]}" \

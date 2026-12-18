@@ -11,16 +11,16 @@ with ours. Follow the steps in order.
 ```
    record once (EE_POS)
         |
-   1. convert      scripts/prepare_baseline_datasets.py
+   1. convert      policy/prepare_baseline_datasets.py
         |                 -> sysid.hdf5   sail.hdf5   bspline.hdf5
-   2. train        python -m baselines.sail_bridge.train     sail.hdf5
-                   python -m baselines.bspline_bridge.train  bspline.hdf5
+   2. train        python -m policy.sail_bridge.train     sail.hdf5
+                   python -m policy.bspline_bridge.train  bspline.hdf5
         |                 -> ~/franka_data/policies/<dataset>/{sail,bspline}/<run>/
-   3. roll out     ./scripts/sail_rollout.sh      --start-server --ckpt ...
-                   ./scripts/bspline_rollout.sh   --start-server --ckpt ...
-                   python residual_wrapper/run_residual.py ...   (ours)
+   3. roll out     ./rollouts/baselines/sail_rollout.sh      --start-server --ckpt ...
+                   ./rollouts/baselines/bspline_rollout.sh   --start-server --ckpt ...
+                   python rollouts/residual/run_residual.py ...   (ours)
         |                 -> ~/franka_data/outputs/<dataset>/<timestamp>-<method>/
-   4. compare      python scripts/rollout_summary.py <dataset>
+   4. compare      python viz/rollout_summary.py <dataset>
 ```
 
 Everything below assumes the workspace venv is active (`~/franka_ws/.venv`).
@@ -36,28 +36,28 @@ each needs its own interpreter -- they conflict with each other and with the
 workspace venv. Build both once:
 
 ```bash
-./scripts/setup_baseline_envs.sh          # or: sail | bspline
+./policy/setup_baseline_envs.sh          # or: sail | bspline
 ```
 
 That creates `.venv-sail` and `.venv-bspline` next to `.venv` and checks each
 can see the GPU. It is *not* the upstream conda recipe: those pin a torch with
 no kernels for the RTX 5090, so this uses a current torch and otherwise follows
 their package lists. Every script that needs one of these interpreters finds it
-through `baselines/interpreters.py`; `$SAIL_PYTHON` / `$BSPLINE_PYTHON`
+through `policy/interpreters.py`; `$SAIL_PYTHON` / `$BSPLINE_PYTHON`
 override it.
 
-If the submodules are empty: `git submodule update --init baselines/sail
-baselines/bspline_policy`.
+If the submodules are empty: `git submodule update --init policy/sail
+policy/bspline_policy`.
 
 ## 1. Record and convert
 
 Record the demonstrations in **EE_POS** with the normal single-arm tooling --
-`scripts/single_arm_record_data_homed.sh` with the `spacemouse_ee` or
+`operate/single_arm_record_data_homed.sh` with the `spacemouse_ee` or
 `gello_ee` mode. The converters refuse anything else: both baselines train on
 absolute poses, and a delta recording cannot be turned into one after the fact.
 
 ```bash
-python scripts/prepare_baseline_datasets.py \
+python policy/prepare_baseline_datasets.py \
     --source-repo-id pickup-bowl \
     --out-dir ~/franka_data/baseline_prep/pickup-bowl
 ```
@@ -93,13 +93,13 @@ SAIL's future-action conditioning, and each upstream's input normalization.
 SAIL needs [sail_bridge/recipe_patch.py](sail_bridge/recipe_patch.py) for
 this, because upstream hardcodes the step embedding, the EMA form, the optimizer
 betas and a per-epoch schedule. Our policy needs
-[lerobot_train_recipe.py](../scripts/training/lerobot_train_recipe.py), because
+[lerobot_train_recipe.py](../policy/training/lerobot_train_recipe.py), because
 lerobot-train has no EMA. `--steps` gives all three the same number of gradient
 steps, B-Spline's to within one epoch.
 
 ```bash
-python -m baselines.sail_bridge.train    ~/franka_data/baseline_prep/pickup-bowl/sail.hdf5
-python -m baselines.bspline_bridge.train ~/franka_data/baseline_prep/pickup-bowl/bspline.hdf5
+python -m policy.sail_bridge.train    ~/franka_data/baseline_prep/pickup-bowl/sail.hdf5
+python -m policy.bspline_bridge.train ~/franka_data/baseline_prep/pickup-bowl/bspline.hdf5
 ```
 
 SAIL's trainer first runs its two labelling passes on the file (AWE waypoints,
@@ -121,8 +121,8 @@ finish. Upstream's defaults are long (SAIL 1000 epochs, B-Spline 601); to make
 sure the pipeline runs before committing the time:
 
 ```bash
-python -m baselines.sail_bridge.train    <sail.hdf5>    --epochs 2 --epoch-every-n-steps 10 --save-every 1
-python -m baselines.bspline_bridge.train <bspline.hdf5> --epochs 2 --checkpoint-every 1
+python -m policy.sail_bridge.train    <sail.hdf5>    --epochs 2 --epoch-every-n-steps 10 --save-every 1
+python -m policy.bspline_bridge.train <bspline.hdf5> --epochs 2 --checkpoint-every 1
 ```
 
 `--resume` continues a training: for B-Spline it names the earlier run directory
@@ -139,17 +139,17 @@ running anything. Both log to wandb with `--wandb` (`--wandb-project`,
 
 ### One command for the whole training side
 
-`scripts/train_pipeline.py` does the conversion and all three trainings --
+`policy/train_pipeline.py` does the conversion and all three trainings --
 the two baselines here plus `lerobot-train` for the residual pipeline's base
 policy -- from one yaml, so nothing has to be started or found by hand:
 
 ```bash
-cp pipelines/example.yaml pipelines/pickup-bowl.yaml     # dataset, name, epochs, wandb ...
-python scripts/train_pipeline.py start  pipelines/pickup-bowl.yaml
-python scripts/train_pipeline.py status                  # newest run; or pass its directory
-python scripts/train_pipeline.py summary                 # summary.png: loss curves, paths, links
-python scripts/train_pipeline.py retry sail              # a failed stage again; status shows why it failed
-python scripts/train_pipeline.py stop
+cp policy/pipelines/example.yaml policy/pipelines/pickup-bowl.yaml     # dataset, name, epochs, wandb ...
+python policy/train_pipeline.py start  policy/pipelines/pickup-bowl.yaml
+python policy/train_pipeline.py status                  # newest run; or pass its directory
+python policy/train_pipeline.py summary                 # summary.png: loss curves, paths, links
+python policy/train_pipeline.py retry sail              # a failed stage again; status shows why it failed
+python policy/train_pipeline.py stop
 ```
 
 `start` converts in the foreground, then launches the trainings detached (they
@@ -194,11 +194,11 @@ Each rollout is two processes: the policy server in its venv, the arm in ours.
 The wrapper starts both and stops the server when it exits:
 
 ```bash
-./scripts/sail_rollout.sh --start-server --rig=single_arm_right --num-episodes 10 --speed 1 \
+./rollouts/baselines/sail_rollout.sh --start-server --rig=single_arm_right --num-episodes 10 --speed 1 \
     --ckpt ~/franka_data/policies/pickup-bowl/sail/<ts>/models/model_epoch_1000.pth \
-    --guide-config baselines/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json
+    --guide-config policy/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json
 
-./scripts/bspline_rollout.sh --start-server --rig=single_arm_right --num-episodes 10 --speed 1 \
+./rollouts/baselines/bspline_rollout.sh --start-server --rig=single_arm_right --num-episodes 10 --speed 1 \
     --ckpt ~/franka_data/policies/pickup-bowl/bspline/<ts>/checkpoints/latest.ckpt
 ```
 
@@ -209,8 +209,8 @@ Before the first rollout of any new checkpoint, prove the server answers
 sanely without touching the arm -- start it yourself, then:
 
 ```bash
-.venv-sail/bin/python baselines/sail_bridge/policy_server.py --ckpt-path <pth> --port 5556 &
-python scripts/check_policy_server.py sail --port 5556
+.venv-sail/bin/python policy/sail_bridge/policy_server.py --ckpt-path <pth> --port 5556 &
+python policy/check_policy_server.py sail --port 5556
 ```
 
 (`bspline` likewise on 5555.) It prints the checkpoint's handshake and checks
@@ -240,7 +240,7 @@ The run works out which task it belongs to from the checkpoint; pass
 ## 4. Compare
 
 ```bash
-python scripts/rollout_summary.py pickup-bowl
+python viz/rollout_summary.py pickup-bowl
 ```
 
 ```
@@ -264,20 +264,20 @@ parts are that way. The short version:
 
 ```bash
 # LIBERO demos -> one SAIL file and one B-Spline file per task
-python -m baselines.libero_bridge.dataset ~/libero_data/libero_90 \
+python -m rollouts.libero_sim.dataset ~/libero_data/libero_90 \
     --out-dir ~/franka_data/baseline_prep/libero_90
 
 # one policy per task per baseline, with the unchanged trainers
-python -m baselines.libero_bridge.train ~/franka_data/baseline_prep/libero_90 \
-    --tasks-file baselines/libero_bridge/teacher_tasks.txt --steps 100000
+python -m rollouts.libero_sim.train ~/franka_data/baseline_prep/libero_90 \
+    --tasks-file rollouts/libero_sim/teacher_tasks.txt --steps 100000
 
 # roll them out in sim; the sweep prints its own pooled table at the end
-python -m baselines.libero_bridge.evaluate ~/franka_data/baseline_prep/libero_90 \
-    --tasks-file baselines/libero_bridge/teacher_tasks.txt --num-episodes 20 \
+python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+    --tasks-file rollouts/libero_sim/teacher_tasks.txt --num-episodes 20 \
     --save-video
 
 # read any sweep back later by its id
-python scripts/rollout_summary.py --sweep latest
+python viz/rollout_summary.py --sweep latest
 ```
 
 B-Spline's speed knob is swept the same way, one `--sweep-id` per setting so the
@@ -285,8 +285,8 @@ pooled rows stay separate:
 
 ```bash
 for s in 1 2 4 8; do
-    python -m baselines.libero_bridge.evaluate ~/franka_data/baseline_prep/libero_90 \
-        --tasks-file baselines/libero_bridge/teacher_tasks.txt --num-episodes 20 \
+    python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+        --tasks-file rollouts/libero_sim/teacher_tasks.txt --num-episodes 20 \
         --backend bspline --sweep-id "bsp_${s}x" --extra --speed-up-times "$s"
 done
 ```
@@ -304,7 +304,7 @@ Steps 2 and 4 of the hardware pipeline above are reused unchanged -- the
 trainers and `rollout_summary.py` read the HDF5, not the robot. What differs:
 
 - **The source is a LIBERO task**, and specifically what
-  `multi-fast/scripts/libero/regenerate_libero_dataset.py` writes rather than
+  `sysid/multi-fast/scripts/libero/regenerate_libero_dataset.py` writes rather than
   raw LIBERO. Its no-ops and failed demos are already filtered, so the baselines
   learn from exactly the frames our own method does, and it already records
   `goal_pos` / `goal_ori` -- the reached/commanded split the real converters
@@ -315,8 +315,8 @@ trainers and `rollout_summary.py` read the HDF5, not the robot. What differs:
   controller, which is stiffer by design (LIBERO_SIM.md, "SAIL's controller").
 - **Three interpreters.** The policy stays in `.venv-sail` / `.venv-bspline`
   behind the unchanged `*/policy_server.py`; the LIBERO env runs in
-  `multi-fast/.venv`, the only one here with robosuite and libero;
-  `scripts/libero_rollout.sh` starts both.
+  `sysid/multi-fast/.venv`, the only one here with robosuite and libero;
+  `rollouts/libero_sim/libero_rollout.sh` starts both.
 - **The policies command absolute poses and LIBERO takes normalised deltas**, so
   `sim_env.SimTask.action` inverts one into the other through multi-fast's own
   inverse of the relabeler that wrote the targets.
@@ -335,16 +335,16 @@ trainers and `rollout_summary.py` read the HDF5, not the robot. What differs:
   FAST residual, and no residual is trained for these tasks yet, so the row is
   kept under its own method name rather than reported as the whole method.
 
-`scripts/check_libero_sim_rollout.py` is the check that settles the executor: it
+`tests/check_libero_sim_rollout.py` is the check that settles the executor: it
 replays a demo's own recorded targets through it and asks whether the task still
 succeeds.
 
 ## Checking without the robot
 
-- `python scripts/check_baseline_rollout_offline.py` runs both rollout loops
+- `python tests/check_baseline_rollout_offline.py` runs both rollout loops
   against a fake arm and fake policy servers, plus the servers' own request
   handling under a stubbed robomimic. No hardware, no baseline venv.
-- `python scripts/check_policy_server.py <sail|bspline>` checks a *real* server
+- `python policy/check_policy_server.py <sail|bspline>` checks a *real* server
   with a *real* checkpoint (above).
 - The whole chain was last exercised end to end on `pipeline-test-9-12`
   (3 episodes): convert, label, 2-epoch training of both, both servers passing

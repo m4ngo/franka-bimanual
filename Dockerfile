@@ -88,10 +88,10 @@ RUN uv pip install --no-deps "lerobot[training] @ git+https://github.com/hugging
 RUN uv pip install wandb
 
 # --- Your training code -----------------------------------------------------
-COPY train.sh /workspace/scripts/train.sh
+COPY train.sh /workspace/policy/training/train.sh
 COPY train_multigpu.sh /workspace/scripts/train_multigpu.sh
 COPY train_diffusion_multigpu.sh /workspace/scripts/train_diffusion_multigpu.sh
-RUN chmod +x /workspace/scripts/train.sh
+RUN chmod +x /workspace/policy/training/train.sh
 RUN chmod +x /workspace/scripts/train_multigpu.sh
 RUN chmod +x /workspace/scripts/train_diffusion_multigpu.sh
 

@@ -83,14 +83,14 @@ python train.py --config-name=train_diffusion_unet_real_hybrid_bspline_workspace
   training.resume=false logging.mode=offline
 ```
 
-Here, `python -m baselines.bspline_bridge.train <bspline.hdf5>` runs that
+Here, `python -m policy.bspline_bridge.train <bspline.hdf5>` runs that
 command in `.venv-bspline` with a task config generated from the file
 (`shape_meta` with our camera keys and image size, the dataset path, a
 `cache_suffix` keyed by the file's size and mtime) placed in the run directory
 and reached through hydra's `--config-dir`, plus `hydra.run.dir` pointed at
 `~/franka_data/policies/<dataset>/bspline/<timestamp>/`. Nothing is written into
 the submodule. This workspace config is the reference for the recipe SAIL and
-our LeRobot policy share (`baselines/diffusion_recipe.py`). The bridge still
+our LeRobot policy share (`policy/diffusion_recipe.py`). The bridge still
 passes every recipe value as an override, so the recipe module is what a run is
 trained on, and it sets `policy.num_inference_steps=10` so the saved config
 matches what the policy server runs (upstream's config says 16).
@@ -203,7 +203,7 @@ a background thread doing inference:
 
 ## Environments
 
-Here: `scripts/setup_baseline_envs.sh bspline` builds `.venv-bspline` (python
+Here: `policy/setup_baseline_envs.sh bspline` builds `.venv-bspline` (python
 3.11, a current cu128 torch, the conda yaml's package list by pip,
 `robomimic==0.2.0 --no-deps`, this package editable, and pytorch3d built from
 source CPU-only -- only `pytorch3d.transforms` is used). The yaml's own torch

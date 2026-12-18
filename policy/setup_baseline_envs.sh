@@ -4,8 +4,8 @@
 # ~/franka_ws/.venv-bspline (uv venvs, python 3.11). Idempotent; re-run after a
 # submodule update.
 #
-#   ./scripts/setup_baseline_envs.sh            # both
-#   ./scripts/setup_baseline_envs.sh sail       # one
+#   ./policy/setup_baseline_envs.sh            # both
+#   ./policy/setup_baseline_envs.sh sail       # one
 #
 # Why not the upstream conda recipes: neither exists on this machine, and both
 # pin a torch (SAIL 2.1/cu118, B-Spline 2.6) with no kernels for the RTX 5090
@@ -14,10 +14,10 @@
 # simulator or their arm needs. The robosuite patch is not applied: it patches
 # the sim, and the sim is never built here.
 #
-# baselines/interpreters.py is what finds these afterwards; $SAIL_PYTHON /
+# policy/interpreters.py is what finds these afterwards; $SAIL_PYTHON /
 # $BSPLINE_PYTHON override it.
 #
-# baselines/tillicum/Dockerfile builds the cluster image with this script:
+# policy/tillicum/Dockerfile builds the cluster image with this script:
 # BASELINE_GPU_CHECK=0 because a docker build has no GPU, and uv's own
 # $UV_CONSTRAINT pinning every version to this machine's venvs.
 
@@ -40,6 +40,15 @@ venv_python() {   # <venv-dir> -> creates the venv if needed, prints its python
 pip() {           # <python> args... -> uv pip install into that interpreter
     local py="$1"; shift
     uv pip install --python "$py" "$@"
+}
+
+workspace_pth() { # <python> -> franka_ws.pth in its site-packages: the repo root and config/franka_config
+    # These 3.11 venvs cannot install the workspace project (it needs 3.12), so
+    # this is how an editable install reaches them: `policy`, `rollouts`,
+    # `sysid` and `franka_config` import by name from any folder.
+    local site; site="$("$1" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+    printf '%s\n%s\n' "$REPO_ROOT" "$REPO_ROOT/config/franka_config" > "$site/franka_ws.pth"
+    echo "wrote $site/franka_ws.pth"
 }
 
 cuda_check() {    # <python> <label>
@@ -73,7 +82,8 @@ setup_sail() {
     pip "$py" "numpy==1.26.4" h5py psutil tqdm termcolor tensorboard tensorboardX \
         imageio imageio-ffmpeg matplotlib "diffusers==0.21.4" \
         scikit-learn einops pyzmq scipy opencv-python wandb robosuite
-    pip "$py" --no-deps -e "$REPO_ROOT/baselines/sail"
+    pip "$py" --no-deps -e "$REPO_ROOT/policy/sail"
+    workspace_pth "$py"
     # AWE: waypoint_extraction plus its top-level `utils`; its own requirements
     # list a whole sim stack we do not need. Its setup.py imports pkg_resources,
     # which the isolated build's fresh setuptools no longer ships.
@@ -101,7 +111,8 @@ setup_bspline() {
     # robomimic 0.2.0 declares deps we do not want (egl_probe again); six is
     # the one it actually imports.
     pip "$py" --no-deps "robomimic==0.2.0"
-    pip "$py" -e "$REPO_ROOT/baselines/bspline_policy/bspline_policy"
+    pip "$py" -e "$REPO_ROOT/policy/bspline_policy/bspline_policy"
+    workspace_pth "$py"
     # Only pytorch3d.transforms is used (DP's RotationTransformer), which is pure
     # torch; the CUDA extensions would be built against the 13.x toolkit under
     # /usr/local/cuda and refuse the cu128 torch. CPU-only build, a few minutes.
@@ -119,7 +130,7 @@ print("[bspline] imports ok")
 PY
     # diffusion_policy is reached through sys.path by upstream's train.py and
     # policy server, not as an installed package; check it the way they do.
-    "$py" - "$REPO_ROOT/baselines/bspline_policy" <<'PY'
+    "$py" - "$REPO_ROOT/policy/bspline_policy" <<'PY'
 import sys
 root = sys.argv[1]
 sys.path[:0] = [f"{root}/bspline_policy", f"{root}/diffusion_policy"]
@@ -137,4 +148,4 @@ case "${1:-all}" in
     all)     setup_sail; setup_bspline ;;
     *) echo "usage: $0 [sail|bspline|all]" >&2; exit 2 ;;
 esac
-echo "done. baselines/interpreters.py will pick these up; see baselines/README.md."
+echo "done. policy/interpreters.py will pick these up; see policy/README.md."

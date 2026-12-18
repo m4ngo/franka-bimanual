@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Script for training a policy on a given dataset, on the diffusion recipe SAIL
-# and B-Spline share (baselines/diffusion_recipe.py, via lerobot_train_recipe.py).
+# and B-Spline share (policy/diffusion_recipe.py, via lerobot_train_recipe.py).
 # $1 is repo id
 # $2 is policy repo id
 # $3 is batch size (the recipe's is 64; anything else is a deviation from it)

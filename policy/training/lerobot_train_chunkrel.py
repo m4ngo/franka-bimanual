@@ -15,8 +15,8 @@ gripper/kp/kd unchanged. That is chunk_to_relative before its /pos_scale_m and
 
 It trains on the shared diffusion recipe, as lerobot_train_recipe.py does.
 
-  python scripts/training/lerobot_train_chunkrel.py <lerobot-train flags>
-  python scripts/training/lerobot_train_chunkrel.py --describe <repo_id>
+  python policy/training/lerobot_train_chunkrel.py <lerobot-train flags>
+  python policy/training/lerobot_train_chunkrel.py --describe <repo_id>
 """
 
 import copy
@@ -27,7 +27,7 @@ import torch
 from scipy.spatial.transform import Rotation
 
 import lerobot.scripts.lerobot_train as lerobot_train
-import lerobot_train_recipe
+from policy.training import lerobot_train_recipe
 from lerobot.datasets.factory import make_dataset
 from lerobot.utils.constants import ACTION, OBS_STATE
 from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos

@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """lerobot-train for `--policy.type=diffusion`, on the recipe SAIL and B-Spline share.
 
-    python scripts/training/lerobot_train_recipe.py --dataset.repo_id=<id> --policy.type=diffusion ...
+    python policy/training/lerobot_train_recipe.py --dataset.repo_id=<id> --policy.type=diffusion ...
 
-baselines/diffusion_recipe.py holds the recipe. This adds four things:
+policy/diffusion_recipe.py holds the recipe. This adds four things:
 
   * its flags, ahead of the caller's: the UNet widths, one encoder per camera,
     10 DDIM inference steps, AdamW with no gradient clipping, the cosine
@@ -24,7 +24,7 @@ baselines/diffusion_recipe.py holds the recipe. This adds four things:
     the state's normaliser stats are recomputed over the converted states. A
     resumed checkpoint keeps whichever state it was trained on.
     `--ee-state=as-recorded` skips the conversion, for a dataset whose state is
-    already that pose (the LIBERO sim's, baselines/libero_bridge/dataset.py).
+    already that pose (the LIBERO sim's, rollouts/libero_sim/dataset.py).
 
 lerobot_train_chunkrel.py applies the same through install() and with_recipe_args().
 """
@@ -39,22 +39,21 @@ import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO_ROOT))
 
-import lerobot.scripts.lerobot_train as lerobot_train  # noqa: E402
-from lerobot.datasets.feature_utils import dataset_to_policy_features  # noqa: E402
-from lerobot.processor import NormalizerProcessorStep  # noqa: E402
-from lerobot.utils.constants import OBS_STATE, TRAINING_STATE_DIR  # noqa: E402
-from lerobot_robot_bimanual_franka.ee_state import (  # noqa: E402
+import lerobot.scripts.lerobot_train as lerobot_train
+from lerobot.datasets.feature_utils import dataset_to_policy_features
+from lerobot.processor import NormalizerProcessorStep
+from lerobot.utils.constants import OBS_STATE, TRAINING_STATE_DIR
+from lerobot_robot_bimanual_franka.ee_state import (
     JointStateToEEPose, ee_state_stats, uses_ee_state,
 )
-from lerobot_robot_bimanual_franka.lerobot_source import load_frames  # noqa: E402
-from safetensors.torch import load_model, save_model  # noqa: E402
+from lerobot_robot_bimanual_franka.lerobot_source import load_frames
+from safetensors.torch import load_model, save_model
 
-from baselines import diffusion_recipe as recipe  # noqa: E402
-from baselines.train_common import crop_size  # noqa: E402
+from policy import diffusion_recipe as recipe
+from policy.train_common import crop_size
 
-EMA_MODEL_FILE = (_REPO_ROOT / "baselines" / "bspline_policy" / "diffusion_policy" / "diffusion_policy"
+EMA_MODEL_FILE = (_REPO_ROOT / "policy" / "bspline_policy" / "diffusion_policy" / "diffusion_policy"
                   / "model" / "diffusion" / "ema_model.py")
 LIVE_WEIGHTS = "live_model.safetensors"
 EMA_STATE = "ema_state.json"
