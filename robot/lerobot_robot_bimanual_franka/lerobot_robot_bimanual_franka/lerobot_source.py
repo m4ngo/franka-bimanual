@@ -98,5 +98,5 @@ def check_action_space(actions: np.ndarray) -> None:
         raise ValueError(
             "this looks like an EE_DELTA recording (max |action_pos| = "
             f"{float(np.max(np.linalg.norm(actions[:, POS], axis=1))):.3f} m); record "
-            "with EE_POS instead, or relabel with scripts/replay_dataset.py --mode ee_pose."
+            "with EE_POS instead, or relabel with rollouts/replay_dataset.py --mode ee_pose."
         )

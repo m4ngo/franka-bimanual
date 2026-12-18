@@ -1,9 +1,9 @@
 """One episode's on-disk record, for a reach curve or a dataset trajectory.
 
-Shared by `scripts/real_reach_rollout.py`, `scripts/real_trajectory_rollout.py`
-and `scripts/check_real_reach_offline.py`, so every producer emits the same
+Shared by `rollouts/real_reach_rollout.py`, `rollouts/real_trajectory_rollout.py`
+and `tests/check_real_reach_offline.py`, so every producer emits the same
 episode and the sim replay and the figure consume one layout: the episode HDF5
-described in EPISODE_HDF5.md (multi-fast/utils/sysid/episode_hdf5.py).
+described in EPISODE_HDF5.md (sysid/multi-fast/utils/sysid/episode_hdf5.py).
 
 Everything is recorded in the arm's BASE frame, O_T_EE convention, xyzw
 quaternions -- the frame the goals were produced in. The figure maps base to

@@ -78,14 +78,14 @@ franka:
   rpyc_timeout_s: 10
   connect_timeout_s: 10.0
   first_state_timeout_s: 5.0
-  # Read only by scripts/openpi_client_franka.py; the torque path never sees these.
+  # Read only by rollouts/openpi_client_franka.py; the torque path never sees these.
   max_joint_velocity_rad_s: [2.175, 2.175, 2.175, 2.175, 2.61, 2.61, 2.61]
   max_joint_accel_rad_s2: [15.0, 7.5, 10.0, 12.5, 15.0, 20.0, 20.0]
   joint_velocity_safety_factor: 0.9
   joint_accel_safety_factor: 0.75
   # FR3 joint ranges (franka_description robots/fr3/joint_limits.yaml). These are
   # the FR3's, not the Panda's -- joint 6 differs by half a radian. Read only by
-  # scripts/plot_dataset_coverage.py to show how much of the range a dataset
+  # viz/plot_dataset_coverage.py to show how much of the range a dataset
   # covers; nothing in the control path bounds q against them.
   joint_position_min_rad: [-2.7437, -1.7837, -2.9007, -3.0421, -2.8065, 0.5445, -3.0159]
   joint_position_max_rad: [2.7437, 1.7837, 2.9007, -0.1518, 2.8065, 4.5169, 3.0159]
@@ -94,7 +94,7 @@ franka:
 # Change a number and REDEPLOY -- the workstation copy is not what runs the loop.
 torque:
   osc:
-    # robosuite's OSC config (multi-fast cfg/fast_default.yaml + osc_pose.json).
+    # robosuite's OSC config (sysid/multi-fast cfg/fast_default.yaml + osc_pose.json).
     # Sim parity is DEFINED by these, so they are not rig trims -- change them only
     # alongside the sim. Rig trims live under `tuning:`.
     # "variable" takes kp and the damping ratio from the action every step; under
@@ -324,7 +324,7 @@ torque:
     joint_nm: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
   friction:
-    # Per-joint Coulomb breakaway at home_poses/home_pose, from
+    # Per-joint Coulomb breakaway at config/home_poses/home_pose, from
     # measure_joint_friction.py. Repeatable to +/-0.07 Nm except joint 4 (+/-0.22).
     # Symmetric breakaway per joint. 5-7 re-measured 2026-08-11 (--method torque,
     # spread 0.05-0.075); 1-4 are the earlier measurement.

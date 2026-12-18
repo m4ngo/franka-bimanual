@@ -101,7 +101,7 @@ _INV_TAU_LIMIT = 1.0 / _TAU_LIMIT
 _PROFILE_WINDOW = int(torque("loop.profile_window_law_ticks"))
 _PROFILE_NEAR = float(torque("loop.profile_near_fraction"))
 
-# Measured on THIS arm (scripts/measure_joint_friction.py) at 0.10-0.20 rad/s.
+# Measured on THIS arm (operate/measure_joint_friction.py) at 0.10-0.20 rad/s.
 # What this assist must clear is BREAKAWAY, i.e. static friction, which is >= the
 # kinetic curve; extrapolating to the zero-speed intercept instead under-assists
 # (it cost X 80% -> 39% of command). Joints 5-6 remain poorly resolved.

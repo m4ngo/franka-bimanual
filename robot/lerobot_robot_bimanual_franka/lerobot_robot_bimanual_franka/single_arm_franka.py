@@ -7,6 +7,6 @@ class SingleArmFranka(BimanualFranka):
     name = "single_arm_franka"
 
     def __init__(self, config: SingleArmFrankaConfig):
-        # The dataset's robot_type, which baselines/common.py resolves as a rig profile.
+        # The dataset's robot_type, which policy/common.py resolves as a rig profile.
         self.name = config.rig_profile
         super().__init__(config)

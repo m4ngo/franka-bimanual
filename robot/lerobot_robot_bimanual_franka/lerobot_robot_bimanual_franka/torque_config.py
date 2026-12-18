@@ -6,7 +6,7 @@ The torque modules (``osc_torque_controller``, ``pylibfranka_control``,
 - On the **workstation** they are ordinary package modules and ``franka_config``
   is installed, so the block is read straight out of ``config/control.yaml``.
 - On the **NUC** they are copied flat into ``~/`` by
-  ``scripts/deploy_nuc_server.sh`` and run in an env that is numpy + pylibfranka
+  ``operate/deploy_nuc_server.sh`` and run in an env that is numpy + pylibfranka
   only. Installing ``franka_config`` there would put a YAML parse and a
   directory search inside the process that owns the 1 kHz loop, so the deploy
   script resolves the block on the workstation and writes it next to the server
@@ -41,8 +41,8 @@ def _load() -> dict[str, Any]:
         raise RuntimeError(
             "Cannot resolve the `torque` block of config/control.yaml: neither "
             "franka_config nor a deploy-generated nuc_control_config.py is "
-            "importable. On the NUC, re-run scripts/deploy_nuc_server.sh; on the "
-            "workstation, `uv pip install --no-deps -e ~/franka_ws/franka_config "
+            "importable. On the NUC, re-run operate/deploy_nuc_server.sh; on the "
+            "workstation, `uv pip install --no-deps -e ~/franka_ws/config/franka_config "
             "-C editable_mode=compat` or set FRANKA_CONFIG_DIR."
         ) from None
     return TORQUE

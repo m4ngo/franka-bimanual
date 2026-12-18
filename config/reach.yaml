@@ -1,4 +1,4 @@
-# Real-robot reach task. The sim side is multi-fast/utils/envs/reach.py; the
+# Real-robot reach task. The sim side is sysid/multi-fast/utils/envs/reach.py; the
 # sampling maths is shared verbatim via its reach_sampling.py, so only the
 # numbers that describe THIS rig live here.
 #
@@ -43,7 +43,7 @@ workspace:
     # and the operator owns that clearance. Nothing here reads the other arm.
     # Re-enable with "other" once robot_base_in_world("right") is verified.
     arm: null
-    # null = that arm's HOME EE, from home_poses via FK. ASSUMED, NOT MEASURED:
+    # null = that arm's HOME EE, from config/home_poses via FK. ASSUMED, NOT MEASURED:
     # the rollout never connects to the other arm, so confirm it is actually
     # homed before every run. A literal world xyz is for a deliberately parked
     # pose and must be measured, never guessed.
@@ -81,7 +81,7 @@ task:
   success_threshold_m: 0.03
   advance_threshold_m: 0.05
   max_episode_steps: 300
-  # home_poses/<name>.json every episode starts from; null = the default pose.
+  # config/home_poses/<name>.json every episode starts from; null = the default pose.
   # The default leaves the EE under the sampling floor that worktable.height_m
   # 1.03 derives (base z 0.254 against 0.348), so no curve can be drawn from it.
   home_pose: home_pose_raised_19cm

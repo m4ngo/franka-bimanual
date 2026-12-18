@@ -26,7 +26,7 @@ t_cam_in_world (camera position, meters):
 
 
     calibration:
-      source: frames/camera/cam_2_matrices.txt
+      source: calibration/cam_2_matrices.txt
       intrinsic_matrix:
         - [953.00372622, 0.00000000, 644.18322878]
         - [0.00000000, 979.57007133, 358.01721866]
