@@ -25,7 +25,7 @@ def out_folder(explicit, dataset: str, label: str, inputs=()):
     if explicit:
         out = Path(explicit).expanduser()
         with runs.attach_run(out, "eval", label, dataset=dataset, moves_arm=False,
-                             inputs=inputs, output_args=(out,)) as run:
+                             inputs=inputs, output_args=("--out-dir", str(out))) as run:
             yield run.path
         return
     with runs.new_run("eval", dataset, label, moves_arm=False, inputs=inputs) as run:
