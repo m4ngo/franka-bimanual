@@ -15,7 +15,7 @@ from pathlib import Path
 
 import runs
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 SOURCE = (REPO / "robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/lerobot_source.py")
 
 

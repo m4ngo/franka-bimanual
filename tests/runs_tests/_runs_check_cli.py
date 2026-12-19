@@ -11,7 +11,7 @@ from pathlib import Path
 import runs
 from runs.manifest import read_manifest
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parents[2]
 
 SCRIPT = r'''#!/usr/bin/env bash
 set -euo pipefail

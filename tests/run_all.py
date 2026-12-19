@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 MULTIFAST_MARKER = ROOT / "sysid" / "multi-fast" / "robosuite" / "robosuite" / "__init__.py"
-LAYER_ORDER = ("repo", "config", "control", "calibration", "policy", "rollouts", "sysid", "viz")
+LAYER_ORDER = ("repo", "config", "control", "calibration", "policy", "rollouts", "sysid", "viz", "runs")
 DEFAULT_TIMEOUT = 600
 TAIL_LINES = 40
 
@@ -100,6 +100,7 @@ REGISTRY = [
           SUBMODULE + ROBOT_PKG + mod("plotly", "h5py"), args=["{tmp}"],
           after="rollouts/check_real_reach_offline"),
     Entry("viz", "test_rollout_summary.py", mod("numpy", "cv2")),
+    Entry("runs", "check_runs_offline.py"),
 ]
 
 

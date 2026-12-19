@@ -13,6 +13,7 @@ GPU checkpoint lives here, one folder per layer:
 | `rollouts_tests/` | rollout loops against fake arms and servers |
 | `sysid_tests/` | identification and excitation code |
 | `viz_tests/` | plots and rollout summaries |
+| `runs_tests/` | the `runs` package: dated run folders, manifests, `python -m runs` |
 
 Hardware bring-up tools (`operate/check_*`, `calibration/check_camera_calibration.py`,
 `rollouts/residual/check_ee_vel.py`, `policy/check_policy_server.py`,

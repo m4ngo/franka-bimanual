@@ -9,7 +9,7 @@ import ast
 import contextlib
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parent.parent / "rollouts/baselines/rollout_common.py"
+SRC = Path(__file__).resolve().parents[2] / "rollouts/baselines/rollout_common.py"
 
 
 def _load():

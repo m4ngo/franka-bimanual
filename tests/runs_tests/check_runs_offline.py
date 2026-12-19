@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Offline check of the `runs` package: run folders, manifests, the `python -m runs` tool.
 
-    PYTHONPATH=<repo> python tests/check_runs_offline.py
+    PYTHONPATH=<repo> python tests/runs_tests/check_runs_offline.py
 
-Loads every sibling `tests/_runs_check_*.py` and calls its `run(tmp_root)` under a fresh
+Loads every sibling `tests/runs_tests/_runs_check_*.py` and calls its `run(tmp_root)` under a fresh
 temporary data root (`FRANKA_DATA_ROOT` points at it); an assert failing in a module
 fails the check. No robot, no lerobot, no franka_config needed.
 """
