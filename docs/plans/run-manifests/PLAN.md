@@ -312,6 +312,15 @@ exit. Downgrades and declines cite evidence.
 | both | minor | Homed wrappers would get two manifests (begin plus Python recorder) | upheld | S3 split: lerobot-record wrappers use `begin`, Python-recorder wrappers only export |
 | both | minor | `moves_arm` for filter/strip runs ambiguous; untested | upheld | S5 wording; S12 check of the flag |
 
+### Round 4 — 2026-12-19
+
+**Lanes:** claude (one reviewer, both lenses); cross-family: no. Budget reset by the user ("Keep going").
+
+**Changed since Round 3:** S3 wrapper bullets split (lerobot-record wrappers use `begin`/`end`; Python-recorder wrappers only export; `FRANKA_RUN_RESUME_ARG` per wrapper); S7 `resume_args` sources; S5 `moves_arm` wording; S12 grep exclusions and `moves_arm` check.
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+
 ## Prior Work
 
 Parts of the Spec already built before this plan reached Stage 3 — adopted from outside
