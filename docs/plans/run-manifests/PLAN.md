@@ -392,6 +392,7 @@ Filled by Stage 3. One row per worker brief.
 | T7 | Rollout writers (S5 rollouts rows, obs dumps, S13 sweeps) | rollouts/baselines/* (except run_record.py), rollouts/residual/*, rollouts/real_*_rollout.py, rollouts/libero_sim/{rollout,evaluate,import_eval_distill}.py | standard | wc-a368325c7f97-worker-8 | `$PY -m compileall` | done |
 | T8 | Viz readers and eval writers (S5 eval rows, S9 readers) | viz/*, tests/check_layout.py | standard | wc-a368325c7f97-worker-9 | `$PY -m compileall`, `bash -n` | done |
 | T9 | Sysid and calibration writers; delete tracked sysid/outputs run.json (S5, decision 15) | sysid/*.py (not multi-fast), sysid/outputs, calibration/*.py | standard | wc-a368325c7f97-worker-10 | `$PY -m compileall` | done |
+| T11 | Docs follow-up after the code landed (S12 md grep, doc_refs, reconcile) | the docs named in T10 plus the five other .md files with old paths | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-11 | S12 md grep, check_doc_refs vs baseline | in_progress |
 | T10 | Docs (S10) | the .md files named in S10, runs/README.md | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-2 | grep in S12 | done |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
