@@ -18,3 +18,6 @@ libero_report*/
 *.egg-info/
 nohup.out
 /None/
+
+# Python environments (workstation .venv, .venv-sail, .venv-bspline); never committed.
+/.venv*/

@@ -24,7 +24,7 @@ read from here instead.
 ## Reading it
 
 Python — via the `franka_config` package (installed editable, see
-`operate/local_module_check.sh`):
+`operate/setup_workstation.sh`):
 
 ```python
 import franka_config as fc
