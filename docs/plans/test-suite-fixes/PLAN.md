@@ -343,7 +343,7 @@ Filled by Stage 3. One row per worker brief.
 |---|-----------|--------------------|------|-----------|------------|--------|
 | T1 | SpaceMouse scale tests and docs (S1) | config/teleop.yaml comments, test_spacemouse_action.py, spacemouse.py comments, CLAUDE.md SpaceMouse text | standard / claude-sonnet-5-5 | | V1, V10 | done |
 | T2 | e2e torque check pins and negative trial (S2) | tests/control_tests/check_osc_e2e.py | standard / claude-sonnet-5-5 | | V2 | done |
-| T3 | tricky: runner: exit 77, --strict, --jobs, serial, stable_baselines3 need, libero_config need, move setup check, README/CLAUDE.md flags (S3 runner, S4-S8, S10) | tests/run_all.py, tests/README.md, tests/repo_tests/check_setup_workstation.py, CLAUDE.md Tests flags line | standard / claude-sonnet-5-5 | | V4-V7, V9 | in_progress |
+| T3 | tricky: runner: exit 77, --strict, --jobs, serial, stable_baselines3 need, libero_config need, move setup check, README/CLAUDE.md flags (S3 runner, S4-S8, S10) | tests/run_all.py, tests/README.md, tests/repo_tests/check_setup_workstation.py, CLAUDE.md Tests flags line | standard / claude-sonnet-5-5 | | V4-V7, V9 | done |
 | T4 | test_osc_stack skip counting, exit 77 (S3) | tests/control_tests/test_osc_stack.py | standard / claude-sonnet-5-5 | | V3 | done |
 | T5 | baseline rollout check without a GPU encoder (new, found in S0 baseline run) | tests/rollouts_tests/check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | | check exits 0 | done |
 | T6 | New coverage tests (S9) and their registration and README listing; after T3 | five new test files, REGISTRY rows in tests/run_all.py, README listing | standard / claude-sonnet-5-5 | | V8 | pending |
@@ -366,3 +366,5 @@ anything a future session needs that fits nowhere above.
 - 2026-12-19 - Choice: T2, check_osc_e2e: negative-trial label text is fixed 'kp x1.01'; tolerance unchanged (err divided by max(|tau|,1)); robosuite side factored into _robosuite_tau.
 - 2026-12-19 - T4 accepted (band: scout, 23 lines).
 - 2026-12-19 - Choice: T4, test_osc_stack main: SKIP line strips the 'skipped:' prefix and de-duplicates reasons; skipped tests print SKIP not PASS.
+- 2026-12-19 - T3 accepted (band: self, 288 lines; I read tests/run_all.py in full; full suite after merge: 21 passed, 0 failed, 1 skipped (LIBERO), 1m25s).
+- 2026-12-19 - Choice: T3, run_all: --jobs 1 runs serial entries last; -v prints output at finish; path need takes an optional custom reason; Ctrl-C exits 130; libero parser treats colon-less/indented lines as unparseable; an absent required key skips with 'has no <key> entry'.
