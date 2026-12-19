@@ -21,7 +21,7 @@ Log and is deleted from here.
 - **Recommendation:** (a).
 
 ### Q2: Overlap with 61c92d39f78a (One-command workstation setup): it adds tests/check_setup_workstation.py and removes operate/local_module_check.sh
-- **Context:** Its lead says: if our regrouping lands first it puts the file where our layout says; if theirs lands first, we move it with the rest. Nothing else of theirs touches tests/.
+- **Context:** Its lead says: if our regrouping lands first it puts the file where our layout says; if theirs lands first, we move it with the rest. Nothing else of theirs touches tests/. Their setup runs no tests, adds no pytest and touches no requirements; they also edit CLAUDE.md lines 20, 172, 497 and README lines 65, 193 (venv path, setup command), not test paths, so a merge may need a small text conflict resolved. Their new check is stdlib only and runs the setup script's --dry-run.
 - **Options:** keep the plan as it is (whoever merges second places the file in the layout); or change it: if theirs is merged first, also add its check to the runner under `config_tests`/a setup layer.
 - **Recommendation:** keep the plan as it is.
 
