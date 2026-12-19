@@ -383,7 +383,7 @@ Filled by Stage 3. One row per worker brief.
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | `tricky` Config root, `runs` core package, run_record refactor, core checks (S1, S6, S7, S13) | config/paths.yaml, config/franka_config, pyproject.toml, runs/ core modules + `__main__`, rollouts/baselines/run_record.py, tests/check_runs_offline.py + `_runs_check_core.py` | standard / claude | | `$PY tests/check_runs_offline.py` | pending |
+| T1 | `tricky` Config root, `runs` core package, run_record refactor, core checks (S1, S6, S7, S13) | config/paths.yaml, config/franka_config, pyproject.toml, runs/ core modules + `__main__`, rollouts/baselines/run_record.py, tests/check_runs_offline.py + `_runs_check_core.py` | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker | `$PY tests/check_runs_offline.py` | in_progress |
 | T2 | CLI `list`, `show`, `begin`/`end` (S8, S3 begin/end) | runs/cmd_list.py, cmd_show.py, cmd_begin.py, tests/_runs_check_cli.py | standard | | `$PY tests/check_runs_offline.py` | pending |
 | T3 | `rerun` (S4) | runs/cmd_rerun.py (+ runs/rerun.py), tests/_runs_check_rerun.py | standard | | `$PY tests/check_runs_offline.py` | pending |
 | T4 | `migrate` (S2) | runs/cmd_migrate.py (+ runs/migrate.py), tests/_runs_check_migrate.py | standard | | `$PY tests/check_runs_offline.py` | pending |
@@ -392,7 +392,7 @@ Filled by Stage 3. One row per worker brief.
 | T7 | Rollout writers (S5 rollouts rows, obs dumps, S13 sweeps) | rollouts/baselines/* (except run_record.py), rollouts/residual/*, rollouts/real_*_rollout.py, rollouts/libero_sim/{rollout,evaluate,import_eval_distill}.py | standard | | `$PY -m compileall` | pending |
 | T8 | Viz readers and eval writers (S5 eval rows, S9 readers) | viz/*, tests/check_layout.py | standard | | `$PY -m compileall`, `bash -n` | pending |
 | T9 | Sysid and calibration writers; delete tracked sysid/outputs run.json (S5, decision 15) | sysid/*.py (not multi-fast), sysid/outputs, calibration/*.py | standard | | `$PY -m compileall` | pending |
-| T10 | Docs (S10) | the .md files named in S10, runs/README.md | standard | | grep in S12 | pending |
+| T10 | Docs (S10) | the .md files named in S10, runs/README.md | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-2 | grep in S12 | in_progress |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
 
