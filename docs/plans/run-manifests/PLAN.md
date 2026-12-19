@@ -15,11 +15,6 @@ get buried as this file grows.
 Ordered by leverage; discussed one at a time. A settled question moves to the Decision
 Log and is deleted from here.
 
-### Q3: Recordings and `--resume`
-- **Context:** Recordings are datasets found by repo id (`lerobot_source.resolve_root`), and `record_data.sh` takes a resume flag that appends to an existing dataset. A dated folder per run conflicts with appending.
-- **Options:** dated folder per recording session, resume continues into the newest one and appends a session to its manifest; or recordings keep a repo-id folder and only gain a manifest listing each session.
-- **Recommendation:** first option.
-
 ### Q4: What rerun does when things changed
 - **Context:** Rerun replays the recorded command into a new dated folder. The code may have moved on, config may differ, inputs may be missing, and real-robot runs move the arm.
 - **Options:** warn and ask before running; refuse unless forced; run the recorded commit in a temporary checkout.
@@ -55,6 +50,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 4 | Build on `rollouts/baselines/run_record.py`; manifest stays stdlib-only | Only existing manifest; baseline venvs import it | defaulted |
 | 5 | Layout is one folder per kind: `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`, kinds `recordings`, `training`, `rollouts`, `sysid`, `eval`; readers change in the same change | Only layout where a path can be guessed | user |
 | 6 | Old folders are moved once by a command: dry run by default, moves on confirm, writes a manifest from what it can recover | Keeps old runs in summaries without readers carrying two layouts | user |
+| 7 | Each recording gets its own dated folder; resume continues the newest folder for that dataset and appends a session to its manifest; lookup by name picks the newest | Keeps recordings dated and resume working | user |
 
 ## Spec
 
@@ -85,6 +81,12 @@ A one-time move command finds run folders in the old locations (S1's list) and m
 - With the confirm flag it moves the folders and writes a manifest marked as migrated, filled from what exists (an existing `manifest.json`, `pipeline.json`, sysid `run.json`, HDF5 `meta` attrs, folder timestamps). Fields it cannot recover are recorded as unknown, never guessed.
 - Training-pipeline symlinks that pointed into a moved folder are rewritten to the new path.
 - It never overwrites an existing folder at the target path; such a folder is reported and skipped.
+
+### S3. Recordings
+
+- A new recording writes `<root>/recordings/<dataset>/<YYYYmmdd_HHMMSS>-record/`. The record wrappers (`operate/record_data.sh`, `ee_record_data.sh`, `rollout_policy.sh`, the `*_homed*` scripts and `lerobot_record_homed*.py`) compute this path instead of taking a folder from the user.
+- With resume on, the recording continues into the newest folder for that dataset (newest by the timestamp in its name); it fails with a clear message if there is none. The manifest gains one entry in a `sessions` list per recording session (start and end time, command, git state, episodes added).
+- `lerobot_source.resolve_root`, given a repo id or its last segment, also searches `<root>/recordings/<dataset>/` and returns the newest folder. An explicit path still wins.
 
 ## Deferred
 
