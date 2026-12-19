@@ -1,6 +1,6 @@
 ---
 slug: test-suite-fixes
-status: planning   # planning | ready-for-review | approved | implementing | verifying | done
+status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -10,16 +10,7 @@ created: 2026-12-19
 
 ## Open Questions
 
-### Q3: Overlap with a368325c7f97 (Dated, reproducible output folders): shared test files
-- **Context:** that thread is building now (wc/a368325c7f97). It edits
-  `check_libero_sim_rollout.py` (its `~/franka_data` path moves to `runs.data_root()`),
-  `sysid/lerobot_to_hdf5.py` (default output folder), maybe `check_baseline_rollout_offline.py`
-  and `check_layout.py`, and adds `tests/check_runs_offline.py` that `run_all.py` must register.
-  It was written against the old `tests/` layout. `FRANKA_DATA_ROOT` lets a check send all
-  output to a temp dir.
-- **Options:** keep the plan, whichever merges second reconciles; or leave the LIBERO check
-  edit out of this plan.
-- **Recommendation:** keep; the edits are in different parts of those files.
+None.
 
 ## Watch List
 
@@ -41,12 +32,205 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 7 | Register `tests/check_setup_workstation.py` in `run_all.py`. | An unregistered check file is meant to fail the run. | defaulted |
 | 8 | Keep the SpaceMouse at 0.03 m / 0.1 rad per step at full stick. Tests and docs read the scale from config and require it to be at most `torque.delta.pos_max_m` / `rot_max_rad`; the "equals one policy action" claim is reworded in teleop.yaml, CLAUDE.md and spacemouse.py. | User chose the slower teleop feel used since 6bc2186. | user |
 | 9 | The build sets up this machine to run the checks: `operate/setup_workstation.sh --no-baselines` and `git submodule update --init sysid/multi-fast`; verification runs the suite here. | So the torque-check fix and the sim-dependent checks are confirmed by running, not by reading. | user |
+| 10 | Overlap with a368325c7f97: keep the plan as it is. That thread (output folders) edits `check_libero_sim_rollout.py`, `sysid/lerobot_to_hdf5.py` and adds `tests/check_runs_offline.py`; whichever merges second reconciles (moves its new check into a `*_tests/` folder and registers it). Not asked: that thread is already finished. | moot: finished | defaulted |
 
 ## Spec
 
-To be written once the open questions are settled.
+Background for every item: `MAP.md` and `docs/maps/tests-and-checks.md` (line numbers there
+are at `668501c`). No repo law file exists (`CONTRIBUTING.md` absent at all three paths).
+CLAUDE.md's rules apply: no constant defined twice, no hardcoded environment constant,
+every tuning knob pinned in the parity harness, no emojis, sparse docs. No controller,
+safety or teleop *behaviour* changes in this plan.
 
-- **SpaceMouse (Decision 8):** `config/teleop.yaml` keeps 0.03 / 0.1. The three failing tests in `tests/control_tests/test_spacemouse_action.py` compute expected values from the configured scale and assert scale <= delta max.
+### S0. Environment for running the checks (build prerequisite, Decision 9)
+
+Not a repo change. Before any worker runs a check, the sub-lead sets up this machine once:
+`git submodule update --init sysid/multi-fast` (recursive if the submodule has its own
+submodules), then `operate/setup_workstation.sh --no-baselines`, which builds `<repo>/.venv`
+(gitignored). Each worker copy also needs `sysid/multi-fast` checked out (submodule init in
+that copy). Checks run with that venv's python; `run_all.py`'s child `PYTHONPATH` already
+puts the running copy's packages first. The multi-fast venv, `~/libero_data` and
+`~/franka_data/baseline_prep` are **not** set up here, so `check_libero_sim_rollout.py`
+still skips on this machine; that is expected. If setup fails for a reason an agent cannot
+fix (network, a missing system library), the sub-lead reports it to the lead rather than
+skipping the validation.
+
+### S1. SpaceMouse scale (Decision 8)
+
+- `config/teleop.yaml` keeps `translation_scale: 0.03`, `rotation_scale: 0.1`. Rewrite the
+  comment at `:19-22`: full deflection is one per-step delta of `translation_scale` /
+  `rotation_scale`, which must not exceed osc_pose.json's `output_max`
+  (`torque.delta.pos_max_m` / `rot_max_rad`); the rig runs below it for a gentler feel.
+- `tests/control_tests/test_spacemouse_action.py`: the three failing tests
+  (`test_full_deflection_equals_one_normalized_policy_action`,
+  `test_absolute_mode_integrates_the_same_deltas`, last assert of
+  `test_ee_pos_target_cannot_run_away_from_the_arm`) compute the expected step from the
+  configured scales (the SpaceMouse config object's `translation_scale` / `rotation_scale`,
+  read through the config, never a literal) and additionally assert
+  `translation_scale <= DELTA_POS_MAX` and `rotation_scale <= DELTA_ROT_MAX`. Rename the
+  first test so its name no longer claims equality. Other tests in the file are unchanged
+  unless they fail at 0.03 / 0.1.
+- Reword the equality claim in `CLAUDE.md` (SpaceMouse bullet "Full deflection is exactly a
+  normalized ±1 policy action") and in `spacemouse.py`'s docstring (`:13-17`, defaults
+  0.05 / 0.5) and comment (`:180`, "1.0 m/s at the defaults"; at 0.03 and 20 fps it is
+  0.6 m/s; state it in terms of `translation_scale × fps`, not a number).
+
+### S2. End-to-end torque check (`tests/control_tests/check_osc_e2e.py`)
+
+- Goal: on the default synthetic path (no `--live`), every trial prints `OK` and the file
+  ends `END-TO-END EQUIVALENT`, exit 0, with the existing tolerance (`err/scale < 1e-6`)
+  unchanged.
+- Pin both sides the way `test_osc_stack.py` does: set the robosuite controller's
+  `initial_joint` to the trial's `q` (as `test_osc_stack.py:420` does); construct our
+  `OSCTorqueController` with `lambda_rcond=0.0`, and pass `uncouple_pos_ori` and
+  `cross_coupling_compensation` explicitly to match the robosuite side (true / off), so
+  a yaml edit cannot change what is compared.
+- If a mismatch remains after those pins, the worker finds the cause by reading robosuite's
+  source in `sysid/multi-fast` and fixes the harness. It must not change
+  `osc_torque_controller.py`, `pylibfranka_control.py` or `config/control.yaml`; if the cause
+  is a real controller divergence, it reports to the sub-lead, which tells the lead.
+- Add a negative trial: after the equivalence trials, run one trial with our side's
+  `kp` scaled by 1.01 and require it to report a mismatch; if it does not, the check fails
+  ("check is insensitive"). This proves the check can fail when the controller changes.
+- The exit code is non-zero on any mismatch (verify the current behaviour; fix if not).
+
+### S3. Honest skip counts (Decision 3)
+
+- Convention, documented in `tests/README.md`: a check that skips exits with code **77**
+  and prints one line per reason, each starting `SKIP: `. `run_all.py` maps exit 77 to SKIP
+  and uses those lines as the skip reason (first 3 lines, joined with `; `; if none, the
+  reason is `the check reported a skip`). Any other non-zero code stays FAIL.
+- `tests/control_tests/test_osc_stack.py` `main()`: a test returning a string starting
+  `skipped:` is counted as skipped, not passed. The summary reads
+  `<p>/<n> passed, <k> skipped` (or `<p>/<n> passed` when k is 0). If any test failed, exit 1
+  as today; else if any skipped, print `SKIP: <k> of <n> tests skipped: <reason>` and exit 77;
+  else exit 0. Apply the same rule to `test_spacemouse_action.py`'s `main()` if it shares the
+  pattern (it prints returned notes; no `skipped:` strings today).
+- A whole check counted SKIP because some of its tests skipped is intended: the reason
+  says how many.
+
+### S4. `--strict`
+
+- `python tests/run_all.py --strict` exits 1 when any check FAILs **or** SKIPs (registry
+  needs, a missing `after` prerequisite, or exit 77). Without the flag, behaviour is
+  unchanged: exit 1 only on FAIL. The summary line ends with `(strict: skips count as
+  failures)` when the flag is set and at least one check skipped. `--list` is unaffected.
+
+### S5. Parallel runs (Decision 6)
+
+- New `--jobs N` (default `os.cpu_count()`, minimum 1). `--jobs 1` is the old serial run,
+  in the same order.
+- An entry runs only once every entry named in its `after` has finished; if a
+  prerequisite did not PASS, the dependant SKIPs exactly as today.
+- New `Entry` field `serial: bool = False`. Serial entries run one at a time, after all
+  non-serial entries have finished, with nothing else running. Mark serial:
+  `rollouts_tests/check_baseline_rollout_offline.py` (fixed ZMQ ports 5701+, timing),
+  `rollouts_tests/check_residual_executor_offline.py` (`--rtc` timing). A worker that finds
+  another check with a fixed port or wall-clock timing assert marks it serial too and lists
+  it in its report.
+- Shared state (`results`, `counts`, skip reasons) is only written from one thread, or
+  under a lock. Each check's output is captured and printed whole when it finishes
+  (`-v` prints the captured output then), so lines from two checks never interleave. The
+  per-check result line is printed as each finishes; the final summary is in registry/layer
+  order and identical in content to a serial run's.
+- Timeouts and process-group kill on timeout work per check as today.
+- `KeyboardInterrupt` kills every running check's process group before exiting.
+
+### S6. stable_baselines3 need (Decision 2)
+
+In `REGISTRY`, replace `("module", "stable_baselines3")` for
+`check_residual_executor_offline.py` with a path need on
+`sysid/multi-fast/stable-baselines3/stable_baselines3/__init__.py` (repo-relative; extend
+the path need to accept repo-relative paths if it only handles `~/`). Its skip reason names
+the submodule. Audit the check's other `add_to_path` imports for the same mistake and fix
+any found the same way. Do not add stable_baselines3 to `requirements.txt` or the setup
+script.
+
+### S7. LIBERO config need (Decision 4)
+
+- New need kind `("libero_config",)` added to `check_libero_sim_rollout.py`'s needs, after
+  the existing ones. Implemented in `missing_need` and `describe_needs`, and in the need
+  comment at `run_all.py:38`. Stdlib only.
+- Config file: `$LIBERO_CONFIG_PATH/config.yaml` if that variable is set, else
+  `~/.libero/config.yaml`. The worker confirms the exact lookup against LIBERO's source in
+  `sysid/multi-fast/LIBERO` and matches it; if it differs from this, follow LIBERO's source
+  and note it in the report.
+- Missing file: skip, `LIBERO has no config at <path>; run LIBERO once in
+  sysid/multi-fast/.venv to create it`.
+- Parse it line by line as `key: value` (ignore blank lines and `#` comments; strip quotes).
+  For each value that is an absolute path, if it does not exist, skip with
+  `LIBERO's config <file> has <key>: <path>, which does not exist; point it under
+  <repo>/sysid/multi-fast/LIBERO/` (the first such key only). A file that cannot be parsed
+  this way skips with a reason saying so, never a crash.
+- This need does not edit the config file.
+
+### S8. Register the setup check (Decision 7)
+
+`git mv tests/check_setup_workstation.py tests/repo_tests/check_setup_workstation.py`,
+fix any path it computes from its own location, register it in `REGISTRY` (layer `repo`,
+needs: `bash` on PATH if the runner can express it, otherwise none), and list it in
+`tests/README.md`.
+
+### S9. Deeper coverage (Decision 5)
+
+New files, each a plain script with a `main()` that runs its `test_*` functions and exits
+0 / 1 (77 if it skips internally), registered with the needs given. Expected values are
+computed by hand in the test (known inputs with known answers), never by calling the
+function under test a second way.
+
+| File | Covers | Needs |
+|---|---|---|
+| `tests/rollouts_tests/test_force_log.py` | `rollouts/baselines/force_log.py` `force_stats`, `note`, `force_attrs` | numpy |
+| `tests/rollouts_tests/test_sail_schedule.py` | `ScheduledPlan`: raises below 4 rows; `pose(t)` hits each row at its time; `velocity(t)` matches a finite difference of `pose`; `index_at(t)` and `entry` at and between rows | numpy, scipy |
+| `tests/viz_tests/test_sysid_plot_common.py` | `compute_trajectory_errors` on two synthetic trajectories with a known position offset and a known rotation; `resolve_world_frame_offset`; a figure smoke test writing `save_comparison_html` into a temp dir and checking the file is non-empty HTML | numpy, scipy, plotly, yaml |
+| `tests/sysid_tests/test_leading_trim.py` | `sysid/lerobot_to_hdf5.py` `leading_trim`, `steps_over_qvel_limit` (limit read from config, not a literal) | submodule + ROBOT_PKG + h5py |
+| `tests/policy_tests/test_policy_common.py` | `policy/common.py` `canonical_rotvec` (sign/hemisphere rule), `pos_rotvec_gripper`, `parse_image_size` | submodule + ROBOT_PKG + h5py |
+
+If a function's behaviour turns out ambiguous, the test pins what the code does today and
+says so in a one-line comment; no production code changes in S9.
+
+### S10. Docs
+
+`tests/README.md`: `--strict`, `--jobs`, the exit-77 convention, the `serial` field, the
+`libero_config` need, and the new tests. `CLAUDE.md` Tests section: the two new flags in
+the flags list. `config/README.md` only if it repeats the SpaceMouse equality claim.
+
+### Out of scope
+
+The workstation's LIBERO config file itself (the user fixes it; S7 only reports it);
+hardware tests; pytest; CI; any controller, safety or teleop behaviour change.
+
+### Validation
+
+Run on this machine with `.venv/bin/python` after S0:
+
+1. `.venv/bin/python tests/control_tests/test_spacemouse_action.py` exits 0.
+2. `.venv/bin/python tests/control_tests/check_osc_e2e.py` prints `END-TO-END EQUIVALENT`,
+   reports the negative trial as detected, exits 0.
+3. `.venv/bin/python tests/control_tests/test_osc_stack.py` exits 0 with the multi-fast
+   `cfg/` present. Then with `_sim_controller_block` forced to return None (temporarily, e.g.
+   by pointing `MULTIFAST_DIR` at an empty temp dir if the code honours it, or a throwaway
+   edit not committed) it prints `2 skipped` and exits 77, and
+   `.venv/bin/python tests/run_all.py --layer control` reports it as SKIP with that reason.
+4. `.venv/bin/python tests/run_all.py --jobs 1` and `.venv/bin/python tests/run_all.py`
+   give the same PASS/FAIL/SKIP for every check; neither run has a FAIL. Expected SKIPs on
+   this machine are only the LIBERO check (multi-fast venv and data absent) and anything
+   whose need this machine genuinely lacks, each with a reason.
+5. `.venv/bin/python tests/run_all.py --strict` exits 1 here (the LIBERO check skips);
+   `.venv/bin/python tests/run_all.py --strict --layer config` exits 0.
+6. LIBERO need: with `HOME` set to a temp dir holding `.libero/config.yaml` whose
+   `benchmark_root` is `/home/franka/franka_ws/multi-fast/LIBERO/libero/libero`,
+   `--list` shows the LIBERO check unmet with a reason naming that path; with no config
+   file it names the missing file; with a valid path (after the earlier needs are met, or by
+   calling the need function directly) it is met.
+7. `.venv/bin/python tests/run_all.py --list` shows `check_residual_executor_offline`'s
+   stable_baselines3 need met when the submodule is checked out.
+8. Each new S9 file exits 0 when run directly.
+9. `.venv/bin/python tests/run_all.py --layer repo` passes (layout and doc refs, including
+   the moved setup check).
+10. `git diff --stat main -- robot/lerobot_robot_bimanual_franka config/control.yaml`
+    shows no change to `osc_torque_controller.py`, `pylibfranka_control.py`, `safety.py`
+    or `control.yaml`.
 
 ## Accepted Risks
 
