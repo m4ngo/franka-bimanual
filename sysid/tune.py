@@ -3,7 +3,7 @@
 
     python sysid/tune.py sysid/data.hdf5 --yes                       # score as-configured
     python sysid/tune.py sysid/data.hdf5 --sweep friction_kc=0.5,1,1.5 --yes
-    python sysid/tune.py sysid/data.hdf5 --score-only ~/sysid/outputs/<run>/
+    python sysid/tune.py sysid/data.hdf5 --score-only <data root>/sysid/<rig>/<run>/
 
 Objective is the PER-STEP task response ratio, real/sim. Accumulated endpoint error is
 not usable here: once the plants diverge the same deltas resolve to different goals, so
@@ -30,6 +30,7 @@ import h5py
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from sysid.run_folder import open_run
 from lerobot_robot_bimanual_franka import ControlMode, SingleArmFranka, SingleArmFrankaConfig
 from lerobot_robot_bimanual_franka.franka_jacobian import zero_jacobian
 from lerobot_robot_bimanual_franka.osc_torque_controller import (
@@ -269,12 +270,15 @@ def main() -> None:
     if not args.yes and input("proceed? [y/N] ").strip().lower() not in ("y", "yes"):
         return
 
+    # tune.py always drives the real arm; --score-only returned above without one.
     c = rig_config()
+    run = open_run("tune", c.rig_profile, moves_arm=True, inputs=[("reference", args.ref)])
     base = {k: (np.array(getattr(c, k), dtype=np.float64) if k in _VEC
                 else float(getattr(c, k))) for k, _, _ in sweeps} if sweeps else {}
     robot = SingleArmFranka(rig_config())
     robot.connect()
     best, best_s = dict(base), None
+    outcome = ("done", None)
     try:
         if not sweeps:
             s = trial(robot, ref, {}, args.fps, args.max_saturation)
@@ -301,8 +305,17 @@ def main() -> None:
             print("\nbest:")
             print("  " + "  ".join(f"{k}={np.round(v, 3)}" for k, v in best.items()))
             report(best_s, verbose=True)
+    except BaseException as exc:
+        outcome = (("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed"),
+                   f"{type(exc).__name__}: {exc}")
+        raise
     finally:
         robot.disconnect()
+        if best_s:
+            run.update(best={k: np.asarray(v).tolist() for k, v in best.items()},
+                       best_score={k: v for k, v in best_s.items()
+                                   if isinstance(v, (int, float, bool))})
+        run.finish(*outcome)
 
 
 if __name__ == "__main__":

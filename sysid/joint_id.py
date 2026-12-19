@@ -4,7 +4,7 @@
     python sysid/joint_id.py --backend real --yes            # anchors at the arm's current q
     PYTHONPATH=franka_config sysid/multi-fast/.venv/bin/python \
         sysid/joint_id.py --backend sim --q <the 7 numbers the real run printed>
-    python sysid/joint_id.py --compare ~/sysid/outputs/<sim>/ ~/sysid/outputs/<real>/
+    python sysid/joint_id.py --compare <sim run>/ <real run>/
 
 Anchor the REAL run first and match sim to it with --q. Both plants must sit at the
 same q for the comparison to mean anything, and only one of the two is free to move
@@ -55,9 +55,9 @@ import numpy as np
 
 import franka_config as fc
 from sysid.multifast import add_to_path
+from sysid.run_folder import open_run
 
 NUM_JOINTS = 7
-OUT_ROOT = Path("~/sysid/outputs").expanduser()
 
 _JOINT_KP = np.asarray(fc.control("torque.joint_impedance.kp"), dtype=np.float64)
 _JOINT_KD = np.asarray(fc.control("torque.joint_impedance.kd"), dtype=np.float64)
@@ -641,6 +641,8 @@ def main():
             q0 = target
         backend.hold(q0, 1.0)
 
+    run = open_run(f"jointid_{backend.name}", args.profile, moves_arm=args.backend == "real",
+                   out=args.out, output_args=[args.out] if args.out else [])
     print(f"anchor q = {np.round(q0, 4)}")
     ref = backend.reference()
     rec0 = backend.recoveries() if args.backend == "real" else 0
@@ -649,6 +651,10 @@ def main():
         for j in joints:
             results[j] = identify_joint(backend, j, q0, cfg)
             backend.hold(q0, cfg.settle_s)
+    except BaseException as exc:
+        run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                   f"{type(exc).__name__}: {exc}")
+        raise
     finally:
         if args.backend == "real":
             faulted = backend.recoveries() - rec0
@@ -664,13 +670,12 @@ def main():
               f"re-arms holding\n  wherever the arm ended up, so these numbers are "
               f"suspect. If publish_decimation\n  was just lowered, raise it back and "
               f"re-run before trusting anything above.")
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    out = Path(args.out).expanduser() if args.out else OUT_ROOT / f"{stamp}_jointid_{backend.name}"
-    out.mkdir(parents=True, exist_ok=True)
+    out = run.path
     (out / "joint_id.json").write_text(json.dumps(
         dict(backend=backend.name, anchor_q=q0.tolist(), reference=ref,
              config=vars(cfg), results={str(k): v for k, v in results.items()}),
         indent=2))
+    run.finish("done")
     print(f"\nwrote {out}/joint_id.json")
 
 

@@ -58,8 +58,7 @@ import numpy as np
 
 import franka_config as fc
 from sysid.identify_payload import (NUM_JOINTS, G, measure, pose_of, ramp_to, regressor)
-
-OUT_ROOT = Path("~/sysid/outputs").expanduser()
+from sysid.run_folder import open_run
 
 
 # --------------------------------------------------------------------- poses
@@ -272,6 +271,8 @@ def main() -> None:
     if args.arm not in spec.arms:
         raise SystemExit(f"profile '{args.profile}' has no key '{args.arm}'")
     arm_spec = fc.arm(spec.arms[args.arm])
+    run = open_run("bias", args.profile, moves_arm=True, out=args.out,
+                   output_args=[args.out] if args.out else [])
     print(f"profile {args.profile}: key '{args.arm}' -> {arm_spec.name} arm "
           f"({arm_spec.nuc_host})")
 
@@ -296,21 +297,24 @@ def main() -> None:
             print(f"  pose {i+1}/{len(poses)}  q=[{' '.join(f'{v:+.2f}' for v in q)}]"
                   f"  bias {np.round(s, 2)}")
         ramp_to(mgr, args.arm, q_home)
+    except BaseException as exc:
+        run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                   f"{type(exc).__name__}: {exc}")
+        raise
     finally:
         mgr.shutdown()
 
     models = fit_models(poses, bias)
     best = report(poses, bias, band, models)
 
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    out = Path(args.out).expanduser() if args.out else OUT_ROOT / f"{stamp}_bias"
-    out.mkdir(parents=True, exist_ok=True)
+    out = run.path
     (out / "bias.json").write_text(json.dumps(
         dict(anchor_q=q_home.tolist(), grid=args.grid,
              poses=[p.tolist() for p in poses],
              bias_nm=[np.asarray(b).tolist() for b in bias],
              band_nm=[np.asarray(b).tolist() for b in band],
              models=models, recommended=best), indent=2))
+    run.finish("done")
     print(f"\nwrote {out}/bias.json")
 
 
