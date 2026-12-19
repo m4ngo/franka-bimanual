@@ -97,7 +97,7 @@ train (one policy)
 
 train (the whole comparison: diffusion base policy + SAIL + B-Spline)
 - one yaml describes the run: the recording, a run name, wandb, and each trainer's knobs. Copy the template and edit it:
-  - `cp policy/pipelines/example.yaml policy/pipelines/<name>.yaml`
+  - `cp policy/pipelines/libero-90-9.yaml policy/pipelines/<name>.yaml`
   - set `dataset` (the LeRobot repo id, found under `~/franka_data` or the HF cache), `name`, the epochs/steps, and `diffusion.policy_repo_id` (the Hub model the base policy is pushed to, or `null` to skip the push)
   - a misspelt key is an error, not a silent default
 - start it: `python policy/train_pipeline.py start policy/pipelines/<name>.yaml`

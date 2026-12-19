@@ -324,10 +324,10 @@ for S in $SUITES; do for I in $(tasks_of $S); do
   export DP_BASE_CKPT=$(base_of $S $I)
   dp_up "$DP_BASE_CKPT" || { dp_down; continue; }
   UV_NO_SYNC=1 ARM_FILTER=dp_recipe TASKS=${S}_$I EXTRA_OVERRIDES="plant=$PLANT" \
-      OUT_DIR=logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT bash scripts/libero/eval_action_space_sweep.sh "" 50 10
-  .venv/bin/python scripts/libero/sweep_to_base_stats.py logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT
+      OUT_DIR=logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT bash ~/franka_ws/sysid/multi-fast/scripts/libero/eval_action_space_sweep.sh "" 50 10
+  .venv/bin/python ~/franka_ws/sysid/multi-fast/scripts/libero/sweep_to_base_stats.py logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT
   [ -f cfg/base_stats/libero/dp_recipe/$PLANT/$S/task_$I.yaml ] && \
-      UV_NO_SYNC=1 MUJOCO_GL=egl bash scripts/utils/precompute_references.sh ${S}_dp libero.task_id=$I plant=$PLANT
+      UV_NO_SYNC=1 MUJOCO_GL=egl bash ~/franka_ws/sysid/multi-fast/scripts/utils/precompute_references.sh ${S}_dp libero.task_id=$I plant=$PLANT
   dp_down
 done; done
 grep -H avg_success_rate cfg/base_stats/libero/dp_recipe/$PLANT/libero_*/task_*.yaml
@@ -431,7 +431,7 @@ cd ~/franka_ws/sysid/multi-fast
 for S in $SUITES; do for I in $(tasks_of $S); do
   export DP_BASE_CKPT=$(base_of $S $I)
   dp_up "$DP_BASE_CKPT" || { dp_down; continue; }
-  UV_NO_SYNC=1 MUJOCO_GL=egl bash scripts/distill/eval.sh ${S}_dp libero.task_id=$I plant=$PLANT \
+  UV_NO_SYNC=1 MUJOCO_GL=egl bash ~/franka_ws/sysid/multi-fast/scripts/distill/eval.sh ${S}_dp libero.task_id=$I plant=$PLANT \
       libero.comparison_env=true n_eval=50 env.n_envs=10 student.id=${STUDENT[$S]}
   dp_down
   (cd ~/franka_ws && python -m rollouts.libero_sim.import_eval_distill \
