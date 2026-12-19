@@ -13,7 +13,7 @@
 # The server returns spline PARAMETERS, so this side owns the clock and no
 # per-tick round trip lands between the state read and the goal write.
 #
-#   ./rollouts/baselines/bspline_rollout.sh --start-server --ckpt ~/franka_data/bsp/latest.ckpt \
+#   ./rollouts/baselines/bspline_rollout.sh --start-server --ckpt <checkpoint>.ckpt \
 #       --rig=single_arm_right --speed 2 --num-episodes 10
 #
 # Everything not consumed below is passed through to the python entrypoint.
@@ -72,6 +72,9 @@ fi
 
 echo "bspline rollout on ${RIG} in EE_POS"
 cd "$REPO_ROOT"
+# The run manifest records the command the user typed (runs/README.md).
+export FRANKA_RUN_ENTRY="$(printf '%q ' "$0" "$@")"
+export FRANKA_RUN_ENTRY_PID=$$
 STATUS=0
 python -m rollouts.baselines.bspline_rollout --port "$PORT" "${ARGS[@]}" || STATUS=$?
 # Not `exec`: that would replace this shell and discard the EXIT trap,

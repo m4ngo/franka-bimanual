@@ -12,6 +12,7 @@ what lets goals go out on an even clock, as they do upstream.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import os
@@ -66,6 +67,23 @@ STATE_OBS_KEYS = (
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
+
+@contextlib.contextmanager
+def setup_guard(record):
+    """Finish the run `failed` (`interrupted` on Ctrl-C) if setup after open_run raises.
+
+    The caller's own try/finally finishes the run once setup is past, so a run is
+    never finished twice. The exception is re-raised.
+    """
+    try:
+        yield
+    except KeyboardInterrupt:
+        record.finish("interrupted", "KeyboardInterrupt during setup")
+        raise
+    except Exception as exc:
+        record.finish("failed", f"{type(exc).__name__}: {exc}")
+        raise
+
 
 def data_fps() -> float:
     """The rate the demonstrations were recorded at: upstream's `data_freq`."""
@@ -1025,7 +1043,7 @@ def add_output_args(p) -> None:
                         "the output directory. Optional when the checkpoint carries "
                         "it (converter --source-repo-id)")
     p.add_argument("--outputs-root", default=None,
-                   help=f"default {rr.DEFAULT_ROOT}")
+                   help="the rollouts folder to file runs under (default: <data root>/rollouts)")
     p.add_argument("--repo-id", default=None,
                    help="repo id for the LeRobotDataset recorded during the run; "
                         "default <train-dataset>-<method>-<timestamp>")
@@ -1036,15 +1054,82 @@ def add_output_args(p) -> None:
                    help="one time-aligned mp4 per camera into <run-dir>/videos")
 
 
-def open_run(args, method: str, train_dataset: dict) -> tuple[rr.RunDir, rr.RunRecord]:
-    """Create the run directory and start its manifest."""
-    run_dir = rr.RunDir(train_dataset["repo_id"], method,
-                        root=args.outputs_root or rr.DEFAULT_ROOT)
+def open_run(args, method: str, train_dataset: dict, *, moves_arm: bool | None = None
+             ) -> tuple[rr.RunDir, rr.RunRecord]:
+    """Create the run directory and start its manifest.
+
+    `moves_arm` defaults to the mode used: true on the real robot, false with
+    `--dry-run` (no action is sent). The
+    checkpoint and training data are recorded as the run's inputs. `--outputs-root`
+    names an output location, so rerun drops it and files the new run afresh.
+    """
+    if moves_arm is None:
+        moves_arm = not getattr(args, "dry_run", False)
+    run_dir = rr.RunDir(train_dataset["repo_id"], method, root=args.outputs_root,
+                        moves_arm=moves_arm)
+    manifest = run_dir.run.manifest
+    if args.outputs_root:
+        manifest["command"]["output_args"] = output_args_from(sys.argv, "--outputs-root")
+    ckpt = getattr(args, "ckpt", None)
+    if ckpt:
+        run_dir.run.add_input("policy_checkpoint", ckpt, "checkpoint")
+    hdf5 = (train_dataset.get("training_hdf5") or {}).get("path")
+    if hdf5:
+        run_dir.run.add_input("training_hdf5", hdf5, "file")
+    local = (train_dataset.get("local") or {})
+    if local.get("exists") and local.get("path"):
+        run_dir.run.add_input("train_dataset", local["path"], "dataset")
+    run_dir.run.write()
     record = rr.RunRecord(run_dir, method, train_dataset)
     if args.repo_id is None:
         args.repo_id = f"{Path(train_dataset['repo_id']).name}-{run_dir.run_id}"
     logger.info("run directory: %s", run_dir.path)
     return run_dir, record
+
+
+def output_args_from(argv: list[str], *flags: str) -> list[str]:
+    """The argv items that name an output location (a flag and its value), for
+    `command.output_args`: rerun removes them so the new run gets a fresh folder.
+    A flag given bare (`--dump-obs-dir` with nothing after it) is kept alone."""
+    out: list[str] = []
+    for i, tok in enumerate(argv):
+        for flag in flags:
+            if tok == flag:
+                out.append(tok)
+                if i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                    out.append(argv[i + 1])
+            elif tok.startswith(flag + "="):
+                out.append(tok)
+    return out
+
+
+def add_dump_obs_arg(p, extra_help: str = "") -> None:
+    """`--dump-obs-dir [DIR]`: dump every residual_obs bundle to npz. Off unless
+    given; bare, it dumps to `obs_dump/` inside the run folder, and a DIR wins and
+    gets one timestamped subfolder per invocation."""
+    p.add_argument("--dump-obs-dir", nargs="?", const="", default=None, metavar="DIR",
+                   help="dump every residual_obs bundle (+ residual output) to npz, for the "
+                        "Tier 1/2 checks in STUDENT_INPUT_PARITY.md. Bare: into obs_dump/ "
+                        "inside the run folder; with DIR: under DIR, one timestamped "
+                        "subfolder per invocation." + extra_help)
+
+
+def dump_obs_root(value: str | None, run_path: Path) -> Path | None:
+    """Where the dump goes: None when not asked, the run folder's `obs_dump/` when
+    the flag was bare, else `<value>/<timestamp>`. Not created here."""
+    if value is None:
+        return None
+    if value == "":
+        return Path(run_path) / "obs_dump"
+    return Path(value).expanduser() / time.strftime("%Y%m%d_%H%M%S")
+
+
+def open_dump_run(rig: str, label: str, inputs=()):
+    """A run folder for a script that has none of its own but was asked for a bare
+    `--dump-obs-dir`. The caller leaves it with `run.__exit__(*sys.exc_info())`."""
+    import runs
+    return runs.new_run("rollouts", rig, label, moves_arm=True, inputs=inputs,
+                        output_args=output_args_from(sys.argv, "--dump-obs-dir"))
 
 
 class Stopper:

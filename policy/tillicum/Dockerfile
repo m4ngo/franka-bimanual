@@ -39,5 +39,6 @@ RUN BASELINE_GPU_CHECK=0 UV_CONSTRAINT=policy/tillicum/sail-constraints.txt \
 # After the environments, so a code change does not rebuild them.
 COPY policy/ policy/
 COPY rollouts/ rollouts/
+COPY runs/ runs/
 
 ENV MUJOCO_GL=egl PYTHONUNBUFFERED=1

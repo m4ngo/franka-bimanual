@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 MULTIFAST_MARKER = ROOT / "sysid" / "multi-fast" / "robosuite" / "robosuite" / "__init__.py"
-LAYER_ORDER = ("repo", "config", "control", "calibration", "policy", "rollouts", "sysid", "viz")
+LAYER_ORDER = ("repo", "config", "control", "calibration", "policy", "rollouts", "sysid", "viz", "runs")
 DEFAULT_TIMEOUT = 600
 TAIL_LINES = 40
 
@@ -88,7 +88,7 @@ REGISTRY = [
           SUBMODULE + ROBOT_PKG + mod("torch", "zmq", "cv2", "pandas", "plotly", "omegaconf",
                                       "stable_baselines3", "h5py", "pyspacemouse")),
     Entry("rollouts", "check_libero_sim_rollout.py",
-          [("interpreter", LIBERO_PY), ("path", "~/libero_data"), ("path", "~/franka_data/baseline_prep")]
+          [("interpreter", LIBERO_PY), ("path", "~/libero_data")]
           + SUBMODULE + mod("h5py", "numpy", "cv2", "scipy", "zmq", "yaml"),
           args=["--task", "9"], timeout=1800, interpreter=LIBERO_PY),
     Entry("sysid", "test_identify_bias.py", ROBOT_PKG),
@@ -100,6 +100,7 @@ REGISTRY = [
           SUBMODULE + ROBOT_PKG + mod("plotly", "h5py"), args=["{tmp}"],
           after="rollouts/check_real_reach_offline"),
     Entry("viz", "test_rollout_summary.py", mod("numpy", "cv2")),
+    Entry("runs", "check_runs_offline.py"),
 ]
 
 

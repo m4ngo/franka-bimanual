@@ -4,8 +4,8 @@
 # job runs (sync.sh code). One password + Duo prompt covers all of it. Run on
 # the workstation:
 #
-#   bash policy/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/baseline_prep/real/task_<dataset>
-#   bash policy/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16/task_9
+#   bash policy/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/training/<dataset>/<ts>-prep
+#   bash policy/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/training/libero_90/<ts>-prep/task_9
 #
 # The folder is what policy/prepare_baseline_datasets.py (real) or
 # rollouts/libero_sim/dataset.py (LIBERO sim) wrote. The recording
@@ -58,8 +58,12 @@ if [ "$LABELS" = none ]; then
     echo "  python -m policy.sail_bridge.gripper_labels $DIR/sail.hdf5" >&2
 fi
 
-# A real recording's task folder sits in baseline_prep/real/; a LIBERO one in baseline_prep/<suite>_<plant>/.
-suite=$(basename "$(dirname "$DIR")")
+# A LIBERO task is stamped <suite>/task_<i> (its prep folder training/<suite>/<ts>-prep/task_<i>);
+# anything else is a real recording.
+case "$REPO_ID" in
+    libero_*/task_*) suite=${REPO_ID%%/*} ;;
+    *)               suite=real ;;
+esac
 bash "$HERE/sync.sh" code
 if [ "$suite" = real ]; then
     bash "$HERE/sync.sh" real "$DIR"
@@ -70,7 +74,7 @@ bash "$HERE/sync.sh" lerobot "$REPO_ID"
 
 name=$(basename "$DIR")
 if [ "$suite" = real ]; then
-    tasks=${name#task_} steps=200000 ee=""
+    tasks=${REPO_ID##*/} steps=200000 ee=""
 else
     tasks=${name#task_} steps=100000 ee="--ee-state=as-recorded "
 fi

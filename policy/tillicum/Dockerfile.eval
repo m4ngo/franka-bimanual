@@ -85,6 +85,7 @@ COPY config/ config/
 COPY operate/ operate/
 COPY policy/ policy/
 COPY rollouts/ rollouts/
+COPY runs/ runs/
 COPY sysid/__init__.py sysid/multifast.py sysid/
 
 # `python` is the workspace interpreter libero_rollout.sh calls for config and

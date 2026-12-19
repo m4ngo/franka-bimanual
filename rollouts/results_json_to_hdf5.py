@@ -2,8 +2,8 @@
 """Translate a legacy rollout run (results.json + sim_episode_*.json) into
 episodes.hdf5 + sim_replay.hdf5, the layout everything now reads.
 
-  python rollouts/results_json_to_hdf5.py ~/franka_data/real_reach/20260913_094502
-  python rollouts/results_json_to_hdf5.py ~/franka_data/real_traj/*/* --remove-json
+  python rollouts/results_json_to_hdf5.py <data root>/rollouts/<rig>/20260913_094502-real_reach
+  python rollouts/results_json_to_hdf5.py <data root>/rollouts/*/*-real_traj_* --remove-json
 
 The JSON files are left in place unless --remove-json is given, and it only
 removes them after the written files validate. See EPISODE_HDF5.md.

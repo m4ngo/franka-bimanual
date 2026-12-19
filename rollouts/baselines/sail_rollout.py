@@ -288,21 +288,22 @@ def main() -> int:
         p.error(str(exc))
     run_dir, record = rc.open_run(args, POLICY, train_dataset)
 
-    record.set("policy",
-               checkpoint=rr.file_provenance(args.ckpt),
-               server={"host": args.host, "port": port, **{k: v for k, v in meta.items()}},
-               control_mode=control_mode.value,
-               control_mode_source="checkpoint action_keys")
+    with rc.setup_guard(record):
+        record.set("policy",
+                   checkpoint=rr.file_provenance(args.ckpt),
+                   server={"host": args.host, "port": port, **{k: v for k, v in meta.items()}},
+                   control_mode=control_mode.value,
+                   control_mode_source="checkpoint action_keys")
 
-    controller = rc.build_robot(args.rig, control_mode)
-    if not args.no_velocity_lead:
-        s["lead"] = rc.osc_lag(s["gains"], controller)
-    record.set("parameters", **rc.sail_parameters(args, meta, s))
-    logger.info("speed %.2fx: rows due at %.0f Hz (slow %.0f Hz), streamed at %.0f Hz; "
-                "precision=%s eag=%s execute_n=%d horizon=%d; osc kp %.0f, velocity lead %.3f s",
-                s["speed"], s["fast_hz"], s["slow_hz"], s["goal_hz"], s["precision"], s["eag"],
-                s["execute_n"], s["horizon"], rc.sail_kp(), float(s["lead"][0]))
-    controller.connect()
+        controller = rc.build_robot(args.rig, control_mode)
+        if not args.no_velocity_lead:
+            s["lead"] = rc.osc_lag(s["gains"], controller)
+        record.set("parameters", **rc.sail_parameters(args, meta, s))
+        logger.info("speed %.2fx: rows due at %.0f Hz (slow %.0f Hz), streamed at %.0f Hz; "
+                    "precision=%s eag=%s execute_n=%d horizon=%d; osc kp %.0f, velocity lead %.3f s",
+                    s["speed"], s["fast_hz"], s["slow_hz"], s["goal_hz"], s["precision"], s["eag"],
+                    s["execute_n"], s["horizon"], rc.sail_kp(), float(s["lead"][0]))
+        controller.connect()
     status, reason = "completed", None
     try:
         record.set("environment", **rc.environment(args, controller), home_match=home_match)

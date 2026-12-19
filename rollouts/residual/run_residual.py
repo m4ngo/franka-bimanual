@@ -77,6 +77,9 @@ from rollouts.baselines.force_log import (ForceLog, SaturationLog, SaturationTra
 from policy.lerobot_inference import rtc_guide  # noqa: E402
 from sysid.multifast import MULTIFAST_DIR  # noqa: E402
 from rollouts.baselines.rollout_common import Episode, environment, frames_in_progress  # noqa: E402
+from rollouts.baselines.rollout_common import (  # noqa: E402
+    add_dump_obs_arg, dump_obs_root, output_args_from,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1012,10 +1015,7 @@ def _parse_args() -> argparse.Namespace:
                              "(frame index == control step; see stitch_videos.py)")
     parser.add_argument("--video-cams", nargs="+", default=None,
                         help="Camera obs keys to record (default: all connected cameras)")
-    parser.add_argument("--dump-obs-dir", default=None,
-                        help="Dump every residual_obs bundle (+ residual output) to npz under "
-                             "this dir, one timestamped run subdir per invocation; feeds the "
-                             "Tier 1/2 checks in STUDENT_INPUT_PARITY.md")
+    add_dump_obs_arg(parser)
     parser.add_argument("--no-residual", action="store_true",
                         help="Disable the residual policy; run base policy only")
     parser.add_argument("--zero-residual", action="store_true",
@@ -1116,7 +1116,8 @@ def _parse_args() -> argparse.Namespace:
                              "names the output directory. Optional when the checkpoint's "
                              "train_config.json carries it")
     parser.add_argument("--outputs-root", default=None,
-                        help=f"default {rr.DEFAULT_ROOT}")
+                        help="the rollouts folder to file runs under "
+                             "(default: <data root>/rollouts)")
     parser.add_argument("--no-record", action="store_true",
                         help="skip the LeRobotDataset (manifest and episodes are always written)")
 
@@ -1132,8 +1133,9 @@ def _parse_args() -> argparse.Namespace:
     reach.add_argument("--policy", default="residual", choices=("residual", "base", "both"),
                        help="per episode: the residual on its base, the base alone, or both "
                             "in succession on the same curve")
-    reach.add_argument("--out", default=str(Path.home() / "franka_data" / "reach_residual"),
-                       help="run directories go under here")
+    reach.add_argument("--out", default=None,
+                       help="the rollouts folder to file the run under "
+                            "(default: <data root>/rollouts)")
     reach.add_argument("--no-viz", action="store_true",
                        help="write episodes.hdf5 only, no episode HTML")
     args = parser.parse_args()
@@ -1211,13 +1213,15 @@ def _load_residual(args) -> ResidualPolicy | None:
     return residual
 
 
-def _open_dump_dir(args, residual: ResidualPolicy | None) -> Path | None:
-    if not args.dump_obs_dir:
+def _open_dump_dir(args, residual: ResidualPolicy | None, run_dir: rr.RunDir) -> Path | None:
+    """Only when --dump-obs-dir was given: bare, into `obs_dump/` of the run
+    folder; with a directory, under it (an explicit one wins)."""
+    root = dump_obs_root(args.dump_obs_dir, run_dir.path)
+    if root is None:
         return None
     if residual is None:
         print("--dump-obs-dir ignored: residual_obs only exists with a residual policy")
         return None
-    root = Path(args.dump_obs_dir).expanduser() / time.strftime("%Y%m%d_%H%M%S")
     root.mkdir(parents=True, exist_ok=True)
     (root / "meta.json").write_text(json.dumps({
         "residual_policy": str(Path(args.residual_policy).resolve()),
@@ -1232,11 +1236,39 @@ def _open_dump_dir(args, residual: ResidualPolicy | None) -> Path | None:
     return root
 
 
+def _record_command_and_inputs(args, run_dir: rr.RunDir) -> None:
+    """Which argv items named an output location, and the checkpoints and
+    recording the run read, for the manifest (rerun and its difference list)."""
+    run = run_dir.run
+    run.manifest["command"]["output_args"] = output_args_from(
+        sys.argv, "--outputs-root", "--dump-obs-dir")
+    wanted = [("base_policy", args.base_policy, "checkpoint"),
+              ("replay_dataset", args.replay_dataset, "dataset")]
+    if not args.no_residual:
+        wanted.append(("residual_policy", args.residual_policy, "checkpoint"))
+    for role, path, kind in wanted:
+        if path and os.path.exists(os.path.expanduser(str(path))):
+            run.add_input(role, path, kind)
+    run.write()
+
+
 def _open_run(args, controller, base_action_space: str) -> tuple[rr.RunDir, rr.RunRecord]:
     """The run directory and its manifest; fills in the output defaults that depend on it."""
     train_dataset = rr.resolve_train_dataset(
         args.train_dataset, _base_policy_dataset(args.base_policy), None)
-    run_dir = rr.RunDir(train_dataset["repo_id"], METHOD, root=args.outputs_root or rr.DEFAULT_ROOT)
+    # Always the real arm: start_controller connects it before any run is made.
+    run_dir = rr.RunDir(train_dataset["repo_id"], METHOD, root=args.outputs_root, moves_arm=True)
+    try:
+        return _fill_run(args, controller, base_action_space, run_dir, train_dataset)
+    except BaseException as exc:
+        run_dir.run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                           f"{type(exc).__name__}: {exc}")
+        raise
+
+
+def _fill_run(args, controller, base_action_space: str, run_dir: rr.RunDir,
+              train_dataset: dict) -> tuple[rr.RunDir, rr.RunRecord]:
+    _record_command_and_inputs(args, run_dir)
     record = rr.RunRecord(run_dir, METHOD, train_dataset)
     print(f"run directory: {run_dir.path}")
     if args.repo_id is None:
@@ -1405,11 +1437,17 @@ def main() -> None:
         residual = _load_residual(args)
         ChunkPlanner(controller, base_policy, residual, args.proprio_frame, not args.raw_proprio,
                      rtc_beta=args.rtc_beta if args.rtc else None).warmup()
-        dump_root = _open_dump_dir(args, residual)
         run_dir, record = _open_run(args, controller, base_action_space)
-        run = Run(controller, base_policy, residual, run_dir, record,
-                  ForceLog(run_dir.force_profiles_path), dump_root,
-                  saturation=_saturation_log(run_dir, record))
+        try:
+            dump_root = _open_dump_dir(args, residual, run_dir)
+            run = Run(controller, base_policy, residual, run_dir, record,
+                      ForceLog(run_dir.force_profiles_path), dump_root,
+                      saturation=_saturation_log(run_dir, record))
+        except BaseException as exc:
+            # The run folder exists but _run_episodes never started: close it.
+            run_dir.run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                               f"{type(exc).__name__}: {exc}")
+            raise
         _run_episodes(args, run, home_kwargs)
     finally:
         controller.disconnect()

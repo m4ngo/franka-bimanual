@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Join episode files into one, for the plant fit or a rollout over several runs.
 
-    python sysid/merge_episodes.py ~/sysid/outputs/combined/ee_pose/combined.hdf5 \\
-        ~/sysid/outputs/<excite run>/ee_pose/excitation.hdf5 \\
-        ~/sysid/outputs/sysid-8-28/ee_pose/sysid-8-28.hdf5 --prefix sysid0828_ \\
+    python sysid/merge_episodes.py combined.hdf5 \\
+        <excite run>/ee_pose/excitation.hdf5 \\
+        <ee_pose run>/sysid-8-28.hdf5 --prefix sysid0828_ \\
         --validate sysid0828_ep000 sysid0828_ep004
+
+With `--new-run [--dataset NAME]` there is no output argument: every path is an
+input and the file is written to <data root>/sysid/<NAME>/<ts>-merge/<NAME>.hdf5
+(NAME defaults to `merged`).
 
 The FIRST argument is the file to write; everything after it is read. An
 existing output is refused unless --overwrite is given, and an output that is
@@ -23,17 +27,29 @@ import sys
 from pathlib import Path
 
 from sysid.multifast import add_to_path  # noqa: E402
+from sysid.run_folder import open_run  # noqa: E402
 
 add_to_path()
 
 from utils.sysid import episode_hdf5  # noqa: E402
 
 
+_RUN = None     # the --new-run folder, finished by the entry point whatever happens
+
+
 def main() -> int:
+    global _RUN
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("out", help="the file to WRITE (its directory should hold nothing else the fit would read)")
-    ap.add_argument("inputs", nargs="+", help="episode files to read; a --prefix after a file applies to it")
+    ap.add_argument("paths", nargs="+", metavar="out inputs",
+                    help="the file to WRITE (its directory should hold nothing else the fit "
+                         "would read), then the episode files to read; a --prefix after a "
+                         "file applies to it. With --new-run, only the files to read")
+    ap.add_argument("--new-run", action="store_true",
+                    help="write into a new dated run folder under the data root instead of "
+                         "naming an output file")
+    ap.add_argument("--dataset", default="merged",
+                    help="with --new-run: the <dataset> segment of the run folder, and the file name")
     ap.add_argument("--overwrite", action="store_true", help="replace an existing output file")
     ap.add_argument("--prefix", action="append", default=[], metavar="PREFIX",
                     help="prefix for the episodes of the input listed just before this flag")
@@ -44,6 +60,17 @@ def main() -> int:
     args, rest = ap.parse_known_args()
     if rest:
         ap.error(f"unrecognised: {rest}")
+    run = None
+    if args.new_run:
+        args.out, args.inputs = None, list(args.paths)
+        run = open_run("merge", args.dataset, moves_arm=False,
+                       inputs=[("episodes", i) for i in args.inputs])
+        _RUN = run
+        args.out = str(run.path / f"{args.dataset}.hdf5")
+    else:
+        if len(args.paths) < 2:
+            ap.error("give the file to WRITE, then at least one file to read")
+        args.out, args.inputs = args.paths[0], list(args.paths[1:])
     out = Path(args.out).expanduser()
     if any(out.resolve() == Path(i).expanduser().resolve() for i in args.inputs):
         ap.error(f"{args.out} is both the output and an input; the first argument is the "
@@ -97,4 +124,16 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        code = main()
+    except BaseException as exc:
+        if _RUN:
+            if isinstance(exc, SystemExit) and not isinstance(exc.code, int):
+                reason = f"SystemExit: {exc.code}"
+            else:
+                reason = f"{type(exc).__name__}: {exc}"
+            _RUN.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed", reason)
+        raise
+    if _RUN:
+        _RUN.finish("done" if code == 0 else "failed", None if code == 0 else f"exit {code}")
+    raise SystemExit(code)

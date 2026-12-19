@@ -19,6 +19,7 @@ read from here instead.
 | `rig.yaml` | Robot profiles — which arms and cameras each robot config exposes, under which key prefixes, and which leader device drives it |
 | `teleop.yaml` | GELLO and SpaceMouse device ports, scales, sign flips, calibration positions |
 | `policy.yaml` | Residual/policy normalization contract shared by sysid, rollouts/residual and trained checkpoints |
+| `paths.yaml` | `data_root`: where every run folder is written (default `~/franka_data`); see [Data root](#data-root) |
 | `calibration.yaml` | ChArUco board specs (one for the intrinsics images, one for the extrinsics images) and IO layout for `calibration/camera_calibration.py` |
 
 ## Reading it
@@ -48,6 +49,13 @@ eval "$(cfg_rig bimanual_franka)"
 
 `FRANKA_CONFIG_DIR` overrides which directory is read, for running against an
 alternate rig without editing tracked files.
+
+## Data root
+
+`paths.yaml` holds one key, `data_root`. Run folders are
+`<data_root>/<kind>/<dataset>/<timestamp>-<label>/` (see `runs/README.md`).
+Read it with `runs.data_root()`, never by joining `~/franka_data` by hand.
+`FRANKA_DATA_ROOT` in the environment overrides it, for tests.
 
 ## Conventions
 

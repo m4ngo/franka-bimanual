@@ -8,13 +8,14 @@ recomputed at the end so the new dataset is ready for training.
 Usage
 -----
     python operate/strip_depth.py <repo_id> <new_repo_id> \\
-        --root ~/franka_data/<src_dir> \\
-        --new-root ~/franka_data/<dst_dir> \\
+        --root <parent of the source dataset> \\
+        [--new-root <parent of the output>] \\
         [--push-to-hub]
 
 The original dataset is never modified.  If the source is absent from the
 local cache it is downloaded from HuggingFace Hub automatically.  If
---new-root is omitted the output goes to $HF_LEROBOT_HOME/<new_repo_id>.
+--new-root is omitted the output goes to a new run folder,
+<data root>/recordings/<new_repo_id>/<timestamp>-strip/dataset.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from pathlib import Path
 import pandas as pd
 from huggingface_hub import snapshot_download
 from lerobot.utils.constants import HF_LEROBOT_HOME
+from lerobot_robot_bimanual_franka.lerobot_source import DatasetRun
 
 
 def _find_depth_indices(names: list[str]) -> list[int]:
@@ -39,18 +41,18 @@ def strip_depth(
     repo_id: str,
     new_repo_id: str,
     root: Path,
-    new_root: Path,
+    new_root: Path | None,
     push_to_hub: bool,
 ) -> None:
     src = root / repo_id
-    dst = new_root / new_repo_id
+    explicit = new_root / new_repo_id if new_root is not None else None
 
     if not src.is_dir():
         print(f"{src} not found locally — downloading from Hub…")
         snapshot_download(repo_id=repo_id, repo_type="dataset", local_dir=src)
         print("Download complete.")
-    if dst.exists():
-        sys.exit(f"Destination already exists: {dst}  (delete it first or choose a different name)")
+    if explicit is not None and explicit.exists():
+        sys.exit(f"Destination already exists: {explicit}  (delete it first or choose a different name)")
 
     # Read feature metadata from info.json
     info_path = src / "meta" / "info.json"
@@ -64,6 +66,17 @@ def strip_depth(
     if not depth_indices:
         sys.exit("No depth_ columns found in observation.state — nothing to strip.")
 
+    # Nothing touches the arm. An explicit --new-root keeps winning and gets its
+    # manifest once the copy has made the folder.
+    with DatasetRun("strip", new_repo_id, explicit, moves_arm=False,
+                    inputs=[("source", src, "dataset")],
+                    output_args=["--new-root", str(new_root)] if explicit else []
+                    ) as dataset_run:
+        _strip(src, new_repo_id, dataset_run, info, all_names, depth_indices, push_to_hub)
+
+
+def _strip(src, new_repo_id, dataset_run, info, all_names, depth_indices, push_to_hub) -> None:
+    dst = dataset_run.root
     keep_indices = [i for i in range(len(all_names)) if i not in set(depth_indices)]
     keep_names = [all_names[i] for i in keep_indices]
     print(f"Removing {len(depth_indices)} depth columns, keeping {len(keep_indices)} state features.")
@@ -71,6 +84,7 @@ def strip_depth(
     # Copy everything except data/
     print("Copying metadata and videos…")
     shutil.copytree(src / "meta", dst / "meta")
+    dataset_run.attach()
     # Keep the source stats.json — video/image stats are unchanged.
     # recompute_stats (skip_image_video=True) will update only observation.state
     # and leave the image/video entries from this file intact.
@@ -122,12 +136,11 @@ def main() -> None:
     parser.add_argument("repo_id", help="Source dataset repo id (e.g. HuskyMango/my-dataset)")
     parser.add_argument("new_repo_id", help="Output dataset repo id (e.g. HuskyMango/my-dataset-no-depth)")
     parser.add_argument("--root", type=Path, default=HF_LEROBOT_HOME, help="Parent directory containing <repo_id>/ (default: $HF_LEROBOT_HOME)")
-    parser.add_argument("--new-root", type=Path, help="Parent directory for output (default: same as --root)")
+    parser.add_argument("--new-root", type=Path, help="Parent directory for output (default: a new recordings/<new_repo_id>/<ts>-strip run)")
     parser.add_argument("--push-to-hub", action="store_true", help="Push the stripped dataset to HuggingFace Hub")
     args = parser.parse_args()
 
-    new_root = args.new_root or args.root
-    strip_depth(args.repo_id, args.new_repo_id, args.root, new_root, args.push_to_hub)
+    strip_depth(args.repo_id, args.new_repo_id, args.root, args.new_root, args.push_to_hub)
 
 
 if __name__ == "__main__":

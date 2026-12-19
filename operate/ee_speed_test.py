@@ -11,7 +11,7 @@ at both ends and peaks at --speed at the apex (s = 0).
 
     python operate/ee_speed_test.py --speed 0.1
     python operate/ee_speed_test.py --speed 0.3 --kp 300 --damping-ratio 0.7 --sweeps 4
-    python operate/ee_speed_test.py --speed 0.5 --save ~/franka_data/speed_test/v05.npz
+    python operate/ee_speed_test.py --speed 0.5 --save v05.npz
 
 The OSC damps absolute EE velocity, so it trails a moving goal by about
 2 * zeta * v / sqrt(kp). Once that passes ee_pos_lead.max_m the lead clamp, not the

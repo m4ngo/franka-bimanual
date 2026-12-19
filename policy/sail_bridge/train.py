@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train SAIL on a converted recording: precision labels, config, robomimic.
 
-    python -m policy.sail_bridge.train ~/franka_data/baseline_prep/<dataset>/sail.hdf5
+    python -m policy.sail_bridge.train ~/franka_data/training/<dataset>/<ts>-prep/sail.hdf5
 
 Upstream's pipeline (policy/SAIL.md) is five passes; the converter replaced
 pass 1, and this runs passes 2-4 in the SAIL venv:
@@ -26,6 +26,7 @@ gradient steps; --steps accounts for it.
 
 Checkpoints land in <output-dir>/<name>/<timestamp>/models/model_epoch_N.pth
 (the timestamp is robomimic's own), which is what sail_rollout.sh --ckpt takes.
+Without --output-dir the output dir is a new run, <data root>/training/<dataset>/<ts>-sail/.
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ import h5py
 
 from policy import diffusion_recipe as recipe
 from policy.interpreters import python_for
-from policy.train_common import crop_size, policies_dir, stream
+from policy.train_common import begin_training, check_output, crop_size, preview_dir, stream
 
 logger = logging.getLogger("policy.sail.train")
 
@@ -183,7 +184,7 @@ def main() -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("hdf5", type=Path, help="sail.hdf5 from policy/prepare_baseline_datasets.py")
     p.add_argument("--output-dir", type=Path, default=None,
-                   help="default ~/franka_data/policies/<train-dataset>")
+                   help="default: a new <data root>/training/<train-dataset>/<ts>-sail/ run")
     p.add_argument("--name", default="sail", help="experiment name; a subdirectory of --output-dir")
     p.add_argument("--resume", type=Path, default=None, metavar="MODEL_EPOCH_N.PTH",
                    help="continue from this checkpoint: epochs N+1 .. the epoch count, into a new "
@@ -260,7 +261,13 @@ def main() -> int:
                     total_steps(args.epochs, args.epoch_every_n_steps), args.epochs)
 
     info = inspect_hdf5(args.hdf5)
-    output_dir = policies_dir(info.source_repo_id, args.output_dir)
+    if args.resume is not None:
+        # Continue beside the checkpoint: <output-dir>/<name>/<ts>/models/<file> -> <output-dir>, <name>.
+        ckpt_run = args.resume.resolve().parents[2]
+        override, run_name = args.output_dir or ckpt_run.parent, ckpt_run.name
+    else:
+        override, run_name = args.output_dir, args.name
+    check_output(info.source_repo_id, override)
     python = [args.python] if args.python else python_for("sail")
 
     logger.info("dataset %s: %d demos, cameras %s at %s, trained on %r",
@@ -306,6 +313,13 @@ def main() -> int:
             p.error(f"{args.action_key} is {width} wide, expected {POSE_DIM + 1}; the rollout "
                     "strips the last column as the label and would amputate the gripper")
 
+    if args.dry_run:
+        output_dir = (override.expanduser() if override is not None
+                      else preview_dir(info.source_repo_id, "sail"))
+        run = None
+    else:
+        run, output_dir = begin_training(info.source_repo_id, override, "sail", run_name,
+                                         inputs=[("hdf5", args.hdf5, "file")])
     cfg = build_config(info, args, output_dir)
     config_path = output_dir / f"{args.name}-config.json"
     train_cmd = [*python, str(TRAIN_SCRIPT), "--config", str(config_path)]
@@ -314,6 +328,14 @@ def main() -> int:
         logger.info("[dry-run] train: %s", " ".join(train_cmd))
         return 0
 
+    with run:
+        rc = _train(args, cfg, config_path, train_cmd, output_dir)
+        if rc != 0:
+            run.finish("failed", f"exit {rc}")
+    return rc
+
+
+def _train(args, cfg: dict, config_path: Path, train_cmd: list[str], output_dir: Path) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
     config_path.write_text(json.dumps(cfg, indent=4))
     logger.info("config written to %s", config_path)

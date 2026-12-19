@@ -2,9 +2,10 @@
 """How far do real-arm rollouts stray from the real demonstrations they learned from?
 
 Reads every `run_residual.py` rollout filed under the training dataset
-(`~/franka_data/outputs/<train-dataset>/*-multifast/`, see rollouts/baselines/ROLLOUT.md)
+(`<data root>/rollouts/<train-dataset>/*-multifast/`, see rollouts/baselines/ROLLOUT.md)
 and splits it by whether the residual was on, so the residual's own effect is
-read against the base policy's, not against zero. Writes, under --out-dir:
+read against the base policy's, not against zero. Writes, under --out-dir (default
+`<data root>/eval/<dataset>/<timestamp>-compare_residual_rollouts/`):
 
     rollout_eef_aggregate.html        every EE path in one 3D scene, by method, with a
                                       second view colouring rollout points by their
@@ -53,7 +54,9 @@ from scipy.spatial.transform import Rotation
 
 import franka_config as fc
 from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos
+from runs import data_root, dataset_segment, read_manifest
 from viz import compare_real_libero_demos as D
+from viz._eval_out import out_folder
 
 DEMOS, BASE, RESIDUAL = "demos", "base only", "base + residual"
 FAMILIES = (DEMOS, BASE, RESIDUAL)
@@ -75,7 +78,7 @@ def discover_runs(outputs_root, run_ids=None):
         run_dir = os.path.dirname(path)
         if run_ids and os.path.basename(run_dir) not in run_ids:
             continue
-        m = json.load(open(path))
+        m = read_manifest(path)
         if not glob.glob(os.path.join(run_dir, "dataset", "data", "*", "*.parquet")):
             print(f"[runs] {os.path.basename(run_dir)}: no recorded dataset, skipped")
             continue
@@ -560,19 +563,17 @@ def main():
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--repo-id", default=D.DEFAULT_REPO, help="the demos the policies trained on")
     p.add_argument("--outputs-root", default=None,
-                   help="default: ~/franka_data/outputs/<repo-id>")
+                   help="default: <data root>/rollouts/<repo-id as segment>")
     p.add_argument("--runs", nargs="*", default=None,
                    help="run directory names to include (default: every multifast run)")
     p.add_argument("--successful-only", action="store_true",
                    help="drop episodes whose verdict is not success")
     p.add_argument("--out-dir", default=None,
-                   help="default: ~/franka_data/analysis/<dataset>_rollouts/")
+                   help="default: <data root>/eval/<dataset>/<timestamp>-compare_residual_rollouts/")
     args = p.parse_args()
 
-    root = os.path.expanduser(args.outputs_root or f"~/franka_data/outputs/{args.repo_id}")
-    out = Path(os.path.expanduser(args.out_dir or
-               f"~/franka_data/analysis/{args.repo_id.split('/')[-1]}_rollouts"))
-    out.mkdir(parents=True, exist_ok=True)
+    root = os.path.expanduser(args.outputs_root
+                              or data_root() / "rollouts" / dataset_segment(args.repo_id))
 
     print(f"[demos] {args.repo_id}")
     groups = {DEMOS: D.load_real(args.repo_id), BASE: [], RESIDUAL: []}
@@ -598,17 +599,20 @@ def main():
     summary = summarise(groups, metrics, runs_info)
     print_summary(summary)
 
-    label = f"rollouts vs real demos · {args.repo_id}"
-    build_eef_figure(groups, summary, f"EE paths · {label}").write_html(
-        out / "rollout_eef_aggregate.html", include_plotlyjs="cdn")
-    build_deviation_figure(groups, metrics, summary,
-                           f"Deviation and per-step deltas · {label}<br><sup>dot on each curve = "
-                           f"median · 'demos' rows score each demo against the other "
-                           f"{len(groups[DEMOS]) - 1} (leave-one-out)</sup>").write_html(
-        out / "rollout_deviation_aggregate.html", include_plotlyjs="cdn")
-    (out / "summary.json").write_text(json.dumps(summary, indent=2))
-    print(f"\nwrote {out / 'rollout_eef_aggregate.html'}\nwrote {out / 'rollout_deviation_aggregate.html'}"
-          f"\nwrote {out / 'summary.json'}")
+    inputs = [(f"rollout:{i['run']}", Path(root) / i["run"] / "manifest.json")
+              for i in runs_info]
+    with out_folder(args.out_dir, args.repo_id, "compare_residual_rollouts", inputs) as out:
+        label = f"rollouts vs real demos · {args.repo_id}"
+        build_eef_figure(groups, summary, f"EE paths · {label}").write_html(
+            out / "rollout_eef_aggregate.html", include_plotlyjs="cdn")
+        build_deviation_figure(groups, metrics, summary,
+                               f"Deviation and per-step deltas · {label}<br><sup>dot on each curve = "
+                               f"median · 'demos' rows score each demo against the other "
+                               f"{len(groups[DEMOS]) - 1} (leave-one-out)</sup>").write_html(
+            out / "rollout_deviation_aggregate.html", include_plotlyjs="cdn")
+        (out / "summary.json").write_text(json.dumps(summary, indent=2))
+        print(f"\nwrote {out / 'rollout_eef_aggregate.html'}\nwrote {out / 'rollout_deviation_aggregate.html'}"
+              f"\nwrote {out / 'summary.json'}")
 
 
 if __name__ == "__main__":

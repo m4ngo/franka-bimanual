@@ -3,11 +3,15 @@
 HDF5s and our diffusion base's LeRobot dataset.
 
     python -m rollouts.libero_sim.dataset ~/libero_data_sysid/libero_90 \
-        --out-dir ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16
+        --out-dir ~/franka_data/training/libero_90/20260916_000000-prep
+
+Without --out-dir the tasks go to a new run, <data root>/training/<suite>/<ts>-prep/
+(<suite> is the stamp's prefix, `<suite>_<plant>` for a re-recorded file).
 
 All three come from the same demos, episodes and frames; only what each policy
 reads and predicts differs. Each task is filed by its index in the suite, not
-its name: task 2 of libero_10 lands in `<out-dir>/task_2/` and is stamped
+its name: task 2 of libero_10 lands in `<out-dir>/task_2/` (also for a single-file
+source without --out-dir, whose run folder is the out-dir) and is stamped
 `libero_10/task_2`, which is where its policies and rollouts go too. A file
 regenerate_on_plant.py re-recorded is stamped `<suite>_<plant>/task_2` instead,
 so it is never filed beside the stock-plant demos. The suite is the nearest
@@ -38,6 +42,7 @@ import h5py  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy.spatial.transform import Rotation  # noqa: E402
 
+import runs  # noqa: E402
 from policy.common import parse_image_size, write_demo_file  # noqa: E402
 from rollouts.baselines.run_record import read_source_repo_id  # noqa: E402
 
@@ -355,9 +360,10 @@ def main() -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("source", type=Path,
                    help="a regenerated LIBERO <task>_demo.hdf5, or a suite directory of them")
-    p.add_argument("--out-dir", required=True, type=Path,
+    p.add_argument("--out-dir", default=None, type=Path,
                    help="where sail.hdf5 and bspline.hdf5 go. A suite directory source "
-                        "gets one task_<i>/ subdirectory per task, <i> its index")
+                        "gets one task_<i>/ subdirectory per task, <i> its index. "
+                        "Default: a new <data root>/training/<suite>/<ts>-prep/ run")
     p.add_argument("--suite", default=None,
                    help="the LIBERO suite the source is from, which is what its task "
                         "indices mean. Default: the nearest directory in its path "
@@ -397,6 +403,31 @@ def main() -> int:
     suite = args.suite or suite_of(args.source)
 
     if args.source.is_dir():
+        prefix = suite
+    elif args.source_repo_id:
+        prefix = args.source_repo_id.split("/")[0]
+    else:
+        prefix = default_repo_id(args.source, suite, resolve_task(suite, args.source.stem)).split("/")[0]
+    if args.out_dir is None:
+        run = runs.new_run("training", prefix, "prep", moves_arm=False,
+                           inputs=[("source", args.source, "file")] if args.source.is_file() else [])
+        args.out_dir = run.path
+        single_out = run.path / task_tag(resolve_task(suite, args.source.stem)) if args.source.is_file() else None
+    else:
+        # An explicit folder keeps its place; it just gets a manifest (S13).
+        run = runs.attach_run(args.out_dir, "training", "prep", dataset=prefix,
+                              inputs=[("source", args.source, "file")] if args.source.is_file() else [],
+                              output_args=("--out-dir", str(args.out_dir)))
+        single_out = args.out_dir
+    with run:
+        rc = _convert(args, suite, kwargs, single_out, p)
+        if rc != 0:
+            run.finish("failed", "conversion failed")
+    return rc
+
+
+def _convert(args, suite, kwargs, single_out, p) -> int:
+    if args.source.is_dir():
         tasks = sorted(args.source.glob("*.hdf5"))
         if not tasks:
             p.error(f"no .hdf5 files in {args.source}")
@@ -429,7 +460,7 @@ def main() -> int:
             return 1
         return 0
 
-    return convert_task(args.source, args.out_dir, suite=suite, skip=args.skip,
+    return convert_task(args.source, single_out, suite=suite, skip=args.skip,
                         lerobot_root=args.lerobot_root, **kwargs)
 
 

@@ -2,7 +2,7 @@
 """Per-episode chunk visualizations for real B-Spline and SAIL rollouts.
 
     python -m viz.rollout_viz <run_dir>
-    python -m viz.rollout_viz ~/franka_data/outputs/HuskyMango   # every real run under it
+    python -m viz.rollout_viz <data root>/rollouts/HuskyMango__pickup-bowl   # every real run under it
 
 Writes `episode_<NNN>.html` into each run directory: viz/residual_viz.py's
 `save_rollout_html`, the page run_residual.py writes for its own runs. It shows
@@ -21,6 +21,8 @@ import logging
 from pathlib import Path
 
 import numpy as np
+
+import runs
 
 CHUNKS_FILE = "chunks.npz"
 METHODS = ("bspline", "sail")
@@ -66,7 +68,7 @@ def render_run(run_dir) -> list[Path]:
     if not files:
         logger.warning("%s: no recorded dataset, nothing to draw", run_dir)
         return []
-    manifest = json.loads((run_dir / "manifest.json").read_text())
+    manifest = runs.read_manifest(run_dir / "manifest.json")
     env = manifest["environment"]
     info = json.loads((run_dir / "dataset" / "meta" / "info.json").read_text())
     names = [str(n).removeprefix(f"{env['key_prefix']}_")
@@ -145,9 +147,10 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, force=True)
     for path in args.paths:
         for m in sorted(Path(path).expanduser().rglob("manifest.json")):
-            doc = json.loads(m.read_text())
-            # Real runs only: a LIBERO sim run's environment has no physical arm.
-            if doc["run"]["method"] in METHODS and "physical_arm" in doc.get("environment", {}):
+            doc = runs.read_manifest(m)
+            # Real runs only: a LIBERO sim run's environment has no physical arm,
+            # and a nested run's manifest has no `run` section.
+            if (doc.get("run") or {}).get("method") in METHODS and "physical_arm" in doc.get("environment", {}):
                 render_run(m.parent)
     return 0
 

@@ -68,7 +68,7 @@ the reached path to 1.4e-5 m, which is the check that the replay is right.
 cd ~/franka_ws && source .venv/bin/activate
 python -m rollouts.libero_sim.dataset \
     ~/libero_data_sysid/libero_90/KITCHEN_SCENE1_put_the_black_bowl_on_the_plate_demo.hdf5 \
-    --out-dir ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16/task_9
+    --out-dir ~/franka_data/training/libero_90_sysid_2026_09_16/<ts>-prep/task_9
 ```
 
 29 s. Writes `sail.hdf5` and `bspline.hdf5` there and the dp's LeRobot dataset at
@@ -79,7 +79,7 @@ and 84x84 frames. The id is `<suite>_<plant>/task_<i>`
 filed beside the stock-plant `libero_90/...` runs. The dp reads B-Spline's exact
 input (`robot0_eef_pos`, `robot0_eef_quat`, `robot0_gripper_qpos`, 9 wide) and
 predicts B-Spline's commanded pose as `[x, y, z, qx, qy, qz, qw, gripper]`, the
-real base's `EE_POS` without kp/kd ([`lerobot_episode`](dataset.py#L154)).
+real base's `EE_POS` without kp/kd ([`lerobot_episode`](dataset.py#L159)).
 Images are the `image` dtype (lossless PNG), not video, so the dp trains on the
 baselines' pixels: on task 9 all three files agree bit for bit on images and
 state, and the dp's quaternion matches B-Spline's rotation vector to 5e-8 rad.
@@ -90,11 +90,12 @@ From the workstation (password + Duo once; the connection is reused 30 min):
 
 ```bash
 cd ~/franka_ws
+CLUSTER_DATA=/gpfs/scrubbed/atsai06/franka_home/franka_data   # Tillicum keeps its own baseline_prep/, policies/ and outputs/ layout
 bash policy/tillicum/sync.sh code
 bash policy/tillicum/sync.sh lerobot libero_90_sysid_2026_09_16/task_9
 rsync -a --mkpath --partial --info=progress2 --include='task_*/' --include='*.hdf5' --exclude='*' \
-    ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16/ \
-    atsai06@tillicum.hyak.uw.edu:/gpfs/scrubbed/atsai06/franka_home/franka_data/baseline_prep/libero_90_sysid_2026_09_16/
+    ~/franka_data/training/libero_90_sysid_2026_09_16/<ts>-prep/ \
+    atsai06@tillicum.hyak.uw.edu:$CLUSTER_DATA/baseline_prep/libero_90_sysid_2026_09_16/
 ```
 
 On the Tillicum login node:
@@ -129,7 +130,7 @@ window on the 5090. For the steps below, in its own terminal:
 ```bash
 cd ~/franka_ws
 .venv/bin/python policy/dp_bridge/policy_server.py --port 5557 --ckpt-path \
-    ~/franka_data/policies/libero_90_sysid_2026_09_16/task_9/diffusion/recipe-100k/checkpoints/last/pretrained_model
+    ~/franka_data/training/libero_90_sysid_2026_09_16__task_9/<ts>-tillicum/diffusion/recipe-100k/checkpoints/last/pretrained_model
 ```
 
 ### 5. ZAP on the dp base (multi-fast)
@@ -152,7 +153,7 @@ Base stats and references, on the workstation, with the server up:
 
 ```bash
 cd ~/franka_ws/sysid/multi-fast
-export DP_BASE_CKPT=~/franka_data/policies/libero_90_sysid_2026_09_16/task_9/diffusion/recipe-100k/checkpoints/last/pretrained_model
+export DP_BASE_CKPT=~/franka_data/training/libero_90_sysid_2026_09_16__task_9/<ts>-tillicum/diffusion/recipe-100k/checkpoints/last/pretrained_model
 UV_NO_SYNC=1 ARM_FILTER=dp_recipe TASKS=libero_90_9 EXTRA_OVERRIDES="plant=sysid_2026_09_16" \
     OUT_DIR=logs/action_space_sweep/dp_recipe_l90_9_p0916 bash sysid/multi-fast/scripts/libero/eval_action_space_sweep.sh "" 50 10
 .venv/bin/python sysid/multi-fast/scripts/libero/sweep_to_base_stats.py logs/action_space_sweep/dp_recipe_l90_9_p0916
@@ -171,7 +172,7 @@ would close five times too slowly. In a Slurm job,
 [`start_dp_server`](../../sysid/multi-fast/scripts/task_config.sh#L122) starts the server
 for each run when the job exports `DP_SERVER_SH` (this repo's
 `policy/tillicum/dp_server.sh`) and `DP_BASE_CKPT` as the server sees it
-(`/home/franka/franka_data/policies/...`); its image is `Dockerfile.dp`.
+(a path under the job's `$FRANKA_POLICIES_ROOT`, the cluster's own `policies/` tree); its image is `Dockerfile.dp`.
 
 ### 6. Evaluate all four in the one environment (workstation)
 
@@ -179,7 +180,7 @@ SAIL and B-Spline, 50 episodes = the suite's 50 start states:
 
 ```bash
 cd ~/franka_ws && source .venv/bin/activate
-python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16 \
+python -m rollouts.libero_sim.evaluate ~/franka_data/training/libero_90_sysid_2026_09_16/<ts>-prep \
     --tasks 9 --backend sail bspline --num-episodes 50
 ```
 
@@ -187,14 +188,14 @@ The base alone through the same loop, as a cross-check on the harness below:
 
 ```bash
 ./rollouts/libero_sim/libero_rollout.sh --backend dp --start-server --suite libero_90 --task 9 --num-episodes 50 --ckpt \
-    ~/franka_data/policies/libero_90_sysid_2026_09_16/task_9/diffusion/recipe-100k/checkpoints/last/pretrained_model
+    ~/franka_data/training/libero_90_sysid_2026_09_16__task_9/<ts>-tillicum/diffusion/recipe-100k/checkpoints/last/pretrained_model
 ```
 
 Base dp + ZAP, and the base alone in the same process, with the server up:
 
 ```bash
 cd ~/franka_ws/sysid/multi-fast
-export DP_BASE_CKPT=~/franka_data/policies/libero_90_sysid_2026_09_16/task_9/diffusion/recipe-100k/checkpoints/last/pretrained_model
+export DP_BASE_CKPT=~/franka_data/training/libero_90_sysid_2026_09_16__task_9/<ts>-tillicum/diffusion/recipe-100k/checkpoints/last/pretrained_model
 for base in False True; do
   UV_NO_SYNC=1 bash sysid/multi-fast/scripts/distill/eval.sh libero_90_dp libero.task_id=9 plant=sysid_2026_09_16 \
       libero.comparison_env=true n_eval=50 env.n_envs=10 eval_base=$base \
@@ -257,14 +258,14 @@ comparison environment, so a new run takes its source from
 ```bash
 # 1. LIBERO demos -> sail.hdf5 + bspline.hdf5 per task  (pi05 needs none of this)
 python -m rollouts.libero_sim.dataset ~/libero_data/libero_90 \
-    --out-dir ~/franka_data/baseline_prep/libero_90
+    --out-dir ~/franka_data/training/libero_90/<ts>-prep
 
 # 2. one policy per task per baseline
-python -m rollouts.libero_sim.train ~/franka_data/baseline_prep/libero_90 \
+python -m rollouts.libero_sim.train ~/franka_data/training/libero_90/<ts>-prep \
     --tasks-file rollouts/libero_sim/teacher_tasks.txt --steps 100000
 
 # 3. roll all three out; prints a pooled table at the end
-python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+python -m rollouts.libero_sim.evaluate ~/franka_data/training/libero_90/<ts>-prep \
     --tasks-file rollouts/libero_sim/teacher_tasks.txt --num-episodes 20 \
     --save-video
 ```
@@ -298,7 +299,7 @@ keep the full task names. Indices find them too
 single run; [`checkpoint_for`](train.py#L60) finds the checkpoint.
 
 ```bash
-PREP=~/franka_data/baseline_prep/libero_90
+PREP=~/franka_data/training/libero_90/<ts>-prep
 TASK=44                                     # KITCHEN_SCENE9_turn_on_the_stove
 CKPT=$(python -c "
 from pathlib import Path
@@ -318,7 +319,7 @@ libero_90's name-tagged tasks add `--train-dataset libero_90/<name>` to land
 beside the baselines (`evaluate` does this itself). On disk the checkpoints are
 `<task>/bspline/<run>/checkpoints/latest.ckpt` and
 `<task>/sail/<run>/models/model_epoch_N.pth` under
-`~/franka_data/policies/<suite>/`.
+`<data root>/training/<suite>__task_<i>/<ts>-<backend>/` on the workstation (`$FRANKA_POLICIES_ROOT/<suite>/` on the cluster).
 
 Unconsumed flags pass through to `rollouts.libero_sim.rollout`. For its
 `--help`, run it under `sysid/multi-fast/.venv/bin/python` -- nothing else can import
@@ -474,8 +475,8 @@ same command again picks up where it stopped:
 
 ```bash
 rsync -a --mkpath --partial --info=progress2 --include='task_*/' --include='*.hdf5' --exclude='*' \
-    ~/franka_data/baseline_prep/libero_10/ \
-    atsai06@tillicum.hyak.uw.edu:/gpfs/scrubbed/atsai06/franka_home/franka_data/baseline_prep/libero_10/
+    ~/franka_data/training/libero_10/<ts>-prep/ \
+    atsai06@tillicum.hyak.uw.edu:$CLUSTER_DATA/baseline_prep/libero_10/
 ```
 
 On the Tillicum login node, dry run, then submit. `3:bspline` is one backend of
@@ -488,22 +489,21 @@ bash /gpfs/scrubbed/$USER/tillicum/submit_libero_train.sh libero_10 --tasks "3:b
 squeue -u $USER                                          # R running, PD waiting for a GPU
 bash /gpfs/scrubbed/$USER/tillicum/progress.sh libero_10  # epoch, rate and time left per unit
 sacct -X --name=libero_10 -S now-2days --format=JobID%18,State,Elapsed,NodeList
-tail -f /gpfs/scrubbed/$USER/franka_home/franka_data/baseline_prep/libero_10/train_logs/task_4.sail.log
+CLUSTER_DATA=/gpfs/scrubbed/$USER/franka_home/franka_data
+tail -f $CLUSTER_DATA/baseline_prep/libero_10/train_logs/task_4.sail.log
 ```
 
 Back on the workstation, fetch the results, then [evaluate](#run-everything) as usual:
 
 ```bash
-rsync -a --partial --info=progress2 --exclude='epoch=*.ckpt' \
-    atsai06@tillicum.hyak.uw.edu:/gpfs/scrubbed/atsai06/franka_home/franka_data/policies/libero_10/ \
-    ~/franka_data/policies/libero_10/
+for I in 3 4 5 6 7 8 9; do bash policy/tillicum/sync.sh fetch libero_10/task_$I; done
 rsync -a --include='task_*/' --include='sail.hdf5' --include='train_logs/***' --include='slurm_logs/***' \
     --exclude='*' \
-    atsai06@tillicum.hyak.uw.edu:/gpfs/scrubbed/atsai06/franka_home/franka_data/baseline_prep/libero_10/ \
-    ~/franka_data/baseline_prep/libero_10/
+    atsai06@tillicum.hyak.uw.edu:$CLUSTER_DATA/baseline_prep/libero_10/ \
+    ~/franka_data/training/libero_10/<ts>-prep/
 ```
 
-The first rsync leaves out B-Spline's top-k `epoch=*.ckpt` (~14 of its 17 GB per
+The fetch (one new `training/libero_10__task_<i>/<ts>-tillicum/` run per task, logs in `cluster_logs/`) leaves out B-Spline's top-k `epoch=*.ckpt` (~14 of its 17 GB per
 task); rollout reads `latest.ckpt`. The second brings back the logs and
 `sail.hdf5`, which SAIL's AWE pass labelled on the cluster.
 
@@ -516,9 +516,11 @@ access on Tillicum without touching the real data:
 
 ```bash
 rm -rf /gpfs/scrubbed/$USER/franka_smoke
-mkdir -p /gpfs/scrubbed/$USER/franka_smoke/franka_data/baseline_prep/libero_10
-cp -r /gpfs/scrubbed/$USER/franka_home/franka_data/baseline_prep/libero_10/task_3 \
-    /gpfs/scrubbed/$USER/franka_smoke/franka_data/baseline_prep/libero_10/
+CLUSTER_DATA=/gpfs/scrubbed/$USER/franka_home/franka_data
+CLUSTER_DATA_SMOKE=/gpfs/scrubbed/$USER/franka_smoke/franka_data
+mkdir -p $CLUSTER_DATA_SMOKE/baseline_prep/libero_10
+cp -r $CLUSTER_DATA/baseline_prep/libero_10/task_3 \
+    $CLUSTER_DATA_SMOKE/baseline_prep/libero_10/
 CLUSTER_HOME=/gpfs/scrubbed/$USER/franka_smoke SBATCH_TIMELIMIT=00:10:00 \
     bash /gpfs/scrubbed/$USER/tillicum/submit_libero_train.sh libero_10 --tasks 3 --steps 1000 --apply
 ```
@@ -621,8 +623,8 @@ in training and centered at inference.
 ```bash
 cd ~/franka_ws
 python policy/prepare_baseline_datasets.py --source-repo-id HuskyMango/10-6-bowl-plate --skip sysid \
-    --out-dir ~/franka_data/baseline_prep/real/task_10-6-bowl-plate
-python -m policy.sail_bridge.gripper_labels ~/franka_data/baseline_prep/real/task_10-6-bowl-plate/sail.hdf5
+    --out-dir ~/franka_data/training/real/<ts>-prep/task_10-6-bowl-plate
+python -m policy.sail_bridge.gripper_labels ~/franka_data/training/real/<ts>-prep/task_10-6-bowl-plate/sail.hdf5
 TAG=$(git describe --always --dirty)
 docker build -f policy/tillicum/Dockerfile -t atsai06/franka-baselines:$TAG .
 docker tag atsai06/franka-baselines:$TAG atsai06/franka-baselines:latest
@@ -633,7 +635,7 @@ bash policy/tillicum/sync.sh lerobot HuskyMango/10-6-bowl-plate   # the recordin
 ```
 
    The three `sync.sh` lines are what `bash policy/tillicum/send_datasets.sh
-   <user> ~/franka_data/baseline_prep/real/task_10-6-bowl-plate` runs in one go,
+   <user> ~/franka_data/training/real/<ts>-prep/task_10-6-bowl-plate` runs in one go,
    and `fetch_policies.sh <user> <repo_id>` is step 6's fetch. The whole loop, up
    to the real evaluation and its report, is [TRAIN_AND_EVAL.md](../../TRAIN_AND_EVAL.md).
 
@@ -656,8 +658,10 @@ exit
 ```bash
 T=/gpfs/scrubbed/$USER/tillicum
 S=/gpfs/scrubbed/$USER/franka_smoke
-rm -rf $S && mkdir -p $S/franka_data/baseline_prep/real $S/.cache/huggingface/lerobot/HuskyMango
-cp -rp /gpfs/scrubbed/$USER/franka_home/franka_data/baseline_prep/real/task_10-6-bowl-plate $S/franka_data/baseline_prep/real/
+CLUSTER_DATA=/gpfs/scrubbed/$USER/franka_home/franka_data
+SD=$S/franka_data   # the throwaway home's data folder
+rm -rf $S && mkdir -p $SD/baseline_prep/real $S/.cache/huggingface/lerobot/HuskyMango
+cp -rp $CLUSTER_DATA/baseline_prep/real/task_10-6-bowl-plate $SD/baseline_prep/real/
 cp -rp /gpfs/scrubbed/$USER/franka_home/.cache/huggingface/lerobot/HuskyMango/10-6-bowl-plate $S/.cache/huggingface/lerobot/HuskyMango/
 CLUSTER_HOME=$S SBATCH_TIMELIMIT=00:30:00 bash $T/submit_libero_train.sh real --tasks 10-6-bowl-plate --steps 1000 --apply
 CLUSTER_HOME=$S SBATCH_TIMELIMIT=00:30:00 bash $T/submit_diffusion_train.sh HuskyMango/10-6-bowl-plate \
@@ -670,10 +674,10 @@ CLUSTER_HOME=$S bash $T/progress.sh diffusion HuskyMango/10-6-bowl-plate
    print the recipe's numbers:
 
 ```bash
-grep -h "=== training\|steps per epoch" $S/franka_data/baseline_prep/real/train_logs/task_10-6-bowl-plate.*.log
+grep -h "=== training\|steps per epoch" $SD/baseline_prep/real/train_logs/task_10-6-bowl-plate.*.log
 #   === training (epochs 0..1 x 500 steps = 1000 steps, batch 64) ===
 #   --steps 1000: 6270 samples / batch 64 = 98 steps per epoch -> 11 epochs (1078 steps)
-grep -h "crop (203, 203)\|End of training" $S/franka_data/policies/HuskyMango/10-6-bowl-plate/diffusion/slurm_logs/*.out
+grep -h "crop (203, 203)\|End of training" $SD/policies/HuskyMango/10-6-bowl-plate/diffusion/slurm_logs/*.out
 ```
 
 4. The real run. Leave off `--apply` for a dry run first:
@@ -698,8 +702,9 @@ squeue -u $USER                                                   # R running, P
 bash $T/progress.sh real                                          # SAIL and B-Spline: epoch, rate, time left
 bash $T/progress.sh diffusion HuskyMango/10-6-bowl-plate   # ours: step, rate, time left
 sacct -X -S now-2days --format=JobID%18,JobName%34,State,Elapsed,NodeList
-tail -f /gpfs/scrubbed/$USER/franka_home/franka_data/baseline_prep/real/train_logs/task_10-6-bowl-plate.sail.log
-tail -f $(ls -t /gpfs/scrubbed/$USER/franka_home/franka_data/policies/HuskyMango/10-6-bowl-plate/diffusion/slurm_logs/*.out | head -1)
+CLUSTER_DATA=/gpfs/scrubbed/$USER/franka_home/franka_data
+tail -f $CLUSTER_DATA/baseline_prep/real/train_logs/task_10-6-bowl-plate.sail.log
+tail -f $(ls -t $CLUSTER_DATA/policies/HuskyMango/10-6-bowl-plate/diffusion/slurm_logs/*.out | head -1)
 ```
 
    A job that hits the 12 h limit resumes when you submit the same command again.
@@ -710,7 +715,7 @@ tail -f $(ls -t /gpfs/scrubbed/$USER/franka_home/franka_data/policies/HuskyMango
 bash policy/tillicum/sync.sh fetch HuskyMango/10-6-bowl-plate
 ```
 
-   The policies are then, under `~/franka_data/policies/HuskyMango/10-6-bowl-plate/`:
+   The policies are then, under `<data root>/training/HuskyMango__10-6-bowl-plate/<ts>-tillicum/` once `sync.sh fetch` brings them back:
    `diffusion/recipe-200k/checkpoints/last/pretrained_model` (EMA weights, for
    `run_residual.py --base-policy`), `sail/<timestamp>/models/model_epoch_399.pth`,
    and `bspline/<timestamp>/checkpoints/latest.ckpt`.
@@ -768,7 +773,7 @@ policy is a quarter of its old size; on the workstation's 5090 one update takes
 The sweeps run on Tillicum too, so they stop holding the workstation's GPU.
 Each unit is one task at one setting, e.g. task_3 at SAIL kp 1000. Several units
 share one GPU at once, because a rollout is mostly mujoco on the CPU. The
-rollouts land in the cluster's `~/franka_data/outputs`, at the same paths as
+rollouts land in the cluster's `outputs/` tree (`$CLUSTER_DATA/outputs`), at the same paths as
 here.
 
 It uses its own image, `franka-sim-eval`. That image holds the two policy envs,
@@ -818,7 +823,7 @@ written to a separate outputs tree:
 ```bash
 bash /gpfs/scrubbed/$USER/tillicum/submit_libero_eval.sh libero_goal --tasks 0 --episodes 1 \
     --prefix smoke --sail-gains 300:0.5 --bspline-speeds 2 --apply \
-    -- --output-root /home/franka/franka_data/outputs_smoke
+    -- --output-root <the job's data folder>/outputs_smoke
 ```
 
 Then the full sweep. With no flags it runs pi05, SAIL at its four gain settings
@@ -830,7 +835,8 @@ Drop `--apply` to print the units first.
 bash /gpfs/scrubbed/$USER/tillicum/submit_libero_eval.sh libero_goal --apply
 
 squeue -u $USER
-for f in /gpfs/scrubbed/$USER/franka_home/franka_data/baseline_prep/libero_goal/rollout_logs_ep50_*/*.log; do
+CLUSTER_DATA=/gpfs/scrubbed/$USER/franka_home/franka_data
+for f in $CLUSTER_DATA/baseline_prep/libero_goal/rollout_logs_ep50_*/*.log; do
     printf '%-50s %s\n' "${f##*rollout_logs_}" "$(grep -o '\[[0-9]*/[0-9]* = [0-9]*%\]' "$f" | tail -1)"
 done
 ```
@@ -839,8 +845,8 @@ Back on the workstation, fetch the runs, then [read them](#read-results) as usua
 
 ```bash
 rsync -a --info=progress2 \
-    atsai06@tillicum.hyak.uw.edu:/gpfs/scrubbed/atsai06/franka_home/franka_data/outputs/libero_goal/ \
-    ~/franka_data/outputs/libero_goal/
+    atsai06@tillicum.hyak.uw.edu:$CLUSTER_DATA/outputs/libero_goal/ \
+    ~/franka_data/rollouts/libero_goal__task_<i>/
 python viz/rollout_report.py --sweep ep50_pi05 ep50_sail_kp300_d050 ep50_bsp_2x
 ```
 
@@ -864,7 +870,7 @@ How it works:
   ([`sweep_runs`](evaluate.py#L49)). A preempted job requeues the
   same way.
 - **Units started in the same second do not clash.** The second run takes the
-  next second's directory ([`RunDir`](../baselines/run_record.py#L240)).
+  next second's directory ([`RunDir`](../baselines/run_record.py#L99)).
 - Manifests record the image tag as `environment.git.image`, because the image
   has no `.git`.
 
@@ -899,7 +905,7 @@ under its own gains ([SAIL's controller](#sails-controller)). `--osc-kp` and
 keeps the pooled rows separate:
 
 ```bash
-PREP=~/franka_data/baseline_prep/libero_90
+PREP=~/franka_data/training/libero_90/<ts>-prep
 TASKS=rollouts/libero_sim/teacher_tasks.txt
 
 for s in 1 2 4 8; do
@@ -915,18 +921,17 @@ episode.
 
 ## Read results
 
-Runs live under `~/franka_data/outputs/`:
+Runs live under `<data root>/rollouts/`, one folder per dataset (`runs.dataset_segment`):
 
 ```
-libero_10/                                 the suite (sim runs)
-  task_2/                                  the task the policy trained on
-    <timestamp>-bspline/                   one run
-      manifest.json                        config, provenance, git state, ckpt sha256
-      episodes.jsonl                       one line per episode
-      force_profiles.npz                   per-step wrist force and torque (see Wrist force)
-      videos/                              with --save-video
-libero_90/KITCHEN_SCENE9_turn_on_the_stove/  libero_90: named, not numbered
-HuskyMango/                                hardware runs, same shape
+libero_10__task_2/                         the suite and the task the policy trained on
+  <timestamp>-bspline/                     one run
+    manifest.json                          config, provenance, git state, ckpt sha256
+    episodes.jsonl                         one line per episode
+    force_profiles.npz                     per-step wrist force and torque (see Wrist force)
+    videos/                                with --save-video
+libero_90__KITCHEN_SCENE9_turn_on_the_stove/  libero_90: named, not numbered
+HuskyMango__<dataset>/                     hardware runs, same shape
 ```
 
 `rollout_summary.py`'s positional argument is any path prefix under that root.
@@ -935,9 +940,9 @@ A numbered task's header also prints its instruction.
 ```bash
 python viz/rollout_summary.py --all                     # everything
 python viz/rollout_summary.py libero_90                 # one suite
-python viz/rollout_summary.py libero_10/task_2          # one task
+python viz/rollout_summary.py libero_10/task_2          # one task (a repo id or its segment)
 python viz/rollout_summary.py \
-    libero_90/KITCHEN_SCENE9_turn_on_the_stove/20260926_163435-bspline
+    libero_90__KITCHEN_SCENE9_turn_on_the_stove/20260926_163435-bspline
 ```
 
 `--sweep <id>` picks one `evaluate` invocation's rollouts wherever they landed and
@@ -946,7 +951,7 @@ backend ran more than one suite
 ([`render_sweep`](../../viz/rollout_summary.py#L89)). `--sweep latest` takes the
 newest. Every run recorded since 2026-10-01 shows the OSC it ran in its notes,
 e.g. `[kp 300, damping 0.5, step limit 5 cm]`
-([`osc_text`](../baselines/run_record.py#L490)); the step limit is the largest position step
+([`osc_text`](../baselines/run_record.py#L327)); the step limit is the largest position step
 one env step may command. Only rollouts started through `evaluate` carry an id unless you pass
 `--sweep-id` yourself. `--json` emits manifests instead of the table.
 
@@ -992,13 +997,13 @@ wrist sensor after each env step. It is the same reading multi-fast's
 `eval_fast.py` takes
 ([libero.py:406](../../sysid/multi-fast/utils/envs/libero.py#L406)), read by
 [`SimTask.wrench`](sim_env.py#L256) and recorded by
-[`Stepper._advance`](rollout.py#L185). It lands in three places:
+[`Stepper._advance`](rollout.py#L180). It lands in three places:
 
 | where | what |
 |---|---|
 | `force_profiles.npz` in the run directory | `ee_force_003` and `ee_torque_003` are episode 3's (steps, 3) vectors in N and Nm; `control_freq` converts steps to seconds. 3-10 KB per episode, rewritten after each one |
 | `episodes.jsonl`, `ee_force_n` | that episode's mean, median, p95 and max of \|F\| ([`force_stats`](../baselines/force_log.py#L22)) |
-| `manifest.json`, `summary.ee_force_n` | the run: each of those averaged over episodes, which is what `eval_fast.py` prints ([eval_fast.py:539](../../sysid/multi-fast/eval_fast.py#L539)), plus `peak`, the largest single reading ([`force_summary`](../baselines/run_record.py#L399)) |
+| `manifest.json`, `summary.ee_force_n` | the run: each of those averaged over episodes, which is what `eval_fast.py` prints ([eval_fast.py:539](../../sysid/multi-fast/eval_fast.py#L539)), plus `peak`, the largest single reading ([`force_summary`](../baselines/run_record.py#L236)) |
 
 The numbers compare directly with eval_fast's. It masks every step after
 success; here the episode already ends at success, so nothing needs masking. At
@@ -1038,8 +1043,8 @@ To pull one episode's profile out of the newest run:
 ```bash
 python - <<'EOF'
 import numpy as np
-from pathlib import Path
-npz = max(Path.home().glob("franka_data/outputs/libero_*/*/*/force_profiles.npz"),
+import runs
+npz = max((runs.data_root() / "rollouts").glob("libero_*/*/force_profiles.npz"),
           key=lambda p: p.stat().st_mtime)
 z = np.load(npz)
 f = z["ee_force_000"]                                    # (steps, 3), N
@@ -1187,7 +1192,7 @@ default plus three inside the paper's range (Table J.4):
 ```bash
 for g in "300 0.5" "1000 1.0" "2000 0.75" "3000 0.5"; do
     set -- $g
-    python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_10 \
+    python -m rollouts.libero_sim.evaluate ~/franka_data/training/libero_10/<ts>-prep \
         --backend sail --num-episodes 20 --sweep-id sail_kp$1_z${2/./} \
         --extra --osc-kp $1 --osc-damping-ratio $2
 done
@@ -1201,10 +1206,10 @@ default. Use a new sweep id, or the pooled row mixes in the runs above:
 ```bash
 SWEEP=sail_stock_rerun
 OSC=(--osc-kp 150 --osc-damping-ratio 1)
-python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+python -m rollouts.libero_sim.evaluate ~/franka_data/training/libero_90/<ts>-prep \
     --tasks-file rollouts/libero_sim/teacher_tasks.txt --backend sail --num-episodes 20 \
     --sweep-id $SWEEP --extra "${OSC[@]}"
-python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_10 \
+python -m rollouts.libero_sim.evaluate ~/franka_data/training/libero_10/<ts>-prep \
     --tasks 0 1 2 --backend sail --num-episodes 20 --sweep-id $SWEEP --extra "${OSC[@]}"
 python viz/rollout_summary.py --sweep $SWEEP
 ```
@@ -1334,7 +1339,7 @@ sign-canonicalises against the pre-action quaternion
 rollout undoes exactly that.
 
 [dataset.py](dataset.py) writes the two files
-([`sail_episode`](dataset.py#L120),
+([`sail_episode`](dataset.py#L121),
 [`bspline_episode`](dataset.py#L135)):
 
 | key | SAIL | B-Spline | from |
@@ -1373,7 +1378,7 @@ cd ~/franka_ws
 MUJOCO_GL=egl PYOPENGL_PLATFORM=egl sysid/multi-fast/.venv/bin/python -m rollouts.libero_sim.collect_pi05 \
     --suite libero_10 --task 0 --out-dir ~/libero_data_pi05/default_uncouple_false/libero_10
 .venv/bin/python -m rollouts.libero_sim.dataset ~/libero_data_pi05/default_uncouple_false/libero_10 \
-    --out-dir ~/franka_data/baseline_prep/libero_10_default_uncouple_false --skip sail bspline
+    --out-dir ~/franka_data/training/libero_10_default_uncouple_false/<ts>-prep --skip sail bspline
 ```
 
 [`collect_pi05`](collect_pi05.py) is the evaluation and the
@@ -1403,13 +1408,13 @@ goes to the unchanged `policy.{sail,bspline}_bridge.train` as a subprocess, so
 sim and hardware policies are trained by identical code.
 
 - `--steps` goes to both, so they train equally long.
-- Checkpoints land in `~/franka_data/policies/<suite>/task_<i>/<backend>/`, from
+- Checkpoints land in `<data root>/training/<suite>__task_<i>/<ts>-<backend>/`, from
   the id the converter stamped on the HDF5
-  ([`backend_dir`](train.py#L53)).
+  ([`backend_dirs`](train.py#L61)).
 - SAIL first runs its AWE waypoint and precision-labelling passes, ~5 min/task.
   They edit the HDF5 in place and skip if the keys exist.
 - Completion is a marker, not a checkpoint
-  ([`marker_for`](train.py#L69)) -- both trainers checkpoint
+  ([`marker_for`](train.py#L86)) -- both trainers checkpoint
   periodically, so "a checkpoint exists" would roll out a half-trained policy.
   `.trained.json` records the budget reached; `--allow-unfinished` overrides.
 - `--resume` continues an unfinished training from its newest checkpoint
@@ -1454,7 +1459,7 @@ that file. Episode time is simulated seconds, written to `wall_time_s` so
 `rollout_summary.py` reads it unchanged, with real time beside it as
 `clock_time_s`.
 
-**SAIL** ([`sail_episode`](rollout.py#L258),
+**SAIL** ([`sail_episode`](rollout.py#L253),
 [`sail_settings`](rollout.py#L235)) implements upstream's three eval
 mechanisms:
 
