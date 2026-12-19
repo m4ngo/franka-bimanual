@@ -33,7 +33,9 @@ SCRATCH=/dev/shm/libero_$SLURM_JOB_ID
 JOB_TMP=$CLUSTER_HOME/tmp/$SLURM_JOB_ID
 mkdir -p "$SCRATCH" "$JOB_TMP"
 BINDS=(--bind "$JOB_TMP:/tmp")
-ENVS=()
+# Keep the cluster's own layout (<policies>/<suite>/task_<i>/<backend>/, which sync.sh fetch
+# reads); rollouts.libero_sim.train then never asks for a data root.
+ENVS=(--env "FRANKA_POLICIES_ROOT=$WORKSTATION_HOME/franka_data/policies")
 [ -n "${CUDA_VISIBLE_DEVICES:-}" ] && ENVS+=(--env "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES")
 [ -n "${WANDB_API_KEY:-}" ] && ENVS+=(--env "WANDB_API_KEY=$WANDB_API_KEY")
 
