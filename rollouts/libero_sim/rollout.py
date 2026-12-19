@@ -588,6 +588,10 @@ def main() -> int:
     budget = int(args.max_steps or task.max_steps)
     report = sim_env.osc_report(task.controller)
 
+    # Checked before the run folder exists, so a refusal leaves no `running` run.
+    if trained_in is not None and trained_in != task.identity:
+        p.error(f"the policy's demos were recorded in {trained_in}, but this rollout runs in "
+                f"{task.identity}")
     # A simulator run: nothing here commands the real arm.
     run_dir = rr.RunDir(train_dataset["repo_id"], args.backend, root=args.output_root,
                         moves_arm=False)
@@ -600,9 +604,6 @@ def main() -> int:
         run_dir.run.add_input("train_dataset", local["path"], "dataset")
     record = rr.RunRecord(run_dir, args.backend, train_dataset, sweep=args.sweep_id)
     served = args.backend in SERVED
-    if trained_in is not None and trained_in != task.identity:
-        p.error(f"the policy's demos were recorded in {trained_in}, but this rollout runs in "
-                f"{task.identity}")
     record.set("policy",
                checkpoint=rr.file_provenance(args.ckpt),
                server=({"host": args.host, "port": port, **{k: v for k, v in meta.items()}}
