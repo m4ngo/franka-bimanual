@@ -83,10 +83,10 @@ REGISTRY = [
     Entry("rollouts", "check_real_reach_offline.py", SUBMODULE + ROBOT_PKG + mod("h5py"),
           args=["-n", "20", "--out", "{tmp}"]),
     Entry("rollouts", "check_baseline_rollout_offline.py",
-          ROBOT_PKG + mod("zmq", "cv2", "pandas"), timeout=1200),
+          ROBOT_PKG + mod("zmq", "cv2", "pandas", "pyspacemouse"), timeout=1200),
     Entry("rollouts", "check_residual_executor_offline.py",
           SUBMODULE + ROBOT_PKG + mod("torch", "zmq", "cv2", "pandas", "plotly", "omegaconf",
-                                      "stable_baselines3", "h5py")),
+                                      "stable_baselines3", "h5py", "pyspacemouse")),
     Entry("rollouts", "check_libero_sim_rollout.py",
           [("interpreter", LIBERO_PY), ("path", "~/libero_data"), ("path", "~/franka_data/baseline_prep")]
           + SUBMODULE + mod("h5py", "numpy", "cv2", "scipy", "zmq", "yaml"),
