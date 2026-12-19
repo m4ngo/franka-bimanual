@@ -28,6 +28,9 @@ import time
 from pathlib import Path
 
 import franka_config as fc
+from rollouts.baselines.rollout_common import (  # noqa: E402
+    add_dump_obs_arg, dump_obs_root, open_dump_run,
+)
 import numpy as np
 
 from rollouts.residual import env_wrapper
@@ -103,8 +106,7 @@ def main() -> None:
                         help="Write one time-aligned mp4 per camera into --viz-dir")
     parser.add_argument("--video-cams", nargs="+", default=None,
                         help="Camera obs keys to record (default: all connected cameras)")
-    parser.add_argument("--dump-obs-dir", default=None,
-                        help="Dump every residual_obs bundle (+ residual output) to npz")
+    add_dump_obs_arg(parser)
     parser.add_argument("--no-residual", action="store_true",
                         help="Disable the residual policy; run base (pi05_libero) policy only")
     parser.add_argument("--proprio-frame", choices=("robot", "world"), default="world",
@@ -175,13 +177,18 @@ def main() -> None:
         print("residual policy started")
 
     dump_root = None
-    if args.dump_obs_dir:
+    if args.dump_obs_dir is not None:
         if residual is None:
             print("--dump-obs-dir ignored: residual_obs only exists with a residual policy")
         else:
             import hashlib
             import json as _json
-            dump_root = Path(args.dump_obs_dir).expanduser() / time.strftime("%Y%m%d_%H%M%S")
+            global _DUMP_RUN
+            if args.dump_obs_dir == "":
+                # Nothing else here makes a run folder, so a bare flag makes one.
+                _DUMP_RUN = open_dump_run(controller.config.rig_profile, "residual_openpi",
+                                          [("residual_policy", args.residual_policy, "checkpoint")])
+            dump_root = dump_obs_root(args.dump_obs_dir, _DUMP_RUN.path if _DUMP_RUN else Path("."))
             dump_root.mkdir(parents=True, exist_ok=True)
             h = hashlib.sha256()
             with open(args.residual_policy, "rb") as fh:
@@ -303,5 +310,15 @@ def main() -> None:
         controller.disconnect()
 
 
+_DUMP_RUN = None   # the run folder made for a bare --dump-obs-dir, if any
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        if _DUMP_RUN is not None:
+            _DUMP_RUN.__exit__(*sys.exc_info())   # failed / interrupted, then re-raise
+        raise
+    if _DUMP_RUN is not None:
+        _DUMP_RUN.finish("done")

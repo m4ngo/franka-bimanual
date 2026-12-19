@@ -40,7 +40,7 @@ follows them under variable impedance. `--gain-amp` (arm source only) adds a
 quadrature kp/kd oscillation on top of the recording's own gain columns, which
 turns any dataset episode into a task-shaped gain-excitation run.
 
-Output: ~/franka_data/real_traj/<repo>/<ep<NNN>|all>_<source>_<ts>/episodes.hdf5
+Output: <data root>/rollouts/<repo, / -> __>/<ts>-real_traj_<source>/episodes.hdf5 (+ manifest.json)
 (+ one HTML per episode unless --no-viz). Under --all the file is rewritten
 after every episode, so a fault mid-run keeps the episodes already done.
 
@@ -49,8 +49,8 @@ action t); the fit's loader re-rows that as `pre_action` itself.
 """
 
 import argparse
+import sys
 import time
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -63,7 +63,7 @@ from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # n
 from lerobot_robot_bimanual_franka.reach_record import (  # noqa: E402
 	POLICY_ACTION_LEROBOT, EpisodeRecorder,
 )
-from rollouts.real_reach_rollout import flush, run_metadata, write_viz  # noqa: E402
+from rollouts.real_reach_rollout import flush, open_rollout_run, run_metadata, write_viz  # noqa: E402
 from rollouts.replay_dataset import NUM_JOINTS, episode_goals, episode_slice  # noqa: E402
 
 KEY = "r"      # both single-arm profiles expose their arm under r_
@@ -157,7 +157,9 @@ def record_from_arm(rec: EpisodeRecorder, ep: dict, goals: np.ndarray,
 	return rec.finish(ep["n"])
 
 
-def main() -> int:
+def _main(opened: list) -> int:
+	"""The whole run. `opened` receives the Run once its folder exists, so `main`
+	can close it with the right status."""
 	ap = argparse.ArgumentParser(description=__doc__,
 								 formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--repo-id", required=True)
@@ -169,7 +171,8 @@ def main() -> int:
 	ap.add_argument("--source", choices=("dataset", "arm"), default="dataset")
 	ap.add_argument("--rig", choices=sorted(single_arm_profiles()), default=fc.default_single_arm_profile(),
 					help="rig profile; which physical arm it drives is in config/rig.yaml")
-	ap.add_argument("--out", default=str(Path.home() / "franka_data" / "real_traj"))
+	ap.add_argument("--out", default=None,
+					help="rollouts folder to file the run under (default: <data root>/rollouts)")
 	ap.add_argument("--dry-run", action="store_true", help="--source arm: home and convert only")
 	ap.add_argument("--gain-amp", type=float, default=0.0,
 					help="--source arm: amplitude of a quadrature kp/kd gain-action oscillation "
@@ -216,10 +219,12 @@ def main() -> int:
 				  f"a_kd {goals[:, 9].min():+.2f}..{goals[:, 9].max():+.2f} at {args.gain_freq:g} Hz")
 		return ep, goals, space
 
-	which = "all" if args.all else f"ep{args.episode:03d}"
-	run_dir = (Path(args.out) / args.repo_id.replace("/", "__")
-			   / f"{which}_{args.source}_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
-	run_dir.mkdir(parents=True, exist_ok=True)
+	# Only --source arm commands the arm; the recording itself is the input.
+	run = open_rollout_run(args.repo_id, f"real_traj_{args.source}", args.out,
+						   moves_arm=args.source == "arm")
+	opened.append(run)
+	run_dir = run.path
+	run.add_input("dataset", ds.root, "dataset")
 	meta = run_metadata(arm, seed=-1)
 	meta.update({"repo_id": args.repo_id, "episodes": episodes, "source": args.source,
 				 "gain_schedule": schedule})
@@ -253,9 +258,24 @@ def main() -> int:
 	print(f"{len(results)} episode(s) -> {flush(run_dir, results, meta, producer)}")
 	if stopped:
 		print(f"STOPPED: {stopped}; {len(episodes) - len(results)} episode(s) not recorded")
+		run.update(stopped=stopped)
 	if not args.no_viz:
 		write_viz(run_dir, args.viz_stride)
 	return 1 if stopped else 0
+
+
+def main() -> int:
+	opened: list = []
+	try:
+		code = _main(opened)
+	except BaseException:
+		if opened:
+			opened[0].__exit__(*sys.exc_info())   # failed / interrupted, then re-raise
+		raise
+	if opened:
+		stopped = opened[0].manifest.get("stopped")
+		opened[0].finish("failed", stopped) if code else opened[0].finish("done")
+	return code
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@
 # --speed N runs SAIL's fast steps at N times the demonstrations' rate; precision
 # steps stay at 1x. See rollouts/baselines/ROLLOUT.md.
 #
-#   ./rollouts/baselines/sail_rollout.sh --start-server --ckpt ~/franka_data/sail/best.pth \
+#   ./rollouts/baselines/sail_rollout.sh --start-server --ckpt <checkpoint>.pth \
 #       --rig=single_arm_right --speed 2 --num-episodes 10
 #
 # Everything not consumed below is passed through to the python entrypoint.
@@ -78,6 +78,9 @@ fi
 
 echo "sail rollout on ${RIG}"
 cd "$REPO_ROOT"
+# The run manifest records the command the user typed (runs/README.md).
+export FRANKA_RUN_ENTRY="$(printf '%q ' "$0" "$@")"
+export FRANKA_RUN_ENTRY_PID=$$
 STATUS=0
 python -m rollouts.baselines.sail_rollout --port "$PORT" "${ARGS[@]}" || STATUS=$?
 # Not `exec`: that would replace this shell and discard the EXIT trap,

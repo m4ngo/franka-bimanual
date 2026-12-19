@@ -10,7 +10,8 @@ chunk-start-relative targets against the measured pose (ActionChunkWrapper's
 two stages). RealReach owns the curve, the cursor, success and the wire.
 
 Each episode can run the base alone, the residual on it, or both in succession
-on the same curve (`policy`). Everything lands in one <out>/<timestamp>/:
+on the same curve (`policy`). Everything lands in one
+<data root>/rollouts/<rig>/<timestamp>-reach_residual/ (a manifest.json beside):
 episodes.hdf5 (base frame, EPISODE_HDF5.md; one group per episode and variant)
 and one viz.py HTML per episode and variant -- the base and total chunk
 forecasts, gains, gripper and residual rotation, with the reach curve drawn
@@ -21,7 +22,6 @@ run's actual trail.
 import sys
 import time
 import warnings
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +40,9 @@ from lerobot_robot_bimanual_franka.real_reach import RealReach  # noqa: E402
 from lerobot_robot_bimanual_franka.real_reach_geometry import (  # noqa: E402
     S, base_to_world, keep_out_sphere, safety_z_floor_world,
 )
-from rollouts.real_reach_rollout import flush, run_metadata, warn_off_limits  # noqa: E402
+from rollouts.real_reach_rollout import (  # noqa: E402
+    flush, open_rollout_run, run_metadata, warn_off_limits,
+)
 from rollouts.baselines.force_log import force_attrs, force_stats, note as force_note  # noqa: E402
 from stable_baselines3 import FAST  # noqa: E402
 from utils.base_policy_utils import load_base_policy  # noqa: E402
@@ -251,7 +253,7 @@ def save_html(viz_rec: EpisodeRecorder, path: Path, arm: str, base_only: bool, t
 
 
 def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
-        device: str, out: str, viz_stride: int, no_viz: bool,
+        device: str, out: str | None, viz_stride: int, no_viz: bool,
         exec_horizon: int | None = None, base_exec_horizon: int | None = None) -> None:
     variants = VARIANTS[policy]
     arm = fc.profile(rig).arms["r"]
@@ -289,6 +291,7 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
     robot = make_robot_from_config(SingleArmFrankaConfig(
         rig_profile=rig, control_mode=ControlMode.EE_DELTA, cameras={}, depth_cam={}, depth=False))
     robot.connect()
+    run = None
     try:
         env = RealReach(robot, arm=arm, arm_key="r")
         check_contract(cfg, env)
@@ -298,8 +301,10 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
             print(f"keep-out: {np.round(keep_out[0], 3)} (world) r={keep_out[1]:.3f} m -- "
                   f"CONFIRM the other arm is where this assumes before proceeding.")
 
-        run_dir = Path(out) / datetime.now().strftime("%Y%m%d_%H%M%S")
-        run_dir.mkdir(parents=True, exist_ok=True)
+        # Always commands the arm: every episode steps the real robot.
+        run = open_rollout_run(rig, "reach_residual", out, moves_arm=True)
+        run.add_input("residual_policy", checkpoint, "checkpoint")
+        run_dir = run.path
         meta = {**run_metadata(arm, seed), "residual": {
             "checkpoint": str(Path(checkpoint).resolve()),
             "num_timesteps": int(model.num_timesteps), "policy": policy,
@@ -339,3 +344,5 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
         print(f"traces -> {trace}")
     finally:
         robot.disconnect()
+        if run is not None:
+            run.__exit__(*sys.exc_info())   # done / failed / interrupted
