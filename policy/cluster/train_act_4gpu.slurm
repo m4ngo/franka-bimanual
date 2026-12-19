@@ -29,7 +29,7 @@ RESUME=false
 
 apptainer exec --nv --bind /gpfs \
   "${SIF_PATH}" \
-  bash /workspace/scripts/train_multigpu.sh \
+  bash /workspace/policy/cluster/train_multigpu.sh \
     "${DATASET_REPO_ID}" \
     "${POLICY_REPO_ID}" \
     "${PER_GPU_BATCH_SIZE}" \

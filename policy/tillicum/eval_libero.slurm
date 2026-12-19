@@ -13,7 +13,7 @@
 #SBATCH --time=06:00:00
 #SBATCH --requeue
 # EGL rendering stalls at startup on g011, and on g001/g003/g005 in 11 of 12
-# libero_goal eval jobs (multi-fast/docs/EGL_STARTUP_STALL.md).
+# libero_goal eval jobs (sysid/multi-fast/docs/EGL_STARTUP_STALL.md).
 #SBATCH --exclude=g001,g003,g005,g011
 
 set -euo pipefail
