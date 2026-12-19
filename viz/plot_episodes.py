@@ -11,7 +11,7 @@ Everything drawn is WORLD frame, because that is the frame the floor and the
 keep-out sphere are defined in. The episode files (EPISODE_HDF5.md) are base
 frame; `base_to_world` maps every array out on load, and is never inverted.
 
-  python viz/plot_episodes.py ~/franka_data/real_reach/<timestamp>
+  python viz/plot_episodes.py <data root>/rollouts/<rig>/<timestamp>-real_reach
   python viz/plot_episodes.py <run_dir>/episodes.hdf5 --episode 2
 
 real_reach_rollout.py calls save_run_html itself, so a live run writes its
@@ -904,7 +904,7 @@ def save_run_html(run_dir: str | Path, episodes: list[dict], arm: str | None = N
 def main() -> int:
 	ap = argparse.ArgumentParser(description=__doc__,
 								 formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("run", help="run directory under ~/franka_data/real_reach, or its episodes.hdf5")
+	ap.add_argument("run", help="run directory under <data root>/rollouts/<rig>, or its episodes.hdf5")
 	ap.add_argument("--episode", type=int, default=None, help="render only this episode index")
 	ap.add_argument("--out", default=None, help="output HTML path (single episode only)")
 	ap.add_argument("--arm", default=None, choices=("left", "right"),

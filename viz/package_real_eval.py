@@ -5,13 +5,16 @@
     python viz/package_real_eval.py HuskyMango/<dataset> --since 20261020
     python viz/package_real_eval.py HuskyMango/<dataset> --runs <run dir>="bsp 1x" ...
 
-Picks one run per condition from ~/franka_data/outputs/<dataset>/: the newest
+Picks one run per condition from <data root>/rollouts/<dataset>/ (the repo id with
+`/` written `__`): the newest
 with at least --episodes episodes. The conditions are B-Spline at 1x, 2x and 4x,
 SAIL at --sail-speed, the base diffusion policy alone ("base dp",
 run_residual.py --no-residual) and with the ZAP residual ("base dp + ZAP").
 Runs are matched by condition, not by checkpoint, so any checkpoint works; the
 table printed first says which run, and which checkpoint, each condition got.
-Writes ~/franka_data/analysis/<dataset>_real_eval_<YYYYMMDD>/ and a zip of it:
+Writes <data root>/eval/<dataset>/<YYYYmmdd_HHMMSS>-real_eval/ (a run folder with a
+manifest naming the chosen runs) and a zip beside it. An existing folder is never
+replaced:
 
     summary.txt        one row per run: label, success, time, checkpoint, then rollout_summary.py's table
     charts/            one sheet per run and comparison.png (rollout_report.py --runs)
@@ -42,10 +45,9 @@ from pathlib import Path
 
 import numpy as np
 
-from rollouts.baselines.run_record import DEFAULT_ROOT
+from runs import attach_run, data_root, dataset_segment, new_run, read_manifest
 from viz import rollout_report, rollout_summary
 
-ANALYSIS_ROOT = Path.home() / "franka_data" / "analysis"
 BSP_SPEEDS = (1.0, 2.0, 4.0)
 # Banner above each clip, and the pixel scale of each camera tile under it.
 BANNER_PX = 44
@@ -60,7 +62,7 @@ def slug(label: str) -> str:
 
 def condition(doc: dict, sail_speed: float) -> str | None:
     """The comparison column a run belongs to, or None."""
-    method = doc["run"]["method"]
+    method = (doc.get("run") or {}).get("method")
     speed = (doc.get("parameters") or {}).get("speed_up_times")
     if method == "bspline" and speed in BSP_SPEEDS:
         return f"bsp {speed:g}x"
@@ -82,7 +84,7 @@ def pick_runs(task_dir: Path, episodes: int, since: str | None, sail_speed: floa
         run = manifest.parent
         if since and run.name < since:
             continue
-        doc = json.loads(manifest.read_text())
+        doc = read_manifest(manifest)
         if ((doc.get("summary") or {}).get("episodes") or 0) < episodes:
             continue
         label = condition(doc, sail_speed)
@@ -241,8 +243,8 @@ def viz_pages(run: Path, method: str) -> list[Path]:
 def run_record(label: str, run: Path, doc: dict) -> dict:
     s, p = doc.get("summary") or {}, doc.get("parameters") or {}
     kp, ratio = rollout_report.run_osc(doc)
-    return {"label": label, "run_id": doc["run"]["run_id"], "run_dir": str(run),
-            "method": doc["run"]["method"], "status": doc["run"]["status"],
+    return {"label": label, "run_id": doc["run_id"], "run_dir": str(run),
+            "method": doc["run"]["method"], "status": doc["status"],
             "speed": p.get("speed_up_times"), "osc_kp": kp, "osc_damping_ratio": ratio,
             "home_pose": (doc.get("environment") or {}).get("home_pose"),
             **checkpoints(doc),
@@ -294,17 +296,18 @@ def main() -> int:
     p.add_argument("--runs", nargs="+", default=None, metavar="DIR=LABEL",
                    help="these run directories instead of picking; a label is optional")
     p.add_argument("--out", type=Path, default=None,
-                   help=f"bundle folder; default {ANALYSIS_ROOT}/<dataset>_real_eval_<YYYYMMDD>")
+                   help="bundle folder, which must not exist yet; default "
+                        "<data root>/eval/<dataset>/<timestamp>-real_eval")
     p.add_argument("--no-videos", action="store_true", help="skip the clips (the slow part)")
     args = p.parse_args()
 
-    task_dir = Path(DEFAULT_ROOT).expanduser() / args.repo_id
+    task_dir = data_root() / "rollouts" / dataset_segment(args.repo_id)
     if args.runs:
         picked = {}
         for spec in args.runs:
             path, _, label = spec.partition("=")
             run = Path(path).expanduser().resolve()
-            doc = json.loads((run / "manifest.json").read_text())
+            doc = read_manifest(run / "manifest.json")
             picked[label or condition(doc, args.sail_speed) or run.name] = run
     else:
         if not task_dir.is_dir():
@@ -317,7 +320,7 @@ def main() -> int:
     if not picked:
         return 1
 
-    docs = {label: json.loads((run / "manifest.json").read_text()) for label, run in picked.items()}
+    docs = {label: read_manifest(run / "manifest.json") for label, run in picked.items()}
     records = [run_record(label, picked[label], docs[label]) for label in picked]
     print(f"{args.repo_id}: {len(picked)} runs")
     for r in records:
@@ -327,13 +330,20 @@ def main() -> int:
         print(f"  ! base dp and base dp + ZAP ran different base policies: {sorted(map(str, bases))}",
               file=sys.stderr)
 
-    name = args.repo_id.rstrip("/").split("/")[-1]
-    out = (args.out or ANALYSIS_ROOT / f"{name}_real_eval_{time.strftime('%Y%m%d')}").expanduser()
-    if out.exists():
-        print(f"replacing {out}")
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+    inputs = [(f"rollout:{label}", run / "manifest.json") for label, run in picked.items()]
+    if args.out:
+        out = args.out.expanduser()
+        if out.exists():
+            p.error(f"{out} already exists; pick another --out (an existing folder is never replaced)")
+        bundle = attach_run(out, "eval", "real_eval", dataset=args.repo_id, inputs=inputs)
+    else:
+        bundle = new_run("eval", args.repo_id, "real_eval", moves_arm=False, inputs=inputs)
+    with bundle:
+        return package(args, picked, docs, records, bundle.path)
 
+
+def package(args, picked: dict[str, Path], docs: dict[str, dict], records: list[dict],
+            out: Path) -> int:
     runs = list(picked.values())
     labels = list(picked)
     (out / "summary.txt").write_text(summary_text(args.repo_id, records, runs))

@@ -116,6 +116,9 @@ OLD_NAMES_LINE_OK = (
     # `policy/` > `pipelines/`, `rollouts/` > `baselines/`.
     ("CLAUDE.md", "├── policy/  "),
     ("CLAUDE.md", "├── rollouts/  "),
+    # runs/ names the config files it hashes relative to config/ (`home_poses/*.json`).
+    ("runs/provenance.py", "`home_poses/*.json`"),
+    ("tests/_runs_check_core.py", '"home_poses/a.json"'),
     # SAIL's fork of robomimic has its own scripts/train.py (inside the policy/sail submodule).
     # sysid/panda_traj.py cites scripts of the external tsrobcvai/panda_control repo.
     ("sysid/panda_traj.py", "gen_excitation_traj.py"),
