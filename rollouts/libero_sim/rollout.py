@@ -603,55 +603,66 @@ def main() -> int:
     if local.get("exists") and local.get("path"):
         run_dir.run.add_input("train_dataset", local["path"], "dataset")
     record = rr.RunRecord(run_dir, args.backend, train_dataset, sweep=args.sweep_id)
-    served = args.backend in SERVED
-    record.set("policy",
-               checkpoint=rr.file_provenance(args.ckpt),
-               server=({"host": args.host, "port": port, **{k: v for k, v in meta.items()}}
-                       if served else {k: v for k, v in meta.items()}),
-               control_mode="absolute_pose_target" if served else "osc_delta",
-               control_mode_reason=(
-                   "every converted dataset trains on absolute poses; sim_env.action "
-                   "inverts them into LIBERO's OSC delta" if served else
-                   "pi0.5 emits LIBERO's own normalised OSC deltas, stepped as given"))
-    record.set("environment",
-               simulator="libero/robosuite",
-               plant=task.identity["plant"],
-               comparison_env=task.identity,
-               plant_reason="multi-fast utils/envs/comparison_env.py, on the plant the "
-                            "policy's demos were recorded on",
-               controller=("plant" if not osc else "sim_osc"),
-               controller_overrides=osc,
-               osc=report,
-               suite=args.suite, task=task.name, task_index=task.task_index,
-               language=task.language, seed=args.seed,
-               render_resolution=resolution,
-               policy_image_shapes={k: list(v) for k, v in shapes.items() if k.endswith("_image")},
-               control_freq=float(task.env.env.control_freq),
-               max_steps=budget, settle_steps=task.identity["settle_steps"],
-               init_states=task.n_init_states)
+    # Setup past open: a failure here finishes the run before it propagates.
+    try:
+        served = args.backend in SERVED
+        record.set("policy",
+                   checkpoint=rr.file_provenance(args.ckpt),
+                   server=({"host": args.host, "port": port, **{k: v for k, v in meta.items()}}
+                           if served else {k: v for k, v in meta.items()}),
+                   control_mode="absolute_pose_target" if served else "osc_delta",
+                   control_mode_reason=(
+                       "every converted dataset trains on absolute poses; sim_env.action "
+                       "inverts them into LIBERO's OSC delta" if served else
+                       "pi0.5 emits LIBERO's own normalised OSC deltas, stepped as given"))
+        record.set("environment",
+                   simulator="libero/robosuite",
+                   plant=task.identity["plant"],
+                   comparison_env=task.identity,
+                   plant_reason="multi-fast utils/envs/comparison_env.py, on the plant the "
+                                "policy's demos were recorded on",
+                   controller=("plant" if not osc else "sim_osc"),
+                   controller_overrides=osc,
+                   osc=report,
+                   suite=args.suite, task=task.name, task_index=task.task_index,
+                   language=task.language, seed=args.seed,
+                   render_resolution=resolution,
+                   policy_image_shapes={k: list(v) for k, v in shapes.items() if k.endswith("_image")},
+                   control_freq=float(task.env.env.control_freq),
+                   max_steps=budget, settle_steps=task.identity["settle_steps"],
+                   init_states=task.n_init_states)
 
-    fast_fps = float(args.fast_fps or fc.policy("baselines.exec.fast_fps"))
-    settings = sail_settings(meta, args, fast_fps) if args.backend == "sail" else {}
-    planner_kwargs = (bspline_planner_kwargs(meta, args, fast_fps)
-                      if args.backend == "bspline" else {})
-    params = {"sail": settings,
-              "bspline": {**planner_kwargs, "fast_fps": fast_fps,
-                          "goal_lead": bool(fc.policy("baselines.bspline.goal_lead"))},
-              "dp": {"chunk_exec": int(fc.policy("residual.chunk_exec"))},
-              "pi05": {"chunk_size": chunk_size}}
-    record.set("parameters", **params[args.backend])
+        fast_fps = float(args.fast_fps or fc.policy("baselines.exec.fast_fps"))
+        settings = sail_settings(meta, args, fast_fps) if args.backend == "sail" else {}
+        planner_kwargs = (bspline_planner_kwargs(meta, args, fast_fps)
+                          if args.backend == "bspline" else {})
+        params = {"sail": settings,
+                  "bspline": {**planner_kwargs, "fast_fps": fast_fps,
+                              "goal_lead": bool(fc.policy("baselines.bspline.goal_lead"))},
+                  "dp": {"chunk_exec": int(fc.policy("residual.chunk_exec"))},
+                  "pi05": {"chunk_size": chunk_size}}
+        record.set("parameters", **params[args.backend])
 
-    frame_stack = int(meta.get("frame_stack") or meta.get("n_obs_steps") or 1)
-    stepper = Stepper(task, shapes, frame_stack, budget,
-                      args.video_stride if args.save_video else 0)
-    forces = ForceLog(run_dir.force_profiles_path, control_freq=stepper.control_freq)
-    record.set("outputs", force_profiles=str(run_dir.force_profiles_path))
+        frame_stack = int(meta.get("frame_stack") or meta.get("n_obs_steps") or 1)
+        stepper = Stepper(task, shapes, frame_stack, budget,
+                          args.video_stride if args.save_video else 0)
+        forces = ForceLog(run_dir.force_profiles_path, control_freq=stepper.control_freq)
+        record.set("outputs", force_profiles=str(run_dir.force_profiles_path))
 
-    logger.info("%s on %s/%s: %d episodes, budget %d steps (%.1f s of sim), "
-                "osc kp %g damping %g step limit %g cm",
-                args.backend, args.suite, task.name, args.num_episodes,
-                budget, budget / stepper.control_freq,
-                report["kp"][0], report["damping_ratio"][0], 100 * report["output_max"][0])
+        logger.info("%s on %s/%s: %d episodes, budget %d steps (%.1f s of sim), "
+                    "osc kp %g damping %g step limit %g cm",
+                    args.backend, args.suite, task.name, args.num_episodes,
+                    budget, budget / stepper.control_freq,
+                    report["kp"][0], report["damping_ratio"][0], 100 * report["output_max"][0])
+    except BaseException as exc:
+        if isinstance(exc, KeyboardInterrupt):
+            record.finish("interrupted", "KeyboardInterrupt during setup")
+        else:
+            record.finish("failed", f"{type(exc).__name__}: {exc}")
+        task.close()
+        if client is not None:
+            client.close()
+        raise
 
     status, reason = "completed", None
     successes = 0
