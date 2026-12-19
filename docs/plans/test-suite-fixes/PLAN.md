@@ -33,6 +33,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 8 | Keep the SpaceMouse at 0.03 m / 0.1 rad per step at full stick. Tests and docs read the scale from config and require it to be at most `torque.delta.pos_max_m` / `rot_max_rad`; the "equals one policy action" claim is reworded in teleop.yaml, CLAUDE.md and spacemouse.py. | User chose the slower teleop feel used since 6bc2186. | user |
 | 9 | The build sets up this machine to run the checks: `operate/setup_workstation.sh --no-baselines` and `git submodule update --init sysid/multi-fast`; verification runs the suite here. | So the torque-check fix and the sim-dependent checks are confirmed by running, not by reading. | user |
 | 10 | Overlap with a368325c7f97: keep the plan as it is. That thread (output folders) edits `check_libero_sim_rollout.py`, `sysid/lerobot_to_hdf5.py` and adds `tests/check_runs_offline.py`; whichever merges second reconciles (moves its new check into a `*_tests/` folder and registers it). Not asked: that thread is already finished. | moot: finished | defaulted |
+| 11 | `--jobs` defaults to `min(cpu_count, 4)` with BLAS threads capped at 1 per check; the LIBERO need checks only the four keys the sim uses. | Same results as serial; no skip from an unused key. | review-round-1 |
 
 ## Spec
 
@@ -74,6 +75,11 @@ skipping the validation.
   normalized ±1 policy action") and in `spacemouse.py`'s docstring (`:13-17`, defaults
   0.05 / 0.5) and comment (`:180`, "1.0 m/s at the defaults"; at 0.03 and 20 fps it is
   0.6 m/s; state it in terms of `translation_scale × fps`, not a number).
+- Same rewording for the per-tick speed claims in `config/teleop.yaml:41-47` ("advances it
+  0.05 m per tick at 20 Hz") and `CLAUDE.md`'s windup paragraph ("ran the goal away at
+  1.0 m/s"): say `translation_scale` per tick, i.e. `translation_scale × fps`. The
+  `max_lead` values themselves do not change. `CLAUDE.md`'s `torque.delta.*` line (±0.05 m /
+  ±0.5 rad) is about the policy delta and stays.
 
 ### S2. End-to-end torque check (`tests/control_tests/check_osc_e2e.py`)
 
@@ -92,7 +98,11 @@ skipping the validation.
 - Add a negative trial: after the equivalence trials, run one trial with our side's
   `kp` scaled by 1.01 and require it to report a mismatch; if it does not, the check fails
   ("check is insensitive"). This proves the check can fail when the controller changes.
-- The exit code is non-zero on any mismatch (verify the current behaviour; fix if not).
+- When the negative trial mismatches as required, print the line `NEGATIVE TRIAL DETECTED`;
+  otherwise print `NEGATIVE TRIAL NOT DETECTED: check is insensitive` and fail. The
+  negative trial is never added to the equivalence `fails` list.
+- The exit code is non-zero on any equivalence mismatch or an undetected negative trial
+  (verify the current behaviour; fix if not).
 
 ### S3. Honest skip counts (Decision 3)
 
@@ -118,7 +128,10 @@ skipping the validation.
 
 ### S5. Parallel runs (Decision 6)
 
-- New `--jobs N` (default `os.cpu_count()`, minimum 1). `--jobs 1` is the old serial run,
+- New `--jobs N` (default `min(os.cpu_count(), 4)`, minimum 1). When N > 1, `child_env()`
+  sets `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` to 1 for each check
+  unless already set in the caller's environment, so parallel numpy checks do not
+  oversubscribe the CPU and hit timeouts a serial run would not. `--jobs 1` is the old serial run,
   in the same order.
 - An entry runs only once every entry named in its `after` has finished; if a
   prerequisite did not PASS, the dependant SKIPs exactly as today.
@@ -158,18 +171,23 @@ script.
 - Missing file: skip, `LIBERO has no config at <path>; run LIBERO once in
   sysid/multi-fast/.venv to create it`.
 - Parse it line by line as `key: value` (ignore blank lines and `#` comments; strip quotes).
-  For each value that is an absolute path, if it does not exist, skip with
+  Check only the keys the sim check needs: `benchmark_root`, `bddl_files`, `init_states`,
+  `assets` (confirm these names against LIBERO's source; other keys such as `datasets` are
+  ignored, since a working install often lacks them). A required key that is absent, or
+  whose path does not exist, skips with
   `LIBERO's config <file> has <key>: <path>, which does not exist; point it under
   <repo>/sysid/multi-fast/LIBERO/` (the first such key only). A file that cannot be parsed
   this way skips with a reason saying so, never a crash.
+- The logic lives in one function, `libero_config_problem() -> str | None` (None when
+  fine), which `missing_need` calls; Validation 6 calls it directly.
 - This need does not edit the config file.
 
 ### S8. Register the setup check (Decision 7)
 
 `git mv tests/check_setup_workstation.py tests/repo_tests/check_setup_workstation.py`,
-fix any path it computes from its own location, register it in `REGISTRY` (layer `repo`,
-needs: `bash` on PATH if the runner can express it, otherwise none), and list it in
-`tests/README.md`.
+update the paths it computes from its own location (`SCRIPT = parents[1]/operate/...` at
+`:9` becomes `parents[2]`; recheck `root = SCRIPT.parents[1]` at `:57`), register it in
+`REGISTRY` (layer `repo`, no needs), and list it in `tests/README.md`.
 
 ### S9. Deeper coverage (Decision 5)
 
@@ -205,24 +223,27 @@ hardware tests; pytest; CI; any controller, safety or teleop behaviour change.
 Run on this machine with `.venv/bin/python` after S0:
 
 1. `.venv/bin/python tests/control_tests/test_spacemouse_action.py` exits 0.
-2. `.venv/bin/python tests/control_tests/check_osc_e2e.py` prints `END-TO-END EQUIVALENT`,
-   reports the negative trial as detected, exits 0.
+2. `.venv/bin/python tests/control_tests/check_osc_e2e.py` prints `END-TO-END EQUIVALENT`
+   and `NEGATIVE TRIAL DETECTED`, exits 0.
 3. `.venv/bin/python tests/control_tests/test_osc_stack.py` exits 0 with the multi-fast
-   `cfg/` present. Then with `_sim_controller_block` forced to return None (temporarily, e.g.
-   by pointing `MULTIFAST_DIR` at an empty temp dir if the code honours it, or a throwaway
-   edit not committed) it prints `2 skipped` and exits 77, and
+   `cfg/` present. Then temporarily rename `sysid/multi-fast/cfg/fast_default.yaml` (robosuite
+   stays present) so `_sim_controller_block` returns None: it prints `2 skipped` and exits 77,
+   and
    `.venv/bin/python tests/run_all.py --layer control` reports it as SKIP with that reason.
+   Restore the file afterwards.
 4. `.venv/bin/python tests/run_all.py --jobs 1` and `.venv/bin/python tests/run_all.py`
    give the same PASS/FAIL/SKIP for every check; neither run has a FAIL. Expected SKIPs on
    this machine are only the LIBERO check (multi-fast venv and data absent) and anything
    whose need this machine genuinely lacks, each with a reason.
 5. `.venv/bin/python tests/run_all.py --strict` exits 1 here (the LIBERO check skips);
    `.venv/bin/python tests/run_all.py --strict --layer config` exits 0.
-6. LIBERO need: with `HOME` set to a temp dir holding `.libero/config.yaml` whose
-   `benchmark_root` is `/home/franka/franka_ws/multi-fast/LIBERO/libero/libero`,
-   `--list` shows the LIBERO check unmet with a reason naming that path; with no config
-   file it names the missing file; with a valid path (after the earlier needs are met, or by
-   calling the need function directly) it is met.
+6. LIBERO need, calling `libero_config_problem()` directly (import `tests/run_all.py`
+   from a short script) with `LIBERO_CONFIG_PATH` pointed at a temp dir:
+   (a) no `config.yaml` there: the reason names the missing file;
+   (b) `config.yaml` whose `benchmark_root` is `/home/franka/franka_ws/multi-fast/LIBERO/libero/libero`:
+   the reason names `benchmark_root` and that path;
+   (c) all four required keys pointing at existing temp dirs and a `datasets` key pointing
+   at a missing path: returns None.
 7. `.venv/bin/python tests/run_all.py --list` shows `check_residual_executor_offline`'s
    stable_baselines3 need met when the submodule is checked out.
 8. Each new S9 file exits 0 when run directly.
@@ -244,6 +265,23 @@ Run on this machine with `.venv/bin/python` after S0:
 **Lanes:** claude / one reviewer, both lenses; cross-family: no.
 
 **Changed since Round N-1:** n/a (first round — whole Spec in scope)
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+| R | major | Validation 6 cannot reach the LIBERO reason via `--list` (earlier needs unmet here). | upheld | V6 calls `libero_config_problem()` directly for all three cases. |
+| R | major | S7 would skip on an irrelevant missing key such as `datasets`. | upheld | S7 checks only `benchmark_root`, `bddl_files`, `init_states`, `assets`. |
+| R | minor | Parallel BLAS checks can hit timeouts a serial run would not. | upheld | Default `--jobs` capped at 4; thread caps set to 1 per check when N > 1. |
+| R | minor | `MULTIFAST_DIR` is not an env var; V3 route unclear. | upheld | V3 renames `cfg/fast_default.yaml` temporarily. |
+| R | minor | Negative trial has no output line. | upheld | `NEGATIVE TRIAL DETECTED` / `... NOT DETECTED`; kept out of `fails`. |
+| R | minor | S8 `bash` need kind does not exist; moved file's paths. | upheld | No needs; `parents[1]` -> `parents[2]` named. |
+| R | minor | Stale 0.05 m/tick and 1.0 m/s claims in teleop.yaml:41-47 and CLAUDE.md. | upheld | Added to S1. |
+| R | minor | docs/maps still say the setup check is unregistered. | declined | Maps record the commit they were checked against and are refreshed by the next mapper; not a Spec deliverable. |
+
+### Round 2 — 2026-12-19
+
+**Lanes:** claude / one reviewer, both lenses; cross-family: no.
+
+**Changed since Round 1:** S1 (teleop.yaml:41-47 and CLAUDE.md windup wording), S2 (negative-trial output line), S5 (`--jobs` default and BLAS thread caps), S7 (only four keys; `libero_config_problem()`), S8 (no needs; path fix), Validation 2, 3 and 6.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
