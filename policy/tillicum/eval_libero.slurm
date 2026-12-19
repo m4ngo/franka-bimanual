@@ -37,7 +37,8 @@ trap 'rm -rf "$JOB_TMP"' EXIT
 
 THREADS=$(( ${SLURM_CPUS_PER_TASK:-8} / PER_GPU ))
 # numba caches beside its source unless told otherwise, and the image is read-only.
-ENVS=(--env NVIDIA_DRIVER_CAPABILITIES=all --env "OMP_NUM_THREADS=$(( THREADS > 0 ? THREADS : 1 ))"
+ENVS=(--env "FRANKA_POLICIES_ROOT=$WORKSTATION_HOME/franka_data/policies"
+      --env NVIDIA_DRIVER_CAPABILITIES=all --env "OMP_NUM_THREADS=$(( THREADS > 0 ? THREADS : 1 ))"
       --env NUMBA_CACHE_DIR=/tmp/numba)
 # CUDA_VISIBLE_DEVICES stays outside, as in multi-fast's eval: the cgroup already
 # limits the job to its GPU, and robosuite reads the variable as an EGL device index.
