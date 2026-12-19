@@ -20,12 +20,13 @@ def dataset_of(manifest: dict, run_dir: Path | None = None) -> str:
 @contextlib.contextmanager
 def out_folder(explicit, dataset: str, label: str, inputs=()):
     """Yield the output folder. With `explicit` (an `--out-dir`) that folder is used
-    as given; otherwise a new `eval/<dataset>/<ts>-<label>/` run is made and finished
+    as given, with a manifest attached; otherwise a new `eval/<dataset>/<ts>-<label>/` run is made and finished
     when the block ends."""
     if explicit:
         out = Path(explicit).expanduser()
-        out.mkdir(parents=True, exist_ok=True)
-        yield out
+        with runs.attach_run(out, "eval", label, dataset=dataset, moves_arm=False,
+                             inputs=inputs, output_args=(out,)) as run:
+            yield run.path
         return
     with runs.new_run("eval", dataset, label, moves_arm=False, inputs=inputs) as run:
         yield run.path
