@@ -222,7 +222,7 @@ Filled by Stage 3. One row per worker brief.
 |---|-----------|--------------------|------|-----------|------------|--------|
 | T1 | Move existing checks into layer folders; path fixes (S1, S3) | tests/ moves, path text in listed docs/comments, config/control.yaml:38 | standard (claude) | wc-8d23c868b98b-worker | check_layout, py_compile, Validation 7, 8 | done |
 | T2 | New tests per layer (S4) | new files under tests/{config,calibration,policy,sysid}_tests, viz_tests/test_rollout_summary.py | standard (claude) | wc-8d23c868b98b-worker-2 | py_compile; run what imports here | done |
-| T3 | Runner run_all.py, tests/README.md, CLAUDE.md Tests section, ENTRYPOINTS rows (S2, S5) | tests/run_all.py, tests/README.md, CLAUDE.md, ENTRYPOINTS.md | standard (claude) | wc-8d23c868b98b-worker-3 | Validation 2-6 | in_progress |
+| T3 | Runner run_all.py, tests/README.md, CLAUDE.md Tests section, ENTRYPOINTS rows (S2, S5) | tests/run_all.py, tests/README.md, CLAUDE.md, ENTRYPOINTS.md | standard (claude) | wc-8d23c868b98b-worker-3 | Validation 2-6 | done |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
 
@@ -240,3 +240,7 @@ Build accepted: approval 9806074e-0850-4bda-b317-f1bd1b43bf75
 - 2026-12-19 — Choice: T2, test_config.py: joint limits from control.franka.joint_position_{min,max}_rad; every *_q key of each home pose checked; extra true assertions (quat_wxyz_to_matrix, depth_center_arm, default_single_arm_profile).
 - 2026-12-19 — Choice: T2, test_camera_calibration_math.py: axis_remap checked over all 216 specs (24 valid); extra xyzw-vs-scipy and BOARD_TO_WORLD_R checks.
 - 2026-12-19 — Choice: T2, test_policy_helpers.py: python_for env-var test loops over every backend; fingerprint test perturbs SEED. Selftest wrappers: one test each, no argv handling. test_rollout_summary.py: also tests prefix argument.
+- 2026-12-19 — T3 accepted (band: bigger-scout), after one send-back: check_layout failed on a layer-relative path literal in run_all.py, and the scout found a possible timeout hang, unscanned unknown test folders, a silent probe failure and incomplete libero needs; all fixed. Re-run here: check_layout ok, 6 passed 0 failed 15 skipped, unregistered probe FAILs.
+- 2026-12-19 — Choice: T3, run_all.py: timeouts 1200 s (osc_stack, spacemouse, baseline) and 1800 s (libero), else 600 s; args from file docstrings (`check_reach_workspace --arm right -n 20000`, libero `--task 9`); `--layer viz` alone runs the real_reach prerequisite quietly; `--list` shows unregistered files too; `-v` does not repeat a failing tail.
+- 2026-12-19 — Choice: T3, needs unverified here (submodule empty): h5py for real_reach/residual/compare checks; pyspacemouse for spacemouse test; torch, zmq, cv2, pandas, plotly, omegaconf, stable_baselines3 for residual executor; zmq, cv2, pandas for baseline check.
+- 2026-12-19 — Choice: T3, CLAUDE.md: single-file commands kept as "each runs alone too"; needs summary in the Tests section; ENTRYPOINTS row at top of the offline-test table.
