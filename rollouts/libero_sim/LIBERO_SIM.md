@@ -79,7 +79,7 @@ and 84x84 frames. The id is `<suite>_<plant>/task_<i>`
 filed beside the stock-plant `libero_90/...` runs. The dp reads B-Spline's exact
 input (`robot0_eef_pos`, `robot0_eef_quat`, `robot0_gripper_qpos`, 9 wide) and
 predicts B-Spline's commanded pose as `[x, y, z, qx, qy, qz, qw, gripper]`, the
-real base's `EE_POS` without kp/kd ([`lerobot_episode`](dataset.py#L158)).
+real base's `EE_POS` without kp/kd ([`lerobot_episode`](dataset.py#L154)).
 Images are the `image` dtype (lossless PNG), not video, so the dp trains on the
 baselines' pixels: on task 9 all three files agree bit for bit on images and
 state, and the dp's quaternion matches B-Spline's rotation vector to 5e-8 rad.
@@ -106,7 +106,7 @@ bash /gpfs/scrubbed/$USER/tillicum/submit_diffusion_train.sh libero_90_sysid_202
 ```
 
 `--ee-state=as-recorded` tells `lerobot_train_recipe.py` the state is already the
-end-effector pose ([`pop_ee_state`](../../policy/training/lerobot_train_recipe.py#L107));
+end-effector pose ([`pop_ee_state`](../../policy/training/lerobot_train_recipe.py#L106));
 without it the run stops at `expected [7 joints, gripper] states, got width 9`.
 Everything else -- widths, AdamW, EMA, batch 64, the 76 crop of 84 -- is the
 recipe's, logged as `crop (76, 76) of (84, 84) images`. A local 1000-step run
@@ -120,7 +120,7 @@ bash policy/tillicum/sync.sh fetch libero_90_sysid_2026_09_16/task_9
 
 The dp checkpoint is lerobot 0.5.1's and `sysid/multi-fast/.venv` pins lerobot 0.1.0
 for openpi, so the base runs in the workspace venv behind ZMQ
-([`DPPolicyServer`](../../policy/dp_bridge/policy_server.py#L67)) and both rollout harnesses
+([`DPPolicyServer`](../../policy/dp_bridge/policy_server.py#L63)) and both rollout harnesses
 ask it for chunks. It plans with [`ChunkPolicy`](../../policy/lerobot_inference.py#L50), the
 code `run_residual.py`'s `BasePolicy` plans with on the arm, and it is stateless:
 each request carries its own two consecutive control-step frames. 33 ms per
@@ -1061,7 +1061,7 @@ one of two plants, each with its own gripper:
 
 Both use the suite's own start states and 10 settle steps with the gripper
 commanded open. The rollout runs the plant the policy's demos were recorded on
-([`demos_env`](rollout.py#L202)): the stamp a re-recorded training
+([`demos_env`](rollout.py#L196)): the stamp a re-recorded training
 file carries, or the stock plant for an unstamped one. `--plant` names one
 explicitly, and a plant other than the demos' is refused. In eval_distill the
 `_dp` task suffix gives a base trained on `<suite>_default/task_<i>` robosuite's
@@ -1289,7 +1289,7 @@ for every later send. Every use is behind a lock
 ([`PolicyClient`](../baselines/zmq_client.py#L43)) because a REQ socket is not thread-safe and
 B-Spline's planner requests from a worker thread. Both servers reply
 `{"error": ...}` instead of dying
-([`SAILPolicyServer.run`](../../policy/sail_bridge/policy_server.py#L280)).
+([`SAILPolicyServer.run`](../../policy/sail_bridge/policy_server.py#L277)).
 
 **B-Spline's server needed wrapping.** Upstream's `policy_server_bspline.py` is a
 submodule file we do not edit, and it replies `{}` to anything but `reset` and
@@ -1335,7 +1335,7 @@ rollout undoes exactly that.
 
 [dataset.py](dataset.py) writes the two files
 ([`sail_episode`](dataset.py#L120),
-[`bspline_episode`](dataset.py#L139)):
+[`bspline_episode`](dataset.py#L135)):
 
 | key | SAIL | B-Spline | from |
 |---|---|---|---|
@@ -1481,8 +1481,8 @@ steps pass robosuite's 1000-step horizon inside libero_10's budget; the episode
 budget is the Stepper's, in simulated seconds. The arm only keeps up under
 SAIL's own controller ([SAIL's controller](#sails-controller)).
 
-**B-Spline** ([`bspline_episode`](rollout.py#L365),
-[`bspline_planner_kwargs`](rollout.py#L328)) is shorter because the
+**B-Spline** ([`bspline_episode`](rollout.py#L359),
+[`bspline_planner_kwargs`](rollout.py#L322)) is shorter because the
 server returns spline parameters, not actions, so the loop samples the plan
 itself. `origin_time_scale` is the env's control rate: knots count demo frames, so
 `t` advances one knot per env step. Time alignment is off in sim -- upstream
