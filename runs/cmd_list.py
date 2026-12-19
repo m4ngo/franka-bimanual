@@ -37,7 +37,9 @@ def effective_status(manifest: dict) -> str:
     if status != "running":
         return status
     host = (manifest.get("machine") or {}).get("host")
-    pid = (manifest.get("command") or {}).get("pid")
+    sessions = manifest.get("sessions")
+    command = (sessions[-1].get("command") if sessions else None) or manifest.get("command") or {}
+    pid = command.get("pid")
     if host == socket.gethostname() and pid is not None and not pid_alive(pid):
         return "interrupted?"
     return status
