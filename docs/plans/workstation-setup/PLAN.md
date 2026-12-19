@@ -185,6 +185,15 @@ Building librealsense2, installing apt packages, setting up the NUCs, building
 | both | minor | `--dry-run` and S5 reach beyond IDEA.md | declined | Reviewer recommends keeping; they are the only offline check of the FRAMOS skip and step order (Decision 12) |
 | both | minor | New script's header must not name the removed script | upheld | Stated in S1 |
 
+### Round 2 — 2026-12-19
+
+**Lanes:** claude (both lenses, one reviewer); cross-family: no.
+
+**Changed since Round 1:** S1 step 2 (named 3.12 check); step 4 (PyGObject removed); step 5 (built = `pyrealsense2*.so` present); step 7 (PyGObject install + Aravis check, both non-fatal); step 9 (sail and bspline as two calls); step 10 and the new failure-handling paragraph; header never names the removed script; S5 FRAMOS and baseline cases; validation grep excludes `RIGHT_ARM_RIG_HANDOFF.md`.
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+
 ## Implementation Tasks
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
