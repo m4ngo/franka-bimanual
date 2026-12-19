@@ -23,6 +23,7 @@ from pathlib import Path
 import time
 
 import franka_config as fc
+from operate.lerobot_record_homed_run import open_recording_run
 import numpy as np
 
 POSES_DIR = fc.home_poses_dir()
@@ -205,7 +206,8 @@ def _build_dataset(args, robot, teleop_proc, robot_obs_proc) -> LeRobotDataset:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--repo-id", required=True)
-    p.add_argument("--output-dir", required=True)
+    p.add_argument("--root", default=None,
+                   help="data root override, for tests (default: config paths.data_root)")
     p.add_argument("--num-episodes", type=int, required=True)
     p.add_argument("--task", required=True, help="single_task description")
     p.add_argument("--policy", default=None, help="HF repo for a pretrained policy; omit for teleop recording")
@@ -296,124 +298,128 @@ def main() -> None:
 
     teleop_proc, robot_action_proc, robot_obs_proc = make_default_processors()
 
-    dataset = _build_dataset(args, robot, teleop_proc, robot_obs_proc)
+    # The run folder is made as late as possible, so an arm or camera failure above
+    # leaves nothing for a later --resume to pick up.
+    with open_recording_run(args.repo_id, args.resume, root=args.root) as run:
+        args.output_dir = str(run.path / "dataset")
+        dataset = _build_dataset(args, robot, teleop_proc, robot_obs_proc)
 
-    policy = preprocessor = postprocessor = None
-    if args._policy_cfg is not None:
-        policy = make_policy(args._policy_cfg, ds_meta=dataset.meta)
-        preprocessor, postprocessor = make_pre_post_processors(
-            policy_cfg=args._policy_cfg,
-            pretrained_path=args.policy,
-            dataset_stats=dataset.meta.stats,
-            preprocessor_overrides={"device_processor": {"device": args._policy_cfg.device}},
-        )
+        policy = preprocessor = postprocessor = None
+        if args._policy_cfg is not None:
+            policy = make_policy(args._policy_cfg, ds_meta=dataset.meta)
+            preprocessor, postprocessor = make_pre_post_processors(
+                policy_cfg=args._policy_cfg,
+                pretrained_path=args.policy,
+                dataset_stats=dataset.meta.stats,
+                preprocessor_overrides={"device_processor": {"device": args._policy_cfg.device}},
+            )
 
-    if args.home_q_right is not None:
-        home_q_r = np.asarray(args.home_q_right, dtype=np.float64)
-    else:
-        pose = fc.load_home_pose(args.home_pose_name)
-        home_q_r = fc.home_q(args.home_pose_name, key=_ARM_KEY)
-        args.home_gripper = float(pose.get("gripper", args.home_gripper))
-        logger.info("Loaded home pose %r from %s", args.home_pose_name,
-                    POSES_DIR / f"{args.home_pose_name}.json")
+        if args.home_q_right is not None:
+            home_q_r = np.asarray(args.home_q_right, dtype=np.float64)
+        else:
+            pose = fc.load_home_pose(args.home_pose_name)
+            home_q_r = fc.home_q(args.home_pose_name, key=_ARM_KEY)
+            args.home_gripper = float(pose.get("gripper", args.home_gripper))
+            logger.info("Loaded home pose %r from %s", args.home_pose_name,
+                        POSES_DIR / f"{args.home_pose_name}.json")
 
-    robot.connect()
-    if teleop is not None:
-        teleop.connect()
+        robot.connect()
+        if teleop is not None:
+            teleop.connect()
 
-    listener, events = init_keyboard_listener()
-    stdin_kb = _StdinKeyboardThread(events)
+        listener, events = init_keyboard_listener()
+        stdin_kb = _StdinKeyboardThread(events)
 
-    try:
-        with VideoEncodingManager(dataset):
-            recorded = 0
-            while recorded < args.num_episodes and not events["stop_recording"]:
-                log_say(f"Homing arm before episode {dataset.num_episodes}", args.play_sounds)
-                home_kw: dict = dict(
-                    gripper_norm=args.home_gripper,
-                    max_time_s=args.home_max_time_s,
-                    tol_rad=args.home_tol_rad,
-                    fps=args.fps,
-                    home_fps=args.home_fps,
-                )
-                ok = robot.home(home_q_left=None, home_q_right=home_q_r, **home_kw)
-                if not ok:
-                    logger.warning("Homing did not converge before episode %d; proceeding anyway", dataset.num_episodes)
-                # An integrating leader's target must be the pose home() just put the
-                # arm at, or step one commands wherever the last episode left it
-                # (clamped to max_lead of home, which is the jump). No-op for GELLO.
-                if teleop is not None:
-                    seed_leader(teleop, robot, gripper_norm=args.home_gripper)
-
-                log_say(f"Recording episode {dataset.num_episodes}", args.play_sounds)
-                events["exit_early"] = False
-                stdin_kb.start()
-                try:
-                    record_loop(
-                        robot=robot,
-                        events=events,
+        try:
+            with VideoEncodingManager(dataset):
+                recorded = 0
+                while recorded < args.num_episodes and not events["stop_recording"]:
+                    log_say(f"Homing arm before episode {dataset.num_episodes}", args.play_sounds)
+                    home_kw: dict = dict(
+                        gripper_norm=args.home_gripper,
+                        max_time_s=args.home_max_time_s,
+                        tol_rad=args.home_tol_rad,
                         fps=args.fps,
-                        teleop_action_processor=teleop_proc,
-                        robot_action_processor=robot_action_proc,
-                        robot_observation_processor=robot_obs_proc,
-                        teleop=teleop,
-                        policy=policy,
-                        preprocessor=preprocessor,
-                        postprocessor=postprocessor,
-                        dataset=dataset,
-                        control_time_s=args.episode_time_s,
-                        single_task=args.task,
+                        home_fps=args.home_fps,
                     )
-                finally:
-                    stdin_kb.stop()
+                    ok = robot.home(home_q_left=None, home_q_right=home_q_r, **home_kw)
+                    if not ok:
+                        logger.warning("Homing did not converge before episode %d; proceeding anyway", dataset.num_episodes)
+                    # An integrating leader's target must be the pose home() just put the
+                    # arm at, or step one commands wherever the last episode left it
+                    # (clamped to max_lead of home, which is the jump). No-op for GELLO.
+                    if teleop is not None:
+                        seed_leader(teleop, robot, gripper_norm=args.home_gripper)
 
-                if not events["stop_recording"] and (
-                    (recorded < args.num_episodes - 1) or events["rerecord_episode"]
-                ):
-                    log_say("Reset the environment", args.play_sounds)
-                    # if args.policy is not None:
-                    #     stdin_kb.start()
-                    #     try:
-                    #         record_loop(
-                    #             robot=robot,
-                    #             events=events,
-                    #             fps=args.fps,
-                    #             teleop_action_processor=teleop_proc,
-                    #             robot_action_processor=robot_action_proc,
-                    #             robot_observation_processor=robot_obs_proc,
-                    #             teleop=teleop,
-                    #             control_time_s=args.reset_time_s,
-                    #             single_task=args.task,
-                    #         )
-                    #     finally:
-                    #         stdin_kb.stop()
-                    # else:
-                    input("Press Enter when ready to start the next episode...")
-
-                if events["rerecord_episode"]:
-                    log_say("Re-record episode", args.play_sounds)
-                    events["rerecord_episode"] = False
+                    log_say(f"Recording episode {dataset.num_episodes}", args.play_sounds)
                     events["exit_early"] = False
-                    dataset.clear_episode_buffer()
-                    continue
+                    stdin_kb.start()
+                    try:
+                        record_loop(
+                            robot=robot,
+                            events=events,
+                            fps=args.fps,
+                            teleop_action_processor=teleop_proc,
+                            robot_action_processor=robot_action_proc,
+                            robot_observation_processor=robot_obs_proc,
+                            teleop=teleop,
+                            policy=policy,
+                            preprocessor=preprocessor,
+                            postprocessor=postprocessor,
+                            dataset=dataset,
+                            control_time_s=args.episode_time_s,
+                            single_task=args.task,
+                        )
+                    finally:
+                        stdin_kb.stop()
 
-                dataset.save_episode()
-                recorded += 1
-    finally:
-        log_say("Stop recording", args.play_sounds, blocking=True)
-        if dataset is not None:
-            dataset.finalize()
-            if args.push_to_hub:
-                try:
-                    dataset.push_to_hub()
-                except Exception:
-                    logger.exception("push_to_hub failed; dataset is still on disk at %s", Path(args.output_dir).resolve())
-        if robot.is_connected:
-            robot.disconnect()
-        if teleop is not None and teleop.is_connected:
-            teleop.disconnect()
-        if listener is not None:
-            listener.stop()
+                    if not events["stop_recording"] and (
+                        (recorded < args.num_episodes - 1) or events["rerecord_episode"]
+                    ):
+                        log_say("Reset the environment", args.play_sounds)
+                        # if args.policy is not None:
+                        #     stdin_kb.start()
+                        #     try:
+                        #         record_loop(
+                        #             robot=robot,
+                        #             events=events,
+                        #             fps=args.fps,
+                        #             teleop_action_processor=teleop_proc,
+                        #             robot_action_processor=robot_action_proc,
+                        #             robot_observation_processor=robot_obs_proc,
+                        #             teleop=teleop,
+                        #             control_time_s=args.reset_time_s,
+                        #             single_task=args.task,
+                        #         )
+                        #     finally:
+                        #         stdin_kb.stop()
+                        # else:
+                        input("Press Enter when ready to start the next episode...")
+
+                    if events["rerecord_episode"]:
+                        log_say("Re-record episode", args.play_sounds)
+                        events["rerecord_episode"] = False
+                        events["exit_early"] = False
+                        dataset.clear_episode_buffer()
+                        continue
+
+                    dataset.save_episode()
+                    recorded += 1
+        finally:
+            log_say("Stop recording", args.play_sounds, blocking=True)
+            if dataset is not None:
+                dataset.finalize()
+                if args.push_to_hub:
+                    try:
+                        dataset.push_to_hub()
+                    except Exception:
+                        logger.exception("push_to_hub failed; dataset is still on disk at %s", Path(args.output_dir).resolve())
+            if robot.is_connected:
+                robot.disconnect()
+            if teleop is not None and teleop.is_connected:
+                teleop.disconnect()
+            if listener is not None:
+                listener.stop()
 
 
 if __name__ == "__main__":
