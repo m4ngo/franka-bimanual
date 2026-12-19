@@ -392,8 +392,8 @@ Filled by Stage 3. One row per worker brief.
 | T7 | Rollout writers (S5 rollouts rows, obs dumps, S13 sweeps) | rollouts/baselines/* (except run_record.py), rollouts/residual/*, rollouts/real_*_rollout.py, rollouts/libero_sim/{rollout,evaluate,import_eval_distill}.py | standard | wc-a368325c7f97-worker-8 | `$PY -m compileall` | done |
 | T8 | Viz readers and eval writers (S5 eval rows, S9 readers) | viz/*, tests/check_layout.py | standard | wc-a368325c7f97-worker-9 | `$PY -m compileall`, `bash -n` | done |
 | T9 | Sysid and calibration writers; delete tracked sysid/outputs run.json (S5, decision 15) | sysid/*.py (not multi-fast), sysid/outputs, calibration/*.py | standard | wc-a368325c7f97-worker-10 | `$PY -m compileall` | done |
-| R1 | Remediation 1: baseline/libero rollouts finish the run on setup failure | sail_rollout.py, bspline_rollout.py, libero_sim/rollout.py, tests/_runs_check_rollouts.py | standard / claude-sonnet-5-5 | | `$PY tests/check_runs_offline.py` | pending |
-| R2 | Remediation 1: manifest for explicit --out-dir in viz tools | viz/_eval_out.py + 3 callers, tests/_runs_check_viz.py | standard / claude-sonnet-5-5 | | `$PY tests/check_runs_offline.py` | pending |
+| R1 | Remediation 1: baseline/libero rollouts finish the run on setup failure | sail_rollout.py, bspline_rollout.py, libero_sim/rollout.py, tests/_runs_check_rollouts.py | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-12 | `$PY tests/check_runs_offline.py` | in_progress |
+| R2 | Remediation 1: manifest for explicit --out-dir in viz tools | viz/_eval_out.py + 3 callers, tests/_runs_check_viz.py | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-13 | `$PY tests/check_runs_offline.py` | in_progress |
 | T11 | Docs follow-up after the code landed (S12 md grep, doc_refs, reconcile) | the docs named in T10 plus the five other .md files with old paths | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-11 | S12 md grep, check_doc_refs vs baseline | done |
 | T10 | Docs (S10) | the .md files named in S10, runs/README.md | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-2 | grep in S12 | done |
 
