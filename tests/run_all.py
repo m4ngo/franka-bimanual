@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -88,7 +89,7 @@ REGISTRY = [
                                       "stable_baselines3", "h5py")),
     Entry("rollouts", "check_libero_sim_rollout.py",
           [("interpreter", LIBERO_PY), ("path", "~/libero_data"), ("path", "~/franka_data/baseline_prep")]
-          + SUBMODULE + mod("h5py", "numpy", "cv2"),
+          + SUBMODULE + mod("h5py", "numpy", "cv2", "scipy", "zmq", "yaml"),
           args=["--task", "9"], timeout=1800, interpreter=LIBERO_PY),
     Entry("sysid", "test_identify_bias.py", ROBOT_PKG),
     Entry("sysid", "test_identify_payload.py", ROBOT_PKG),
@@ -134,7 +135,9 @@ PROBE = (
 
 
 def probe_modules(entries: list[Entry], env: dict) -> dict:
-    """{interpreter: {module: found}}, one child per interpreter."""
+    """{interpreter: {module: found}}, one child per interpreter.
+
+    A probe that cannot run is stored as {"__error__": reason}."""
     wanted: dict[str, set] = {}
     for e in entries:
         for n in e.needs:
@@ -143,14 +146,18 @@ def probe_modules(entries: list[Entry], env: dict) -> dict:
     found: dict[str, dict] = {}
     for py, names in wanted.items():
         if not Path(py).exists():
-            found[py] = {}
+            found[py] = {}  # the interpreter need reports it
             continue
         try:
             r = subprocess.run([py, "-c", PROBE, json.dumps(sorted(names))], env=env,
                                capture_output=True, text=True, timeout=120, cwd=ROOT)
-            found[py] = json.loads(r.stdout.strip().splitlines()[-1])
-        except Exception:
-            found[py] = {}
+            if r.returncode != 0:
+                tail = (r.stderr.strip().splitlines() or ["no output"])[-1]
+                found[py] = {"__error__": f"exit {r.returncode}: {tail}"}
+            else:
+                found[py] = json.loads(r.stdout.strip().splitlines()[-1])
+        except Exception as exc:  # noqa: BLE001
+            found[py] = {"__error__": f"{type(exc).__name__}: {exc}"}
     return found
 
 
@@ -159,7 +166,10 @@ def missing_need(e: Entry, found: dict) -> str | None:
     for n in e.needs:
         kind = n[0]
         if kind == "module":
-            if not found.get(interpreter_of(e), {}).get(n[1], False):
+            probe = found.get(interpreter_of(e), {})
+            if "__error__" in probe:
+                return f"the module probe failed ({probe['__error__']}), so '{n[1]}' could not be checked"
+            if not probe.get(n[1], False):
                 return f"needs the Python module '{n[1]}' (not installed)"
         elif kind == "submodule":
             if not MULTIFAST_MARKER.is_file():
@@ -181,11 +191,12 @@ def describe_needs(e: Entry) -> str:
     return ", ".join(out) or "nothing"
 
 
-def unregistered(layers: list[str]) -> list[str]:
+def unregistered(layers: list[str] | None) -> list[str]:
+    """Unregistered test_*/check_* files; layers=None scans every tests/*_tests folder."""
     known = {e.path.resolve() for e in REGISTRY}
     out = []
     for d in sorted(TESTS.glob("*_tests")):
-        if d.name[: -len("_tests")] not in layers:
+        if layers is not None and d.name[: -len("_tests")] not in layers:
             continue
         for f in sorted(d.glob("*.py")):
             if (f.name.startswith("test_") or f.name.startswith("check_")) and f.resolve() not in known:
@@ -198,12 +209,16 @@ def run_entry(e: Entry, env: dict, tmp: str, verbose: bool) -> tuple[bool, float
     lines: list[str] = []
     t0 = time.time()
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, errors="replace")
+                            stderr=subprocess.STDOUT, text=True, errors="replace",
+                            start_new_session=True)
     timed_out = []
 
     def kill():
         timed_out.append(True)
-        proc.kill()
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            proc.kill()
 
     timer = threading.Timer(e.timeout, kill)
     timer.start()
@@ -239,7 +254,7 @@ def main() -> int:
 
     env = child_env()
     found = probe_modules(selected, env)
-    bad = unregistered(layers)
+    bad = unregistered(a.layer or None)
 
     if a.list:
         for e in selected:
