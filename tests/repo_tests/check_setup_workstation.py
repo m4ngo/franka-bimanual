@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "operate" / "setup_workstation.sh"
+SCRIPT = Path(__file__).resolve().parents[2] / "operate" / "setup_workstation.sh"
 STEPS = ["preflight", "venv", "pinned packages", "robot extras", "FRAMOS pyrealsense2",
          "local packages", "ARV camera libraries", "config check", "baselines", "summary"]
 failures = []

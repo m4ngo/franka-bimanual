@@ -648,7 +648,8 @@ checkpoint) as its own process and ends with passed / failed / skipped. A check
 whose needs are missing is skipped with the reason, never passed; a
 `test_*.py` / `check_*.py` file not registered in `run_all.py` fails the run.
 Flags: `--layer <name>` (repeatable), `--list` (each check's needs and whether
-they are met), `-v`. No pytest needed. See [tests/README.md](tests/README.md).
+they are met), `-v`, `--jobs N` (checks at once; default min(CPUs, 4), 1 is serial),
+`--strict` (a skip exits 1 too). No pytest needed. See [tests/README.md](tests/README.md).
 
 The checks sit one folder per layer: `repo_tests` (layout and doc links),
 `config_tests`, `control_tests`, `calibration_tests`, `policy_tests`,
