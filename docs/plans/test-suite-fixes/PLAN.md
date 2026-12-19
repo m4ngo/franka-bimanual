@@ -341,11 +341,11 @@ Filled by Stage 3. One row per worker brief.
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | SpaceMouse scale tests and docs (S1) | config/teleop.yaml comments, test_spacemouse_action.py, spacemouse.py comments, CLAUDE.md SpaceMouse text | standard / claude-sonnet-5-5 | | V1, V10 | pending |
-| T2 | e2e torque check pins and negative trial (S2) | tests/control_tests/check_osc_e2e.py | standard / claude-sonnet-5-5 | | V2 | pending |
-| T3 | tricky: runner: exit 77, --strict, --jobs, serial, stable_baselines3 need, libero_config need, move setup check, README/CLAUDE.md flags (S3 runner, S4-S8, S10) | tests/run_all.py, tests/README.md, tests/repo_tests/check_setup_workstation.py, CLAUDE.md Tests flags line | standard / claude-sonnet-5-5 | | V4-V7, V9 | pending |
-| T4 | test_osc_stack skip counting, exit 77 (S3) | tests/control_tests/test_osc_stack.py | standard / claude-sonnet-5-5 | | V3 | pending |
-| T5 | baseline rollout check without a GPU encoder (new, found in S0 baseline run) | tests/rollouts_tests/check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | | check exits 0 | pending |
+| T1 | SpaceMouse scale tests and docs (S1) | config/teleop.yaml comments, test_spacemouse_action.py, spacemouse.py comments, CLAUDE.md SpaceMouse text | standard / claude-sonnet-5-5 | | V1, V10 | in_progress |
+| T2 | e2e torque check pins and negative trial (S2) | tests/control_tests/check_osc_e2e.py | standard / claude-sonnet-5-5 | | V2 | in_progress |
+| T3 | tricky: runner: exit 77, --strict, --jobs, serial, stable_baselines3 need, libero_config need, move setup check, README/CLAUDE.md flags (S3 runner, S4-S8, S10) | tests/run_all.py, tests/README.md, tests/repo_tests/check_setup_workstation.py, CLAUDE.md Tests flags line | standard / claude-sonnet-5-5 | | V4-V7, V9 | in_progress |
+| T4 | test_osc_stack skip counting, exit 77 (S3) | tests/control_tests/test_osc_stack.py | standard / claude-sonnet-5-5 | | V3 | in_progress |
+| T5 | baseline rollout check without a GPU encoder (new, found in S0 baseline run) | tests/rollouts_tests/check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | | check exits 0 | in_progress |
 | T6 | New coverage tests (S9) and their registration and README listing; after T3 | five new test files, REGISTRY rows in tests/run_all.py, README listing | standard / claude-sonnet-5-5 | | V8 | pending |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
