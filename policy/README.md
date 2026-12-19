@@ -335,13 +335,13 @@ trainers and `rollout_summary.py` read the HDF5, not the robot. What differs:
   FAST residual, and no residual is trained for these tasks yet, so the row is
   kept under its own method name rather than reported as the whole method.
 
-`tests/check_libero_sim_rollout.py` is the check that settles the executor: it
+`tests/rollouts_tests/check_libero_sim_rollout.py` is the check that settles the executor: it
 replays a demo's own recorded targets through it and asks whether the task still
 succeeds.
 
 ## Checking without the robot
 
-- `python tests/check_baseline_rollout_offline.py` runs both rollout loops
+- `python tests/rollouts_tests/check_baseline_rollout_offline.py` runs both rollout loops
   against a fake arm and fake policy servers, plus the servers' own request
   handling under a stubbed robomimic. No hardware, no baseline venv.
 - `python policy/check_policy_server.py <sail|bspline>` checks a *real* server

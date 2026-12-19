@@ -8,7 +8,7 @@ is the real-side plan of record and the contract between the two.
 
 Policies are trained against robosuite's `OSC_POSE` in `impedance_mode=variable`.
 `config/control.yaml`'s `torque:` block **is** that controller's config, ported 1:1
-(`osc_torque_controller.py`, checked by `tests/check_osc_parity.py`).
+(`osc_torque_controller.py`, checked by `tests/control_tests/check_osc_parity.py`).
 So the law is not in question. What differs is the **plant**: the FR3 carries
 Coulomb friction and an undeclared payload that mujoco does not, and mujoco carries
 a fictitious armature inertia the FR3 does not.

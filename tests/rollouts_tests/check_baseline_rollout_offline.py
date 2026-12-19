@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Exercise both baseline rollout loops with no hardware and no conda env.
 
-    python tests/check_baseline_rollout_offline.py
-    python tests/check_baseline_rollout_offline.py --only sail
+    python tests/rollouts_tests/check_baseline_rollout_offline.py
+    python tests/rollouts_tests/check_baseline_rollout_offline.py --only sail
 
 Two fakes stand in for the two halves that are not available here:
 

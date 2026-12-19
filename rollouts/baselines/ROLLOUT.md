@@ -450,7 +450,7 @@ inside every episode.
 ## Things that fail silently
 
 Read this list before debugging a rollout that "just tracks badly". Each is
-covered by a check in tests/check_baseline_rollout_offline.py.
+covered by a check in tests/rollouts_tests/check_baseline_rollout_offline.py.
 
 1. **The observation pose is `O_T_EE`.** The converters build every training
    observation from `ee_kinematics.eef_poses_from_qpos`, and the rollout uses the
@@ -531,12 +531,12 @@ the stack will actually use.
 
 ## Checking it without the robot
 
-`tests/check_baseline_rollout_offline.py` runs both loops end to end against a
+`tests/rollouts_tests/check_baseline_rollout_offline.py` runs both loops end to end against a
 fake arm and fake policy servers — no hardware, no baseline venv:
 
 ```bash
-python tests/check_baseline_rollout_offline.py
-python tests/check_baseline_rollout_offline.py --only sail
+python tests/rollouts_tests/check_baseline_rollout_offline.py
+python tests/rollouts_tests/check_baseline_rollout_offline.py --only sail
 ```
 
 The fake arm holds a real joint configuration and responds to a goal with a

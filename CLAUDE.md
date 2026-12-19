@@ -17,7 +17,7 @@ orientation.
 Three machines, two arms, two grippers, six cameras:
 
 - **`franka@deepblue`** workstation (Tailscale). All scripts run here.
-  - venv at `~/.venv` — activate before any script.
+  - venv at `~/franka_ws/.venv` — activate before any script.
   - `~/franka_data/` holds rollouts, datasets, trained policies. **Never
     commit data into the repo.**
   - `~/franka_ws/` is this workspace.
@@ -159,7 +159,7 @@ franka_ws/
 ├── rollouts/                         # real rollouts: rollouts/baselines/, rollouts/residual/, rollouts/libero_sim/, replay
 ├── sysid/                            # gain/friction identification; sysid/multi-fast is the sim (submodule)
 ├── viz/                              # plots, reports, episode and rollout viewers
-├── tests/                            # full-stack equivalence tests vs robosuite, offline checks
+├── tests/                            # every no-robot check, one <layer>_tests/ folder per layer; run_all.py runs them all
 └── docs/
 ```
 
@@ -169,11 +169,12 @@ Each package self-registers with LeRobot's config registries via
 `--robot.type=bimanual_franka` / `--teleop.type=bimanual_gello` strings on the
 CLI resolve to classes here.
 
-Setup commands live in [operate/local_module_check.sh](operate/local_module_check.sh)
-— it installs the six packages with `uv pip install --no-deps -e ... -C
-editable_mode=compat` (`config/franka_config` first, then the repo root) plus the non-PyPI deps (FRAMOS-built
-`pyrealsense2` from `~/librealsense2/wrappers/python/`, `net_franky`,
-`PyGObject<3.52`, `pyspacemouse`, `dynamixel-sdk`).
+`operate/setup_workstation.sh` is the one-command setup: it builds `<repo>/.venv`
+(Python 3.12, uv), installs `requirements.txt` (lerobot v0.5.1), the robot extras,
+FRAMOS `pyrealsense2` (skipped with a warning if `~/librealsense2` is not built), the
+six packages with `--no-deps -e ... -C editable_mode=compat` and the repo root, checks
+that `franka_config` loads, then builds the SAIL and B-Spline venvs (`--no-baselines`
+skips those). It is safe to re-run; its header holds the uninstall list.
 
 ## Robot stack — `lerobot_robot_bimanual_franka`
 
@@ -228,9 +229,9 @@ editable_mode=compat` (`config/franka_config` first, then the repo root) plus th
   `impedance_mode="variable"`. Deployed to the NUC alongside the server, so it
   stays numpy-only with no *unguarded* package-relative imports — the one import
   it has (`torque_config`) uses the same relative/flat try-except the other NUC
-  modules use. Verify changes with `tests/check_osc_parity.py`, which diffs it
+  modules use. Verify changes with `tests/control_tests/check_osc_parity.py`, which diffs it
   against robosuite's real modules. `lambda_rcond` is pinned at 0.0 there and in
-  `tests/test_osc_stack.py`'s `make_session`, for the same reason
+  `tests/control_tests/test_osc_stack.py`'s `make_session`, for the same reason
   `_SIM_PARITY_KNOBS` exists — robosuite has no conditioning term, so a nonzero
   default would report it as a controller regression on every case.
 - [ee_goals.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/ee_goals.py)
@@ -468,11 +469,12 @@ groups every real/sim record, replay and compare entry point by purpose.
 | `viz/plot_dataset_coverage.py <file.hdf5>` | Coverage figure for one episode file: every EE path and orientation overlaid, each joint's span against the FR3 range, and joint angles over time | — |
 | `rollouts/results_json_to_hdf5.py` | Translate a legacy `results.json` / `sim_episode_*.json` run into `episodes.hdf5` / `sim_replay.hdf5` | — |
 | `sysid/multi-fast/utils/sysid/episode_hdf5.py <file>` | Describe and validate an episode HDF5 (the one layout every trajectory is stored in) | — |
-| `tests/check_reach_compare_offline.py` | The sim/real comparison against a synthesised sim record; no robot, no robosuite | — |
+| `tests/run_all.py [--layer <name>] [--list] [-v]` | Run every offline check under `tests/*_tests/`, one process each; skips with the reason when a need (lerobot, the multi-fast submodule, ...) is missing; exit 1 on any failure | — |
+| `tests/viz_tests/check_reach_compare_offline.py` | The sim/real comparison against a synthesised sim record; no robot, no robosuite | — |
 | `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` | Replay a recorded real episode in robosuite into `sim_replay.hdf5`: the real goals re-issued open loop (runs in `sysid/multi-fast/.venv`) | — |
 | `sysid/multi-fast/scripts/reach/rerun_policy_in_sim.py` | Re-run a `run_residual.py` reach episode in sim with the same FAST checkpoint, start joints and curve, closed loop, into `sim_replay.hdf5`; `plot_episodes.py` then compares | — |
-| `tests/check_osc_parity.py` | Diff `osc_torque_controller` against robosuite's real `osc.py` / `control_utils.py` | — |
-| `tests/check_osc_e2e.py` | Same, but through the whole `send_action` → server path | — |
+| `tests/control_tests/check_osc_parity.py` | Diff `osc_torque_controller` against robosuite's real `osc.py` / `control_utils.py` | — |
+| `tests/control_tests/check_osc_e2e.py` | Same, but through the whole `send_action` → server path | — |
 | `operate/check_osc_axes.py` | Move the arm one OSC axis at a time; reports commanded-vs-measured | EE |
 | `sysid/tune.py` | Match real to a sim reference: sweep gains/fudges/`friction_kc`, scored on per-step task response | EE |
 | `sysid/lerobot_to_hdf5.py` | Convert a recorded EE_POS LeRobot dataset into the `ee_pose` HDF5 multi-fast's `fit_sim_controller` fits against | — |
@@ -486,15 +488,15 @@ groups every real/sim record, replay and compare entry point by purpose.
 | `rollouts/baselines/sail_rollout.sh` | Roll a trained SAIL policy out at `--speed N` with the paper's hardware executor (rows due in time, a fitted spline tracked in pose and velocity, EAG); starts its policy server in `.venv-sail`. Both rollouts home to where the training demonstrations started | EE_POS |
 | `rollouts/baselines/bspline_rollout.sh` | Roll a trained B-Spline policy out with upstream's spline loop at `--speed N`; starts its server in `.venv-bspline` | EE_POS |
 | `policy/check_policy_server.py <sail\|bspline>` | Handshake + one synthetic inference against a running policy server; the preflight for a new checkpoint | — |
-| `tests/check_baseline_rollout_offline.py` | Both baseline loops against a fake arm and fake policy servers, plus the servers' request handling under a stubbed robomimic | — |
-| `tests/check_residual_executor_offline.py` | `run_residual.py`'s EE_POS-base executor against `reach_residual.py`'s own functions and a fake arm: chunk-relative targets, FAST's composition, one-step deltas, the delta-checkpoint refusal, `--rtc`'s timing | — |
+| `tests/rollouts_tests/check_baseline_rollout_offline.py` | Both baseline loops against a fake arm and fake policy servers, plus the servers' request handling under a stubbed robomimic | — |
+| `tests/rollouts_tests/check_residual_executor_offline.py` | `run_residual.py`'s EE_POS-base executor against `reach_residual.py`'s own functions and a fake arm: chunk-relative targets, FAST's composition, one-step deltas, the delta-checkpoint refusal, `--rtc`'s timing | — |
 | `policy/check_rtc_sampler.py --ckpt <pretrained_model> --dataset <run>/dataset` | A diffusion base's real-time-chunking sampler on its real checkpoint, without the arm: parity with the stock sampler, whether guidance (`--rtc-beta`) pulls a chunk toward the previous one, and the timing that sets `--rtc-delay` | — |
 | `viz/rollout_summary.py <task>` | Compare every method's rollouts recorded under one task | — |
 | `viz/package_real_eval.py <repo_id>` | The real comparison as one folder and zip: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP (any checkpoints), their charts, stats, per-episode 3D pages and labelled clips | — |
 | `operate/check_spacemouse.py` | Print raw SpaceMouse channels and the base-frame delta they become | — |
 | `operate/check_franka_gripper.py --arm <left\|right>` | Open/close one Franka Hand from the terminal and time each command; `--stack` goes through `FrankaGripper.move()` as `send_action` does, `--bench` runs a fixed timing sequence, `--watch` adds when the fingers actually moved | — |
 | `operate/measure_joint_friction.py` | Per-joint Coulomb/viscous friction; sets `torque.friction.coulomb_nm` | joint |
-| `operate/local_module_check.sh` | Editable-install + uninstall recipe for all six packages | — |
+| `operate/setup_workstation.sh` | One-command workstation setup: venv, pinned packages, extras, six editable packages, config check, baseline venvs (`--no-baselines`, `--dry-run`) | — |
 
 **The leader and the control mode are one decision, not two.**
 `operate/teleop_single_arm.py`'s `MODES` table is the only place they are paired:
@@ -653,17 +655,35 @@ connects cleanly and then does nothing.
 
 ## Tests
 
-`tests/` holds full-stack equivalence tests against robosuite's **actual**
-`OperationalSpaceController` class (mujoco and pylibfranka are stubbed; the real
-controller and the real `_ArmSession._compute_tau` run). No pytest needed:
+`python tests/run_all.py` runs every offline check (no arm, NUC, camera or GPU
+checkpoint) as its own process and ends with passed / failed / skipped. A check
+whose needs are missing is skipped with the reason, never passed; a
+`test_*.py` / `check_*.py` file not registered in `run_all.py` fails the run.
+Flags: `--layer <name>` (repeatable), `--list` (each check's needs and whether
+they are met), `-v`. No pytest needed. See [tests/README.md](tests/README.md).
+
+The checks sit one folder per layer: `repo_tests` (layout and doc links),
+`config_tests`, `control_tests`, `calibration_tests`, `policy_tests`,
+`rollouts_tests`, `sysid_tests`, `viz_tests`. Needs: the control parity checks
+and `test_osc_stack.py` load the `sysid/multi-fast` submodule's robosuite source;
+anything that imports `lerobot_robot_bimanual_franka` needs `lerobot` and `rpyc`
+(its `__init__` imports them, even for pure code); `config_tests`,
+`calibration_tests`, `policy_tests`, `sysid_tests/test_panda_traj.py`,
+`viz_tests/test_rollout_summary.py` and `repo_tests/check_layout.py` need only
+numpy, scipy, yaml and cv2.
+
+The equivalence tests in `tests/control_tests/` run against robosuite's
+**actual** `OperationalSpaceController` class (mujoco and pylibfranka are
+stubbed; the real controller and the real `_ArmSession._compute_tau` run). Each
+runs alone too:
 
 ```
-python tests/test_osc_stack.py         # send_action → goal → tau vs robosuite
-python tests/test_spacemouse_action.py # stick deflection → tau vs the sim policy
-python tests/test_grippers.py          # WSG MOVE coalescing + fault recovery (loopback fake)
+python tests/control_tests/test_osc_stack.py         # send_action → goal → tau vs robosuite
+python tests/control_tests/test_spacemouse_action.py # stick deflection → tau vs the sim policy
+python tests/control_tests/test_grippers.py          # WSG MOVE coalescing + fault recovery (loopback fake)
 ```
 
-Run these after touching `osc_torque_controller.py`, `bimanual_franka.py`,
+Run `control_tests` after touching `osc_torque_controller.py`, `bimanual_franka.py`,
 `pylibfranka_control.py`, `safety.py`, `wsg.py` or the SpaceMouse. They cover the
 gain remap, the delta envelope, the goal-orientation hold rule, both
 `uncouple_pos_ori` settings, the nullspace reference, the torque clamp/rate

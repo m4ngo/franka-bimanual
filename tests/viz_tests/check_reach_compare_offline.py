@@ -6,8 +6,8 @@ asserts the viz and the error summary report exactly the perturbation. Catches
 the three things that fail silently: a frame inversion, a sim trace clipped out
 of the scene, and animation frames mapped onto the wrong traces.
 
-  python tests/check_real_reach_offline.py -n 3 --out /tmp/fake_run
-  python tests/check_reach_compare_offline.py /tmp/fake_run
+  python tests/rollouts_tests/check_real_reach_offline.py -n 3 --out /tmp/fake_run
+  python tests/viz_tests/check_reach_compare_offline.py /tmp/fake_run
 """
 
 import argparse

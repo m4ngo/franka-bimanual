@@ -24,6 +24,7 @@ RIGHT_ARM_IP="$RIGHT_ROBOT_IP"
 LEFT_RPYC_PORT="$LEFT_PORT"
 RIGHT_RPYC_PORT="$RIGHT_PORT"
 mapfile -t CAMERA_IPS < <(cfg_cameras --field ip)
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMUX_SESSION="franka-control"
 READY_TIMEOUT=45
 
@@ -155,7 +156,7 @@ ok "Live view opened"
 
 printf "\n${C_GRN}READY.${C_RST} Next steps:\n"
 printf "  1. In each Chrome tab: Unlock + Enable FCI (green light on the arm).\n"
-printf "  2. Activate venv:   ${C_BLU}source ~/.venv/bin/activate${C_RST}\n"
+printf "  2. Activate venv:   ${C_BLU}source $REPO_ROOT/.venv/bin/activate${C_RST}\n"
 printf "  3. Run one of:      operate/teleop.sh, operate/record_data.sh, operate/rollout_policy.sh\n"
 printf "\n  Live view: ${C_BLU}Ctrl-A${C_RST} = local prefix (switch panes / detach with D).\n"
 printf "             ${C_BLU}Ctrl-B${C_RST} passes through to the remote controller's tmux.\n"

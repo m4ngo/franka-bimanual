@@ -5,7 +5,7 @@ Samples many episodes and asserts every waypoint is (a) clear of the worktable
 by the safety margin and (b) inside the arm's fast-reach radius. Run this before
 the arm ever moves, and again after touching config/reach.yaml.
 
-  python tests/check_reach_workspace.py --arm right -n 10000
+  python tests/rollouts_tests/check_reach_workspace.py --arm right -n 10000
 """
 
 import argparse

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Static check of the repository layout. Stdlib only; imports nothing from the repo.
 
-    python3 tests/check_layout.py
+    python3 tests/repo_tests/check_layout.py
 
 Runs from any folder, reads the tracked files (`git ls-files`) and lists every
 problem, then exits 1. Exit 0 means none. The checks:
@@ -35,7 +35,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 # Top-level folders of the layout.
 TOP_FOLDERS = ("robot", "operate", "config", "calibration", "policy", "rollouts", "sysid",
@@ -142,7 +142,7 @@ OLD_NAMES_LINE_OK = (
 # Whole files allowed to name old locations.
 OLD_NAMES_FILE_OK = {
     ".gitmodules": "git keeps the old submodule names here on purpose (existing clones' .git/modules)",
-    "tests/check_layout.py": "this file lists the old names",
+    "tests/repo_tests/check_layout.py": "this file lists the old names",
 }
 
 TOKEN = re.compile(r"[\w./~${}@:+=-]+")
@@ -274,8 +274,8 @@ def check_python(rel: str, text: str, stems: dict[str, set[str]]) -> None:
                 problem(rel, node.lineno, 3, f"import of old location {first!r}")
             elif first in stems and first not in STDLIB:
                 folders = stems[first]
-                if own_folder == "tests" and "tests" in folders:
-                    continue   # tests/ files import each other by bare name
+                if own_folder.startswith("tests/") and own_folder in folders:
+                    continue   # tests/ files import a sibling in their own folder by bare name
                 problem(rel, node.lineno, 3,
                         f"bare sibling import {first!r} (a tracked file {first}.py exists in "
                         f"{', '.join(sorted(folders))}); use the qualified import")

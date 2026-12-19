@@ -115,7 +115,7 @@ different process from the torque server and must resolve through the profile.
   `SingleArmRightConfig` extends
   `SingleArmFrankaConfig` and overrides only the profile-derived fields.
   A factory that parameterises the base class would be less duplicative, but
-  `SingleArmFrankaConfig` is what `tests/test_osc_stack.py`'s `make_robot` builds
+  `SingleArmFrankaConfig` is what `tests/control_tests/test_osc_stack.py`'s `make_robot` builds
   from, and CLAUDE.md is explicit that touching it is how thirteen parity tests
   go red with the controller untouched. Subclassing leaves it byte-identical.
   The subclass adds NO new dataclass fields, so
@@ -272,9 +272,9 @@ and drops any other port):
 
 ## Verification state
 
-    tests/test_osc_stack.py         56/56 passed
-    tests/test_spacemouse_action.py 15/15 passed
-    tests/test_grippers.py           8/8 passed
+    tests/control_tests/test_osc_stack.py         56/56 passed
+    tests/control_tests/test_spacemouse_action.py 15/15 passed
+    tests/control_tests/test_grippers.py           8/8 passed
 
 Verified: profile resolution both rigs, plugin dispatch to `SingleArmRight`,
 left profile unchanged, pylibfranka imports clean on mario without

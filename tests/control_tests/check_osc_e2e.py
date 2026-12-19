@@ -10,8 +10,8 @@ scaling, the gains remap, the goal-orientation rule) as well as run_controller.
 mujoco is stubbed: Controller.update() is overridden to inject the real robot
 state, so no simulator is ever touched.
 
-    python tests/check_osc_e2e.py            # synthetic states
-    python tests/check_osc_e2e.py --live     # pull one state off the arm
+    python tests/control_tests/check_osc_e2e.py            # synthetic states
+    python tests/control_tests/check_osc_e2e.py --live     # pull one state off the arm
 """
 
 from __future__ import annotations

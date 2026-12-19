@@ -62,7 +62,9 @@ Important folders on the workstation
 	- `~/franka_ws/operate` contains the scripts used to record, teleop, replay, bring up the rig and deploy the NUC servers; `rollouts/`, `policy/` and `viz/` hold the rollout, training and plotting scripts
 
 ## Quick start with scripts
-Before running any scripts, ensure you have the right environment activated: `source ~/.venv/bin/activate`
+First time on a fresh checkout: run `operate/setup_workstation.sh`. It builds `~/franka_ws/.venv` and the baseline venvs.
+
+Before running any scripts, ensure you have the right environment activated: `source ~/franka_ws/.venv/bin/activate`
 
 Teleop
 - Before even running teleop, if its the first time running teleop after turning on the robots, you may need to calibrate the GELLOs
@@ -192,7 +194,6 @@ teleop
 The repo layout changed (folders `robot/`, `operate/`, `policy/`, `rollouts/`, `viz/`, `calibration/`, `sysid/multi-fast`). After pulling it on deepblue:
 - `git submodule sync && git submodule update --init` (the submodules now live at `policy/sail`, `policy/bspline_policy` and `sysid/multi-fast`)
 - remove the old empty `multi-fast/` and `baselines/` folders if git left them behind
-- re-run the install recipe: `operate/local_module_check.sh`
-- rebuild `.venv-sail` and `.venv-bspline`: `policy/setup_baseline_envs.sh`
+- rebuild the environments: `operate/setup_workstation.sh` (also rebuilds `.venv-sail` and `.venv-bspline`)
 - rebuild `sysid/multi-fast/.venv` the way multi-fast builds it (see its own README)
 - re-run `operate/deploy_nuc_server.sh mario` and `operate/deploy_nuc_server.sh luigi`, since the NUCs run their own copy of the server code

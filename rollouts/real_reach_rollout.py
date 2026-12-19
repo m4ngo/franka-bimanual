@@ -2,7 +2,7 @@
 """Run the reach task on the real right FR3 under the analytic base policy.
 
 Phase 2: base policy only, EE_DELTA, orientation off. No residual, no reward.
-Verify offline first -- tests/check_real_reach_offline.py exercises the same
+Verify offline first -- tests/rollouts_tests/check_real_reach_offline.py exercises the same
 code path against a fake arm.
 
   python rollouts/real_reach_rollout.py --episodes 5

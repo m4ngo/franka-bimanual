@@ -54,8 +54,8 @@ config/reach.yaml
 config/franka_config/franka_config/_loader.py          (+"reach" in _SECTIONS)
 robot/lerobot_robot_bimanual_franka/.../real_reach.py
 robot/lerobot_robot_bimanual_franka/.../real_reach_geometry.py
-tests/check_reach_workspace.py
-tests/check_real_reach_offline.py
+tests/rollouts_tests/check_reach_workspace.py
+tests/rollouts_tests/check_real_reach_offline.py
 rollouts/real_reach_rollout.py
 ```
 
@@ -147,8 +147,8 @@ plant.
   `base_policy`.
 - `real_reach_geometry.py` — bounds, derived floor, `sample_episode`.
 - `real_reach.py` — `RealReach` + `_RobotView`.
-- `tests/check_reach_workspace.py` — offline sampler validation.
-- `tests/check_real_reach_offline.py` — real base policy vs fake arm.
+- `tests/rollouts_tests/check_reach_workspace.py` — offline sampler validation.
+- `tests/rollouts_tests/check_real_reach_offline.py` — real base policy vs fake arm.
 - `rollouts/real_reach_rollout.py` — the hardware driver (`--dry-run` available).
 - `viz/plot_episodes.py` — animated HTML per episode, written by the
   rollout and re-renderable offline from a run's `episodes.hdf5`. Modelled on
@@ -158,7 +158,7 @@ plant.
 - `robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/reach_record.py` — the episode record, shared by
   the rollout and the offline harness so both emit the same artifact (the
   episode HDF5 layout, see `EPISODE_HDF5.md`).
-- `tests/check_reach_compare_offline.py` — the sim/real comparison against a
+- `tests/viz_tests/check_reach_compare_offline.py` — the sim/real comparison against a
   synthesised sim record; no robot, no robosuite.
 - `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` — the sim side. Runs in
   `sysid/multi-fast/.venv`.
@@ -417,8 +417,8 @@ every shipped plant leaves unlimited.
 ## 8. Reproduce the checks
 
 ```
-python tests/check_reach_workspace.py --arm right -n 20000
-python tests/check_real_reach_offline.py -n 50
+python tests/rollouts_tests/check_reach_workspace.py --arm right -n 20000
+python tests/rollouts_tests/check_real_reach_offline.py -n 50
 python -m franka_config dump world
 ```
 
