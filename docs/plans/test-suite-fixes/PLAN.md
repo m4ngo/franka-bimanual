@@ -95,9 +95,12 @@ skipping the validation.
   source in `sysid/multi-fast` and fixes the harness. It must not change
   `osc_torque_controller.py`, `pylibfranka_control.py` or `config/control.yaml`; if the cause
   is a real controller divergence, it reports to the sub-lead, which tells the lead.
-- Add a negative trial: after the equivalence trials, run one trial with our side's
-  `kp` scaled by 1.01 and require it to report a mismatch; if it does not, the check fails
-  ("check is insensitive"). This proves the check can fail when the controller changes.
+- Add a negative trial: after the equivalence trials, one fixed trial (its own
+  `np.random.default_rng` seed for the state; `dpos_n = [0.5, -0.5, 0.5]`,
+  `drot_n = [0.3, 0.3, -0.3]`, `a_kp = a_kd = 0`, so kp is 150, well under the clip) with
+  our side's `kp` scaled by 1.01, via a new `our_pipeline(..., kp_scale=1.0)` parameter
+  applied to `kp` after `resolve_gains`. It must report a mismatch; if it does not, the check
+  fails ("check is insensitive"). This proves the check can fail when the controller changes.
 - When the negative trial mismatches as required, print the line `NEGATIVE TRIAL DETECTED`;
   otherwise print `NEGATIVE TRIAL NOT DETECTED: check is insensitive` and fail. The
   negative trial is never added to the equivalence `fails` list.
@@ -108,7 +111,7 @@ skipping the validation.
 
 - Convention, documented in `tests/README.md`: a check that skips exits with code **77**
   and prints one line per reason, each starting `SKIP: `. `run_all.py` maps exit 77 to SKIP
-  and uses those lines as the skip reason (first 3 lines, joined with `; `; if none, the
+  (so `run_entry` returns a PASS/FAIL/SKIP outcome, not a bool) and uses those lines as the skip reason (first 3 lines, joined with `; `; if none, the
   reason is `the check reported a skip`). Any other non-zero code stays FAIL.
 - `tests/control_tests/test_osc_stack.py` `main()`: a test returning a string starting
   `skipped:` is counted as skipped, not passed. The summary reads
@@ -227,7 +230,7 @@ Run on this machine with `.venv/bin/python` after S0:
    and `NEGATIVE TRIAL DETECTED`, exits 0.
 3. `.venv/bin/python tests/control_tests/test_osc_stack.py` exits 0 with the multi-fast
    `cfg/` present. Then temporarily rename `sysid/multi-fast/cfg/fast_default.yaml` (robosuite
-   stays present) so `_sim_controller_block` returns None: it prints `2 skipped` and exits 77,
+   stays present) so `_sim_controller_block` returns None: it reports the tests that return `skipped:` as skipped and exits 77,
    and
    `.venv/bin/python tests/run_all.py --layer control` reports it as SKIP with that reason.
    Restore the file afterwards.
@@ -285,6 +288,10 @@ Run on this machine with `.venv/bin/python` after S0:
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| R | minor | Negative trial does not name the trial or how the kp scale is injected. | upheld | Fixed trial with nonzero deltas and kp 150; `kp_scale` parameter on `our_pipeline`. |
+| R | minor | Validation 3 fixes the skip count at 2. | upheld | Reworded to "the tests that return `skipped:`". |
+| R | minor | `run_entry` needs a three-way outcome. | upheld | Stated in S3. |
+| R | minor | A partial skip makes the whole of `test_osc_stack.py` one SKIP. | declined | Intended (S3, Decision 3); the reason gives the count. |
 
 ## Prior Work
 
