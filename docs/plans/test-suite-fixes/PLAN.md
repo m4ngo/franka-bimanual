@@ -346,5 +346,7 @@ Session id = the `thread_id` of a `codex exec` lane, so remediation can resume i
 
 ## Log
 
+Ready check 2026-12-19: hub and machine service answer (`session list`); Claude CLI 2.1.353 installed and running this lead; Codex not used; 930 GB free for the S0 venv and submodule. Ready.
+
 Free-form running notes: deviations discovered mid-implementation, scope events,
 anything a future session needs that fits nowhere above.
