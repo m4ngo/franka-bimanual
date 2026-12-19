@@ -1,6 +1,6 @@
 ---
 slug: workstation-setup
-status: planning   # planning | ready-for-review | approved | implementing | verifying | done
+status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -12,11 +12,6 @@ the north star this plan serves. Goal and Constraints live there, not here.
 **Map:** `MAP.md` and `docs/maps/python-environments.md`.
 
 ## Open Questions
-
-### Q2: Does the command also build the SAIL and B-Spline venvs?
-- **Context:** `policy/setup_baseline_envs.sh` builds them (Python 3.11, cu128 torch, GPU check, submodules, pytorch3d build). Heavy and needs a GPU.
-- **Options:** never (separate command, as today); opt-in flag that calls the existing script; always.
-- **Recommendation:** opt-in flag.
 
 ## Watch List
 
@@ -35,10 +30,115 @@ the north star this plan serves. Goal and Constraints live there, not here.
 | 7 | `.gitignore` gains `/.venv*/`; today neither `.venv` nor `.venv-sail`/`.venv-bspline` is ignored (`git check-ignore` finds nothing). | IDEA.md constraint: never commit environments. | defaulted |
 | 8 | The workstation venv is `<repo>/.venv` (`~/franka_ws/.venv`). Doc hints saying `~/.venv` (`CLAUDE.md:20`, `README.md:65`, `operate/bringup.sh:158`) are corrected. | Code already uses it (`policy/interpreters.py:30`, tillicum scripts). | user |
 | 6 | No overlap with other live threads: the test-suite and output-folder threads do not touch setup or the venv. | `session leads` look at PLAN.md creation. | defaulted |
+| 9 | The command always builds the SAIL and B-Spline venvs too, after the workstation venv is built and checked, by calling `policy/setup_baseline_envs.sh all`. | User picked "Always" over an opt-in flag. | user |
+| 10 | `--no-baselines` skips the baseline step (an escape hatch for a machine with no GPU or no network to GitHub); the default is to build them. Before building, the command initialises the `policy/sail` and `policy/bspline_policy` submodules if they are empty, since the baseline script needs them and does not fetch them. | Keeps "always" as the default without making setup unusable on a machine that cannot build them. | defaulted |
+| 11 | A baseline failure does not undo the workstation venv: the command prints which step failed and exits non-zero, and the summary says the workstation venv is ready. | The rig venv is the one every script needs. | defaulted |
+| 12 | `--dry-run` prints every step it would run, in order, and runs none; an offline test checks that output. | Lets the order and the FRAMOS skip be checked on any machine without multi-GB installs. | defaulted |
 
 ## Spec
 
-(Grows as decisions land.)
+### S1. `operate/setup_workstation.sh` (new, executable, bash, `set -euo pipefail`)
+
+Usage: `operate/setup_workstation.sh [--no-baselines] [--dry-run] [--help]`. Unknown
+argument: usage to stderr, exit 2. Runs from any folder; `REPO_ROOT` is resolved from the
+script's own path (never `~/franka_ws` hardcoded). Uses only bash, coreutils, git and uv.
+
+Steps, in this order. Each prints a `== <step>` header first.
+
+1. **Preflight.** `uv` on PATH, else print the install link and exit 1. `git` on PATH.
+2. **Venv.** `VENV="$REPO_ROOT/.venv"`. If `$VENV/bin/python` exists, reuse it (say so);
+   if it exists but is not Python 3.12, print that and the fix (`rm -rf $VENV`) and exit 1.
+   Otherwise `uv venv --python 3.12 "$VENV"`. Every later install passes
+   `--python "$VENV/bin/python"`; the script never relies on an activated venv.
+3. **Pinned packages.** `uv pip install -r "$REPO_ROOT/requirements.txt"`. This is what
+   installs lerobot v0.5.1 (`requirements.txt:57`). Never install the repo root with its
+   dependencies (`pyproject.toml:185` points `openpi-client` at a missing `../openpi`).
+4. **Robot extras.** `uv pip install net_franky "PyGObject<3.52" pyspacemouse dynamixel-sdk`
+   (the list from `local_module_check.sh:7`).
+5. **FRAMOS pyrealsense2.** If `$HOME/librealsense2/wrappers/python/` exists and holds a
+   build (a `pyproject.toml` or `setup.py` there; the check is that file), run
+   `uv pip install --no-build-isolation $HOME/librealsense2/wrappers/python/`. Otherwise
+   print a `WARNING:` line saying the FRAMOS cameras will not work until
+   `~/librealsense2` is built and this command is re-run, record the skip for the summary,
+   and carry on. An install that is attempted and fails is a failure, not a skip.
+   `LIBREALSENSE_DIR` overrides `$HOME/librealsense2`.
+6. **Local packages.** `uv pip install --no-deps -e <dir> -C editable_mode=compat` for, in
+   order: `config/franka_config`, `robot/lerobot_camera_arv`, `robot/lerobot_camera_framos`,
+   `robot/lerobot_robot_bimanual_franka`, `robot/lerobot_teleoperator_gello`,
+   `robot/lerobot_teleoperator_spacemouse`. Then `uv pip install --no-deps -e "$REPO_ROOT"`
+   **without** compat mode (keep the reason from `local_module_check.sh:17-20` as a comment).
+7. **System libraries.** Non-fatal: `"$VENV/bin/python" -c "import gi; gi.require_version('Aravis', '0.8')"`;
+   on failure print a `WARNING:` that the ARV cameras need the system Aravis / GObject
+   introspection packages (name the apt packages `gir1.2-aravis-0.8` and `libgirepository1.0-dev`),
+   without installing anything.
+8. **Config check.** `"$VENV/bin/python" -m franka_config get control.rates.control_fps`
+   must succeed and print the rate; failure exits 1.
+9. **Baselines** (skipped with `--no-baselines`). If `policy/sail` or `policy/bspline_policy`
+   has no files, `git -C "$REPO_ROOT" submodule update --init policy/sail policy/bspline_policy`.
+   Then `"$REPO_ROOT/policy/setup_baseline_envs.sh" all`. Its failure is reported (step 10)
+   and makes the exit status 1; it does not remove or alter `.venv`.
+10. **Summary.** One line per step: done, skipped (with why) or failed. Ends with
+    `Workstation venv ready: source <REPO_ROOT>/.venv/bin/activate` when steps 1-8 passed.
+
+Re-running is safe: every step is repeated, an existing `.venv` is reused.
+
+`--dry-run`: print each step's header and the exact commands it would run (including
+which branch of step 5 and step 9 applies on this machine), run nothing that installs or
+creates (checks such as "does the venv exist" and "does the FRAMOS folder exist" still run),
+exit 0.
+
+The header comment carries what `local_module_check.sh` held that is not a step: the
+uninstall command list and the multi-fast 3.11 `.pth` recipe (`local_module_check.sh:23-29`).
+
+### S2. Remove `operate/local_module_check.sh`
+
+`git rm` it. Update every live mention to `operate/setup_workstation.sh`: `CLAUDE.md:172`
+(the "Setup commands live in" paragraph, rewritten to describe the new command in two or
+three sentences), the `CLAUDE.md:497` table row, `README.md:193`, `config/README.md:27`.
+Leave `docs/plans/**` and `docs/maps/**` (history).
+
+### S3. One venv location in docs
+
+`<repo>/.venv` everywhere: `CLAUDE.md:20` (`venv at ~/franka_ws/.venv`), `README.md:65`
+(`source ~/franka_ws/.venv/bin/activate`), and the printed hint in `operate/bringup.sh:158`
+(resolve the repo root from the script path rather than printing `~/.venv`). README's
+"After updating deepblue" list: replace the `local_module_check.sh` and
+`setup_baseline_envs.sh` lines with one line running `operate/setup_workstation.sh`.
+Add `operate/setup_workstation.sh` to README's quick start as the first-time setup step.
+
+### S4. `.gitignore`
+
+Add `/.venv*/` (covers `.venv`, `.venv-sail`, `.venv-bspline`) with a one-line comment.
+
+### S5. Offline test `tests/check_setup_workstation.py`
+
+Stdlib only, no network. Runs the script with `--dry-run` with `HOME` and
+`LIBREALSENSE_DIR` pointed at temp folders and checks:
+- exit 0, steps appear in the S1 order;
+- with no FRAMOS folder: a `WARNING:` about FRAMOS and no pyrealsense2 install command;
+  with a fake `wrappers/python/setup.py`: the install command appears;
+- with `--no-baselines`: no `setup_baseline_envs.sh` command; without it: it appears;
+- no install command installs the repo root without `--no-deps`;
+- `--bogus` exits 2.
+Prints each check and exits 1 on any failure.
+
+### Non-goals
+
+Building librealsense2, installing apt packages, setting up the NUCs, building
+`sysid/multi-fast/.venv`, changing pins, changing `setup_baseline_envs.sh` or the Dockerfile.
+
+### Validation
+
+- `bash -n operate/setup_workstation.sh`
+- `python3 tests/check_setup_workstation.py`
+- `python3 tests/check_layout.py`
+- `python3 tests/check_doc_refs.py`
+- `operate/setup_workstation.sh --dry-run` and `--dry-run --no-baselines` read correctly.
+- `git check-ignore .venv/x .venv-sail/x .venv-bspline/x` prints all three.
+- `grep -rn "local_module_check\|~/\.venv" --exclude-dir=docs --exclude-dir=.git .` finds nothing.
+- Where network and disk allow, a real `operate/setup_workstation.sh --no-baselines` in a
+  throwaway checkout reaches step 8 and prints the control rate (a FRAMOS skip is expected
+  on a machine without `~/librealsense2`).
 
 ## Accepted Risks
 
@@ -47,9 +147,20 @@ the north star this plan serves. Goal and Constraints live there, not here.
 
 ## Review Rounds
 
+### Round 1 — 2026-12-19
+
+**Lanes:** claude (both lenses, one reviewer); cross-family: no.
+
+**Changed since Round N-1:** n/a (first round — whole Spec in scope)
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+
 ## Implementation Tasks
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
 
 ## Log
+
+- 2026-12-19: overlap look before review. "One test suite for every layer" (8d23c868b98b) regroups `tests/`; this plan only adds one new file there (`tests/check_setup_workstation.py`), so whichever merges second moves or keeps it. Told that lead; not an overlap for the user.
