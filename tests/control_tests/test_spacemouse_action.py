@@ -6,7 +6,7 @@ normalized +/-1 policy action, both channels share one device->base rotation,
 and the resulting goal pose matches what robosuite's set_goal builds from the
 equivalent normalized action.
 
-    python tests/test_spacemouse_action.py
+    python tests/control_tests/test_spacemouse_action.py
 """
 
 from __future__ import annotations

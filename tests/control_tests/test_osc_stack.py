@@ -20,7 +20,7 @@ a RobotState-shaped object and a model).
 
 Run standalone (no pytest needed):
 
-    python tests/test_osc_stack.py
+    python tests/control_tests/test_osc_stack.py
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from scipy.spatial.transform import Rotation
 
 from sysid.multifast import MULTIFAST_DIR
 
-_REPO = Path(__file__).resolve().parents[1]
+_REPO = Path(__file__).resolve().parents[2]
 _RS = str(MULTIFAST_DIR / "robosuite" / "robosuite")
 
 
@@ -108,7 +108,7 @@ from lerobot_robot_bimanual_franka.osc_torque_controller import (  # noqa: E402
     DELTA_POS_MAX, DELTA_ROT_MAX, KP_EXP_SCALE, KP_LIMITS,
     OSCTorqueController, resolve_gains,
 )
-import _panda_plant as sim_dynamics  # noqa: E402  test fixture, see tests/_panda_plant.py
+import _panda_plant as sim_dynamics  # noqa: E402  test fixture, see tests/control_tests/_panda_plant.py
 from lerobot_robot_bimanual_franka import franka_process as _fp  # noqa: E402
 from lerobot_robot_bimanual_franka import osc_torque_controller as _osc_ctrl_mod  # noqa: E402
 

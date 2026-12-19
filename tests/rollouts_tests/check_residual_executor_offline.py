@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """run_residual.py's executor for an EE_POS or CHUNK_RELATIVE base, off the arm.
 
-    python tests/check_residual_executor_offline.py
+    python tests/rollouts_tests/check_residual_executor_offline.py
 
 The runner executes a LeRobot base the way reach_residual.py executes the
 analytic reach base: absolute targets taken relative to the chunk anchor, the

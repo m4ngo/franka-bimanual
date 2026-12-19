@@ -1,7 +1,7 @@
 """One episode's on-disk record, for a reach curve or a dataset trajectory.
 
 Shared by `rollouts/real_reach_rollout.py`, `rollouts/real_trajectory_rollout.py`
-and `tests/check_real_reach_offline.py`, so every producer emits the same
+and `tests/rollouts_tests/check_real_reach_offline.py`, so every producer emits the same
 episode and the sim replay and the figure consume one layout: the episode HDF5
 described in EPISODE_HDF5.md (sysid/multi-fast/utils/sysid/episode_hdf5.py).
 
