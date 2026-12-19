@@ -222,7 +222,7 @@ Filled by Stage 3. One row per worker brief.
 |---|-----------|--------------------|------|-----------|------------|--------|
 | T1 | Move existing checks into layer folders; path fixes (S1, S3) | tests/ moves, path text in listed docs/comments, config/control.yaml:38 | standard (claude) | wc-8d23c868b98b-worker | check_layout, py_compile, Validation 7, 8 | done |
 | T2 | New tests per layer (S4) | new files under tests/{config,calibration,policy,sysid}_tests, viz_tests/test_rollout_summary.py | standard (claude) | wc-8d23c868b98b-worker-2 | py_compile; run what imports here | done |
-| T3 | Runner run_all.py, tests/README.md, CLAUDE.md Tests section, ENTRYPOINTS rows (S2, S5) | tests/run_all.py, tests/README.md, CLAUDE.md, ENTRYPOINTS.md | standard (claude) | | Validation 2-6 | pending (after T1, T2) |
+| T3 | Runner run_all.py, tests/README.md, CLAUDE.md Tests section, ENTRYPOINTS rows (S2, S5) | tests/run_all.py, tests/README.md, CLAUDE.md, ENTRYPOINTS.md | standard (claude) | wc-8d23c868b98b-worker | Validation 2-6 | in_progress |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
 
