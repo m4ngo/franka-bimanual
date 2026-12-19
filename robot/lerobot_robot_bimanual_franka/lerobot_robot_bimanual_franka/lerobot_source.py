@@ -20,14 +20,40 @@ GRIPPER, KP, KD = 7, 8, 9
 _DELTA_MAX_NORM = 0.10
 _ABS_MIN_NORM = 0.15
 
-_SEARCH_DIRS = (Path.home() / "franka_data", Path.home() / ".cache/huggingface/lerobot")
+def _data_root() -> Path | None:
+    """The data root, or None when neither FRANKA_DATA_ROOT nor franka_config gives one.
+    Resolved when a lookup runs, never at import."""
+    try:
+        from runs import data_root
+        return data_root()
+    except (ImportError, RuntimeError):
+        return None
+
+
+def _newest_recording(root: Path, spec: str) -> Path | None:
+    """Newest `<root>/recordings/<dataset segment>/*/dataset` holding meta/info.json,
+    by the timestamp in the run folder's name (any label: record, replay, filter, strip)."""
+    from runs import dataset_segment
+    runs_dir = root / "recordings" / dataset_segment(spec)
+    found = [d for d in runs_dir.glob("*/dataset") if (d / "meta" / "info.json").is_file()]
+    return max(found, key=lambda d: d.parent.name) if found else None
 
 
 def resolve_root(spec: str) -> Path:
-    """Dataset root from a path or a repo id, without touching the network."""
+    """Dataset root from a path or a repo id, without touching the network.
+
+    An explicit path wins; then the newest recording of that repo id under the data
+    root; then `<data root>/<spec>` and the HuggingFace cache.
+    """
+    data_root = _data_root()
+    hf_cache = Path.home() / ".cache/huggingface/lerobot"
+    search_dirs = [d for d in (data_root, hf_cache) if d is not None]
     candidates = [Path(spec).expanduser()]
-    candidates += [d / spec for d in _SEARCH_DIRS]
-    candidates += [d / spec.split("/")[-1] for d in _SEARCH_DIRS]
+    recorded = _newest_recording(data_root, spec) if data_root is not None else None
+    if recorded is not None:
+        candidates.append(recorded)
+    candidates += [d / spec for d in search_dirs]
+    candidates += [d / spec.split("/")[-1] for d in search_dirs]
     for path in candidates:
         if (path / "meta" / "info.json").is_file():
             return path.resolve()
@@ -100,3 +126,45 @@ def check_action_space(actions: np.ndarray) -> None:
             f"{float(np.max(np.linalg.norm(actions[:, POS], axis=1))):.3f} m); record "
             "with EE_POS instead, or relabel with rollouts/replay_dataset.py --mode ee_pose."
         )
+
+
+class DatasetRun:
+    """The run folder for a dataset written by a replay, filter or strip script.
+
+    With no explicit target (`explicit_root=None`) the run is
+    `recordings/<repo id>/<ts>-<label>/` and the dataset goes in its `dataset/`
+    subfolder; `root` is that path, which LeRobot must create itself. An explicit
+    target keeps winning: the folder it names gets a nested-rule manifest, written by
+    `attach()` once the dataset exists (LeRobot refuses a root that already exists).
+    Use as a context manager so the run ends `done`, `failed` or `interrupted`.
+    """
+
+    def __init__(self, label: str, repo_id: str, explicit_root=None, *, moves_arm: bool,
+                 inputs=(), output_args=(), data_root=None):
+        import runs
+        self._runs = runs
+        self.label, self.repo_id = label, repo_id
+        self.moves_arm, self.inputs = moves_arm, list(inputs)
+        self.output_args = list(output_args)
+        self.run = None
+        self.explicit = Path(explicit_root).expanduser() if explicit_root else None
+        if self.explicit is None:
+            self.run = runs.new_run("recordings", repo_id, label, moves_arm=moves_arm,
+                                    inputs=self.inputs, output_args=self.output_args,
+                                    root=data_root)
+        self.root = self.explicit if self.explicit else self.run.path / "dataset"
+
+    def attach(self) -> None:
+        """Write the manifest into an explicit target, after the dataset was created."""
+        if self.explicit is not None and self.run is None:
+            self.run = self._runs.attach_run(
+                self.explicit, "recordings", self.label, dataset=self.repo_id,
+                moves_arm=self.moves_arm, inputs=self.inputs, output_args=self.output_args)
+
+    def __enter__(self) -> "DatasetRun":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        if self.run is not None:
+            return self.run.__exit__(exc_type, exc, tb)
+        return False
