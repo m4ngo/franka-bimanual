@@ -187,5 +187,5 @@ lerobot = { git = "https://github.com/huggingface/lerobot.git", rev = "v0.5.1" }
 
 [tool.setuptools.packages.find]
 namespaces = false
-include = ["operate*", "calibration*", "policy*", "rollouts*", "sysid*", "viz*"]
+include = ["operate*", "calibration*", "policy*", "rollouts*", "sysid*", "viz*", "runs*"]
 exclude = ["policy.sail*", "policy.bspline_policy*", "sysid.multi-fast*"]

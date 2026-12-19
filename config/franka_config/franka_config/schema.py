@@ -361,6 +361,11 @@ def control(path: str, default: Any = ...) -> Any:
     return get(f"control.{path}", default)
 
 
+def data_root() -> Path:
+    """Where datasets, rollouts, policies and every run folder live (`~` expanded)."""
+    return Path(str(get("paths.data_root"))).expanduser()
+
+
 @lru_cache(maxsize=1)
 def control_fps() -> int:
     return int(get("control.rates.control_fps"))
