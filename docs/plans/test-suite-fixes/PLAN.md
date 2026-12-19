@@ -10,15 +10,6 @@ created: 2026-12-19
 
 ## Open Questions
 
-### Q1: SpaceMouse scale: keep 0.03 m / 0.1 rad per step, or restore 0.05 / 0.5?
-- **Context:** commit 6bc2186 (2026-10-02) lowered `config/teleop.yaml` `translation_scale`
-  0.05 -> 0.03 and `rotation_scale` 0.5 -> 0.1. The yaml comment, CLAUDE.md, `spacemouse.py`
-  and three tests in `tests/control_tests/test_spacemouse_action.py` still say full deflection
-  equals one normalized policy action (`control.yaml` delta max 0.05 / 0.5).
-- **Options:** keep the lower values and make tests/docs read the scale from config and
-  require it to be at most the delta max; or restore 0.05 / 0.5 (arm moves faster under teleop).
-- **Recommendation:** keep, since operators have used the lower values for months.
-
 ### Q2: Where do the checks run for build verification?
 - **Context:** this machine has no project venv and empty submodules, so the control,
   rollouts and sysid checks all skip here. The torque-check fix (`initial_joint` on the
@@ -57,10 +48,13 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 5 | Coverage tests for `leading_trim` and `policy/common` are added with full-venv + submodule needs, so they skip elsewhere and run on the workstation. | They import the robot package and multi-fast at module top. | defaulted |
 | 6 | Parallel runs keep the `after` ordering and one shared tmp dir; checks with fixed ports run one at a time. Default worker count is the CPU count; `--jobs 1` gives the old serial run. | Same results as serial; avoids the ZMQ port clash. | defaulted |
 | 7 | Register `tests/check_setup_workstation.py` in `run_all.py`. | An unregistered check file is meant to fail the run. | defaulted |
+| 8 | Keep the SpaceMouse at 0.03 m / 0.1 rad per step at full stick. Tests and docs read the scale from config and require it to be at most `torque.delta.pos_max_m` / `rot_max_rad`; the "equals one policy action" claim is reworded in teleop.yaml, CLAUDE.md and spacemouse.py. | User chose the slower teleop feel used since 6bc2186. | user |
 
 ## Spec
 
 To be written once the open questions are settled.
+
+- **SpaceMouse (Decision 8):** `config/teleop.yaml` keeps 0.03 / 0.1. The three failing tests in `tests/control_tests/test_spacemouse_action.py` compute expected values from the configured scale and assert scale <= delta max.
 
 ## Accepted Risks
 
