@@ -45,7 +45,8 @@ case "$1" in
             policy/training/lerobot_train_recipe.py config/*.yaml \
             policy/lerobot_inference.py policy/dp_bridge/__init__.py \
             policy/dp_bridge/policy_server.py rollouts/libero_sim/__init__.py \
-            rollouts/libero_sim/sim_env.py policy/_wait_policy_server.py "$stage/")
+            rollouts/libero_sim/sim_env.py policy/_wait_policy_server.py \
+            sysid/__init__.py sysid/multifast.py "$stage/")
         # The EE-state step and what it imports, under an empty package: the real
         # __init__ loads the robot driver, which needs rpyc, and the image has none.
         mkdir -p "$stage/lerobot_robot_bimanual_franka" "$stage/franka_config"
