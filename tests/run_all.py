@@ -56,7 +56,7 @@ class Entry:
     args: list = field(default_factory=list)  # "{tmp}" is the shared temp dir
     timeout: int = DEFAULT_TIMEOUT
     interpreter: str | None = None  # path relative to the repo; None = sys.executable
-    after: str | None = None  # "layer/file" that must pass first
+    after: str | None = None  # "layer/file" without .py that must pass first
 
     @property
     def key(self) -> str:
@@ -97,7 +97,7 @@ REGISTRY = [
     Entry("sysid", "test_panda_traj.py", mod("numpy")),
     Entry("viz", "check_reach_compare_offline.py",
           SUBMODULE + ROBOT_PKG + mod("plotly", "h5py"), args=["{tmp}"],
-          after="rollouts/check_real_reach_offline.py"),
+          after="rollouts/check_real_reach_offline"),
     Entry("viz", "test_rollout_summary.py", mod("numpy", "cv2")),
 ]
 
@@ -259,7 +259,7 @@ def main() -> int:
     def execute(e: Entry, report: bool = True) -> None:
         why = missing_need(e, found) if e.key not in results else None
         if why is None and e.after:
-            pre = byfile[e.after]
+            pre = byfile[e.after + ".py"]
             if pre.key not in results:
                 execute(pre, report=False)
             if results[pre.key] != "PASS":
