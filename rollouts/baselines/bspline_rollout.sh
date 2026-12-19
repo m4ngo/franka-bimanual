@@ -3,17 +3,17 @@
 # Roll a trained B-Spline Policy out on the arm.
 #
 # Two processes: the policy lives in its own venv (.venv-bspline, made by
-# scripts/setup_baseline_envs.sh) which cannot coexist with this workspace's,
+# policy/setup_baseline_envs.sh) which cannot coexist with this workspace's,
 # so it runs behind ZMQ. With --start-server this script launches
-# baselines/bspline_bridge/policy_server.py, which subclasses upstream's own
+# policy/bspline_bridge/policy_server.py, which subclasses upstream's own
 # server to add the meta handshake and changes nothing else -- upstream is a
 # submodule and stays unedited. $BSPLINE_PYTHON overrides which interpreter
-# runs the server (baselines/interpreters.py).
+# runs the server (policy/interpreters.py).
 #
 # The server returns spline PARAMETERS, so this side owns the clock and no
 # per-tick round trip lands between the state read and the goal write.
 #
-#   ./scripts/bspline_rollout.sh --start-server --ckpt ~/franka_data/bsp/latest.ckpt \
+#   ./rollouts/baselines/bspline_rollout.sh --start-server --ckpt ~/franka_data/bsp/latest.ckpt \
 #       --rig=single_arm_right --speed 2 --num-episodes 10
 #
 # Everything not consumed below is passed through to the python entrypoint.
@@ -23,11 +23,11 @@ set -euo pipefail
 # is $!, which is what cleanup() below kills. Without it the server's
 # python child survives the trap.
 set -m
-source "$(dirname "$0")/_config.sh"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$REPO_ROOT/operate/_config.sh"
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="$(cfg policy.baselines.zmq.bspline_port)"
-SERVER="$REPO_ROOT/baselines/bspline_bridge/policy_server.py"
+SERVER="$REPO_ROOT/policy/bspline_bridge/policy_server.py"
 
 START_SERVER=0
 CKPT=""
@@ -62,18 +62,18 @@ trap cleanup EXIT INT TERM
 
 if [[ "$START_SERVER" == 1 ]]; then
     [[ -n "$CKPT" ]] || { echo "--start-server needs --ckpt" >&2; exit 1; }
-    mapfile -t BSP_PY < <(python -m baselines.interpreters bspline)
+    mapfile -t BSP_PY < <(python -m policy.interpreters bspline)
     echo "starting the B-Spline policy server with '${BSP_PY[*]}' on port ${PORT}"
     # n_obs_steps comes from the checkpoint; the server refuses a mismatch.
     "${BSP_PY[@]}" "$SERVER" --ckpt-path "$CKPT" --port "$PORT" &
     SERVER_PGID=$!
-    python "$(dirname "$0")/_wait_policy_server.py" bspline "$PORT"
+    python "$REPO_ROOT/policy/_wait_policy_server.py" bspline "$PORT"
 fi
 
 echo "bspline rollout on ${RIG} in EE_POS"
 cd "$REPO_ROOT"
 STATUS=0
-python -m baselines.bspline_bridge.rollout --port "$PORT" "${ARGS[@]}" || STATUS=$?
+python -m rollouts.baselines.bspline_rollout --port "$PORT" "${ARGS[@]}" || STATUS=$?
 # Not `exec`: that would replace this shell and discard the EXIT trap,
 # orphaning the policy server started above. A stale server keeps the
 # port, so the next run would handshake with it and silently evaluate

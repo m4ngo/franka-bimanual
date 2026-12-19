@@ -8,7 +8,7 @@ Base policy output  : (T, 10) [x, y, z, qx, qy, qz, qw, gripper, kp, kd]
                       unit quaternion (xyzw). run_residual.py refuses a checkpoint
                       trained on per-step deltas (BasePolicy.action_space).
                     or (T, 9) [dx, dy, dz, rx, ry, rz, gripper, kp, kd] (CHUNK_RELATIVE,
-                      scripts/training/lerobot_train_chunkrel.py): each pose relative to
+                      policy/training/lerobot_train_chunkrel.py): each pose relative to
                       the pose at the latest observation, in metres and a rotvec (rad).
 
 Residual input chunk: (_RESIDUAL_HORIZON, 9) [dx, dy, dz, rx, ry, rz, gripper, kp, kd]
@@ -23,25 +23,20 @@ Residual output     : (_CHUNK_EXEC, 9) [damping, stiffness, dx, dy, dz, rx, ry, 
 
 import functools
 import logging
-import sys
 from collections import deque
 from pathlib import Path
 
 import numpy as np
 import torch
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-
-from baselines.lerobot_inference import ChunkPolicy  # noqa: E402
-from env_wrapper import _CHUNK_EXEC, _GAINS_MAG, _RESIDUAL_MAG, _STATE_OBS_KEYS  # noqa: E402
+from policy.lerobot_inference import ChunkPolicy  # noqa: E402
+from rollouts.residual.env_wrapper import _CHUNK_EXEC, _GAINS_MAG, _RESIDUAL_MAG, _STATE_OBS_KEYS  # noqa: E402
 from lerobot.datasets import LeRobotDataset  # noqa: E402
+from sysid.multifast import add_to_path  # noqa: E402
 from lerobot_robot_bimanual_franka.lerobot_source import action_space as _action_space  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-_MULTI_FAST_PATH = _REPO_ROOT / "multi-fast"
 # Where each sim proprio key sits in the 17-wide vector the runners build.
 _PROPRIO_LAYOUT = {"robot0_eef_pos": (0, 3), "robot0_eef_quat": (3, 7), "robot0_gripper_qpos": (7, 9),
                    "controller_state": (9, 11), "robot0_eef_vel": (11, 17)}
@@ -87,7 +82,7 @@ class BasePolicy(ObservationHistory):
     """A pretrained lerobot ACT / diffusion policy, on the arm's observations.
 
     It sets the control loop's step budget; `amp` and `compile_mode` are the
-    levers on its cost (baselines/lerobot_inference.ChunkPolicy, which the sim's
+    levers on its cost (policy/lerobot_inference.ChunkPolicy, which the sim's
     policy server shares, so a base plans identically on the arm and in sim).
     """
 
@@ -175,8 +170,7 @@ class ResidualPolicy:
     """
 
     def __init__(self, checkpoint_path: str, device: str = "cuda") -> None:
-        if str(_MULTI_FAST_PATH) not in sys.path:
-            sys.path.insert(0, str(_MULTI_FAST_PATH))
+        add_to_path()
         from utils.distill.policy import CrossAttentionPolicy
 
         self.device = torch.device(device)

@@ -45,8 +45,8 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 import franka_config as fc
-from env_wrapper import current_ee_pose, ee_pose_to_world, _RESIDUAL_HORIZON, _CHUNK_EXEC
-from reach_base_wrapper import ReachBaseWrapper
+from rollouts.residual.env_wrapper import current_ee_pose, ee_pose_to_world, _RESIDUAL_HORIZON, _CHUNK_EXEC
+from rollouts.residual.reach_base_wrapper import ReachBaseWrapper
 
 logger = logging.getLogger(__name__)
 

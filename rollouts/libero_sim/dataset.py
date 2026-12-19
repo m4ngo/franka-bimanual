@@ -2,7 +2,7 @@
 """Convert a regenerated LIBERO demo file into the SAIL and B-Spline training
 HDF5s and our diffusion base's LeRobot dataset.
 
-    python -m baselines.libero_bridge.dataset ~/libero_data_sysid/libero_90 \
+    python -m rollouts.libero_sim.dataset ~/libero_data_sysid/libero_90 \
         --out-dir ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16
 
 All three come from the same demos, episodes and frames; only what each policy
@@ -13,18 +13,18 @@ regenerate_on_plant.py re-recorded is stamped `<suite>_<plant>/task_2` instead,
 so it is never filed beside the stock-plant demos. The suite is the nearest
 directory in the source's path named after one, or --suite.
 
-The sim half of scripts/prepare_baseline_datasets.py. It reads what
-`multi-fast/scripts/libero/regenerate_libero_dataset.py` writes, not raw LIBERO:
+The sim half of policy/prepare_baseline_datasets.py. It reads what
+`sysid/multi-fast/scripts/libero/regenerate_libero_dataset.py` writes, not raw LIBERO:
 the no-op transitions and failed demos are already gone, and `goal_pos` /
 `goal_ori` -- the OSC controller's own absolute target for each step -- are
 already recorded. That is why this is a re-key rather than a replay. The
 reached/commanded split the real converters reconstruct by hand
-(baselines/README.md) is already in the file:
+(policy/README.md) is already in the file:
 
     obs/ee_pos,  obs/ee_ori   where the arm WAS        -> the observation
     goal_pos,    goal_ori     where it was TOLD to go  -> B-Spline's target
 
-Field list and why the fields are what they are: baselines/README.md.
+Field list and why the fields are what they are: policy/README.md.
 """
 
 from __future__ import annotations
@@ -32,18 +32,14 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 from pathlib import Path
-
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
 
 import h5py  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy.spatial.transform import Rotation  # noqa: E402
 
-from baselines.common import parse_image_size, write_demo_file  # noqa: E402
-from baselines.run_record import read_source_repo_id  # noqa: E402
+from policy.common import parse_image_size, write_demo_file  # noqa: E402
+from rollouts.baselines.run_record import read_source_repo_id  # noqa: E402
 
 logger = logging.getLogger("baselines.libero")
 
@@ -51,7 +47,7 @@ logger = logging.getLogger("baselines.libero")
 # flip live in sim_env: the rollout has to reproduce this frame exactly, and a
 # definition here that the rollout re-derives is how the two drift. That module
 # is numpy + cv2 at import time, so it costs nothing here.
-from baselines.libero_bridge.sim_env import (  # noqa: E402
+from rollouts.libero_sim.sim_env import (  # noqa: E402
     CAMERAS, DEFAULT_IMAGE_SIZE, DP_STATE_KEYS, GRIPPER, policy_frame, resolve_task, suites,
     task_names, task_tag,
 )
@@ -274,7 +270,7 @@ def convert_lerobot(source, root: Path | None, *, suite: str, episodes=None, min
         # What the frames were rendered at before policy_frame downsampled them.
         rendered = int(first[f"obs/{CAMERAS[0][0]}"].shape[1])
     (tmp / "source.json").write_text(json.dumps({
-        "converter": "baselines/libero_bridge/dataset.py:lerobot",
+        "converter": "rollouts/libero_sim/dataset.py:lerobot",
         "source_dataset": str(source),
         "source_repo_id": repo_id,
         "libero_suite": suite, "libero_task_index": index,
@@ -296,7 +292,7 @@ def convert(source, out: Path, kind: str, *, suite: str, episodes=None, min_step
     index = resolve_task(suite, source.stem)
     name = task_names(suite)[index]
     # Checkpoints and rollouts are filed under this id: `<root>/libero_10/task_2/`,
-    # one suite per directory (baselines/run_record.py:_safe_segment).
+    # one suite per directory (rollouts/baselines/run_record.py:_safe_segment).
     repo_id = source_repo_id or default_repo_id(source, suite, index)
     # An index repeats across suites, so a task_<i>/ already stamped with another
     # id is a wrong --out-dir, not a file to replace.
@@ -319,7 +315,7 @@ def convert(source, out: Path, kind: str, *, suite: str, episodes=None, min_step
         out,
         demos(source, build, episodes=episodes, min_steps=min_steps,
               include_images=include_images, image_size=image_size, flip=flip_images),
-        f"baselines/libero_bridge/dataset.py:{kind}",
+        f"rollouts/libero_sim/dataset.py:{kind}",
         source_dataset=source,
         source_repo_id=repo_id,
         root_attrs=root_attrs,
@@ -384,7 +380,7 @@ def main() -> int:
     p.add_argument("--lerobot-root", type=Path, default=None,
                    help="where the LeRobot dataset goes, or for a suite directory where its "
                         "task_<i>/ datasets go; default $HF_LEROBOT_HOME/<source-repo-id>, "
-                        "where lerobot-train and baselines/tillicum/sync.sh look for it")
+                        "where lerobot-train and policy/tillicum/sync.sh look for it")
     args = p.parse_args()
 
     # force: importing franka_config installs a root handler, which makes a

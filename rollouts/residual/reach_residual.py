@@ -28,9 +28,9 @@ import numpy as np
 from omegaconf import OmegaConf
 from scipy.spatial.transform import Rotation
 
-_ROOT = Path(__file__).resolve().parent.parent
-for _p in ("scripts", "multi-fast", "multi-fast/stable-baselines3", "."):
-    sys.path.insert(0, str(_ROOT / _p))
+from sysid.multifast import add_to_path
+
+add_to_path()
 
 import franka_config as fc  # noqa: E402
 from lerobot.robots.utils import make_robot_from_config  # noqa: E402
@@ -40,13 +40,13 @@ from lerobot_robot_bimanual_franka.real_reach import RealReach  # noqa: E402
 from lerobot_robot_bimanual_franka.real_reach_geometry import (  # noqa: E402
     S, base_to_world, keep_out_sphere, safety_z_floor_world,
 )
-from real_reach_rollout import flush, run_metadata, warn_off_limits  # noqa: E402
-from baselines.force_log import force_attrs, force_stats, note as force_note  # noqa: E402
+from rollouts.real_reach_rollout import flush, run_metadata, warn_off_limits  # noqa: E402
+from rollouts.baselines.force_log import force_attrs, force_stats, note as force_note  # noqa: E402
 from stable_baselines3 import FAST  # noqa: E402
 from utils.base_policy_utils import load_base_policy  # noqa: E402
-from viz import EpisodeRecorder, save_episode_html, save_rollout_html  # noqa: E402
+from viz.residual_viz import EpisodeRecorder, save_episode_html, save_rollout_html  # noqa: E402
 
-PRODUCER = "residual_wrapper/run_residual.py"
+PRODUCER = "rollouts/residual/run_residual.py"
 # Which variants one episode runs, in order. "both" pairs them on one curve.
 VARIANTS = {"residual": ("residual",), "base": ("base",), "both": ("base", "residual")}
 

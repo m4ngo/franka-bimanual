@@ -2,15 +2,15 @@
 """Run the reach task on the real right FR3 under the analytic base policy.
 
 Phase 2: base policy only, EE_DELTA, orientation off. No residual, no reward.
-Verify offline first -- scripts/check_real_reach_offline.py exercises the same
+Verify offline first -- tests/check_real_reach_offline.py exercises the same
 code path against a fake arm.
 
-  python scripts/real_reach_rollout.py --episodes 5
-  python scripts/real_reach_rollout.py --episodes 1 --dry-run   # no motion
+  python rollouts/real_reach_rollout.py --episodes 5
+  python rollouts/real_reach_rollout.py --episodes 1 --dry-run   # no motion
 
 Traces land in ~/franka_data/real_reach/<timestamp>/ (never in the repo), as
 episodes.hdf5 (base frame, see EPISODE_HDF5.md; run metadata in its root attrs)
-plus one animated episode_NNN.html per episode. scripts/plot_episodes.py
+plus one animated episode_NNN.html per episode. viz/plot_episodes.py
 re-renders it.
 """
 
@@ -21,10 +21,6 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
-sys.path.insert(0, str(_ROOT / "multi-fast"))
 
 import franka_config as fc  # noqa: E402
 from lerobot.robots.utils import make_robot_from_config  # noqa: E402
@@ -37,9 +33,12 @@ from lerobot_robot_bimanual_franka.real_reach_geometry import (  # noqa: E402
 	base_to_world, base_to_world_quat, keep_out_sphere, safety_z_floor_world,
 	workspace_bounds_base,
 )
+from sysid.multifast import MULTIFAST_DIR, add_to_path  # noqa: E402
+
+add_to_path()
 from utils.base_policy_utils import ReachBaseWrapper  # noqa: E402
 from utils.sysid import episode_hdf5  # noqa: E402
-from baselines.force_log import force_attrs, force_stats, note as force_note  # noqa: E402
+from rollouts.baselines.force_log import force_attrs, force_stats, note as force_note  # noqa: E402
 
 
 def build_base(cfg):
@@ -81,7 +80,7 @@ def run_metadata(arm: str, seed: int) -> dict:
 		"timestamp": datetime.now().isoformat(timespec="seconds"),
 		"arm": arm, "seed": seed, "fps": float(fc.control_fps()),
 		"command": " ".join(sys.argv),
-		"git": {"franka_ws": _git_sha(_ROOT), "multi_fast": _git_sha(_ROOT / "multi-fast")},
+		"git": {"franka_ws": _git_sha(fc.repo_root()), "multi_fast": _git_sha(MULTIFAST_DIR)},
 		"osc": {k: fc.control(f"torque.osc.{k}") for k in
 				("default_kp", "gain_exp_base", "uncouple_pos_ori",
 				 "cross_coupling_compensation", "lambda_rcond")},
@@ -125,13 +124,13 @@ def write_viz(run_dir: Path, stride: int) -> None:
 	runs, so a missing plotly costs the rendering and not the traces.
 	"""
 	try:
-		from plot_episodes import load_run, save_run_html
+		from viz.plot_episodes import load_run, save_run_html
 		_, episodes = load_run(run_dir)
 		for path in save_run_html(run_dir, episodes, frame_stride=stride):
 			print(f"viz -> {path}")
 	except Exception as e:
 		print(f"viz skipped ({type(e).__name__}: {e}); render later with\n"
-			  f"  python scripts/plot_episodes.py {run_dir}")
+			  f"  python viz/plot_episodes.py {run_dir}")
 
 
 def main() -> int:
@@ -180,7 +179,7 @@ def main() -> int:
 		# says what it was running.
 		meta = run_metadata(arm, args.seed)
 		results = []
-		flush(run_dir, results, meta, "scripts/real_reach_rollout.py")
+		flush(run_dir, results, meta, "rollouts/real_reach_rollout.py")
 
 		recorder = ReachEpisodeRecorder(arm, args.seed)
 		for ep in range(args.episodes):
@@ -192,7 +191,7 @@ def main() -> int:
 			if args.dry_run:
 				print("  dry run — curve sampled, no action sent")
 				results.append(recorder.dry_run())
-				flush(run_dir, results, meta, "scripts/real_reach_rollout.py")
+				flush(run_dir, results, meta, "rollouts/real_reach_rollout.py")
 				continue
 
 			while not done:
@@ -211,7 +210,7 @@ def main() -> int:
 			print(f"  {'SUCCESS' if ok else 'timeout'} in {info['episode_steps']} steps, "
 				  f"cursor {info['next_waypoint_idx']}/{env._curve_len}{force_note(stats)}")
 			results.append((name, arrays, {**attrs, **force_attrs(arrays)}, curve))
-			flush(run_dir, results, meta, "scripts/real_reach_rollout.py")
+			flush(run_dir, results, meta, "rollouts/real_reach_rollout.py")
 
 		done_eps = [r for r in results if not r[2].get("dry_run")]
 		if done_eps:

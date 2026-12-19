@@ -31,7 +31,7 @@ import numpy as np
 from scipy.interpolate import make_lsq_spline
 from scipy.spatial.transform import Rotation
 
-from baselines.policy_math import slowdown_mode
+from rollouts.baselines.policy_math import slowdown_mode
 
 _DEGREE = 3
 # Step of the central difference the angular velocity is taken over, s.

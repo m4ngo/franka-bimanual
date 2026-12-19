@@ -16,8 +16,8 @@ Two residual families, told apart by the checkpoint --residual-policy names:
                          same viz.py HTML per episode (--policy both runs the
                          base alone and then base + residual on one curve).
 
-  python residual_wrapper/run_residual.py --base-policy <ckpt> --residual-policy best.pt
-  python residual_wrapper/run_residual.py --residual-policy ft_policy_400000_steps.zip --num-episodes 5
+  python rollouts/residual/run_residual.py --base-policy <ckpt> --residual-policy best.pt
+  python rollouts/residual/run_residual.py --residual-policy ft_policy_400000_steps.zip --num-episodes 5
 """
 
 import argparse
@@ -39,8 +39,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import env_wrapper
-from env_wrapper import (
+from rollouts.residual import env_wrapper
+from rollouts.residual.env_wrapper import (
     _ACTION_KEYS,
     _ARM_KEY,
     _CHUNK_EXEC,
@@ -63,27 +63,26 @@ from env_wrapper import (
     to_sim_world_pose,
     to_sim_world_twist,
 )
-from env_wrapper import default_home_q as _default_home_q
+from rollouts.residual.env_wrapper import default_home_q as _default_home_q
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.datasets.video_utils import VideoEncodingManager
-from policy_wrapper import BasePolicy, ResidualPolicy, Trajectory
-from viz import (EpisodeRecorder, rig_frames, save_episode_html, save_latency_html,
+from rollouts.residual.policy_wrapper import BasePolicy, ResidualPolicy, Trajectory
+from viz.residual_viz import (EpisodeRecorder, rig_frames, save_episode_html, save_latency_html,
                  save_policy_pcd_npz, save_rollout_html)
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 import franka_config as fc  # noqa: E402
-from baselines import run_record as rr  # noqa: E402
-from baselines.force_log import (ForceLog, SaturationLog, SaturationTrace,  # noqa: E402
+from rollouts.baselines import run_record as rr  # noqa: E402
+from rollouts.baselines.force_log import (ForceLog, SaturationLog, SaturationTrace,  # noqa: E402
                                  WrenchTrace, note as force_note)
-from baselines.lerobot_inference import rtc_guide  # noqa: E402
-from baselines.rollout_common import Episode, environment, frames_in_progress  # noqa: E402
+from policy.lerobot_inference import rtc_guide  # noqa: E402
+from sysid.multifast import MULTIFAST_DIR  # noqa: E402
+from rollouts.baselines.rollout_common import Episode, environment, frames_in_progress  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 METHOD = "multifast"  # this method's name in the shared outputs tree, beside sail and bspline
 _POSES_DIR = fc.home_poses_dir()
-_PLANT_DIR = Path(__file__).resolve().parent.parent / "multi-fast" / "cfg" / "plant"
+_PLANT_DIR = MULTIFAST_DIR / "cfg" / "plant"
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +178,7 @@ def _check_teacher(residual: ResidualPolicy, allow_plant_mismatch: bool) -> None
     lines = "\n  ".join(f"{p}: {m}" for p, ms in report.items() for m in ms)
     msg = (f"the residual trained on plant(s) {plants}, whose controller law differs from "
            f"config/control.yaml:\n  {lines}\nSet torque: to the plant's values and re-run "
-           "scripts/deploy_nuc_server.sh, or pass --allow-plant-mismatch.")
+           "operate/deploy_nuc_server.sh, or pass --allow-plant-mismatch.")
     if not allow_plant_mismatch:
         raise SystemExit(msg)
     logger.warning(msg)
@@ -195,7 +194,7 @@ def _check_base(base_policy, controller, args) -> str:
         raise SystemExit(
             f"{args.base_policy or args.replay_dataset}: trained on {space} actions, and this "
             "runner executes absolute or chunk-relative targets. Train the base on an EE_POS "
-            "recording (or relabel one with scripts/replay_dataset.py --mode ee_pose).")
+            "recording (or relabel one with rollouts/replay_dataset.py --mode ee_pose).")
     print(f"base policy action space: {space}")
     cfg = getattr(getattr(base_policy, "policy", None), "config", None)
     missing = [k for k in (getattr(cfg, "image_features", None) or {})
@@ -1005,7 +1004,7 @@ def _parse_args() -> argparse.Namespace:
                         help="rig profile; which physical arm it drives is in config/rig.yaml")
     parser.add_argument(
         "--residual-policy",
-        default=str(Path(__file__).resolve().parent.parent / "best.pt"),
+        default=str(fc.repo_root() / "best.pt"),
         help="Residual checkpoint: best.pt (point-cloud residual) or a FAST .zip (reach)",
     )
     parser.add_argument("--save-videos", action="store_true",
@@ -1062,7 +1061,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--rtc-delay", type=int, default=1,
                         help="With --rtc: steps of each chunk that still run from the previous "
                              "one while it is inferred. 1 fits when inference takes under one "
-                             "control period; scripts/check_rtc_sampler.py times it")
+                             "control period; policy/check_rtc_sampler.py times it")
     parser.add_argument("--rtc-beta", type=float, default=0.0,
                         help="With --rtc: guide each chunk's denoising toward the previous "
                              "chunk, capping the guidance weight at this (the paper's beta, "
@@ -1388,7 +1387,7 @@ def main() -> None:
     args = _parse_args()
     if Path(args.residual_policy).suffix == ".zip":
         # A different base, loop and record entirely; nothing below applies.
-        import reach_residual
+        from rollouts.residual import reach_residual
         reach_residual.run(args.residual_policy, args.num_episodes, args.seed, args.rig,
                            args.policy, args.device, args.out, args.viz_stride, args.no_viz,
                            args.exec_horizon, args.base_exec_horizon)

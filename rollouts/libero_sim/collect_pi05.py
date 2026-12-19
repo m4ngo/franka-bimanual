@@ -2,7 +2,7 @@
 """Roll pi0.5 out on one LIBERO task and keep the successes as demos: the
 evaluation and the dp's training set in one pass.
 
-    multi-fast/.venv/bin/python -m baselines.libero_bridge.collect_pi05 \\
+    sysid/multi-fast/.venv/bin/python -m rollouts.libero_sim.collect_pi05 \\
         --suite libero_10 --task 0 --out-dir ~/libero_data_pi05/default_uncouple_false/libero_10
 
 The first `--eval-episodes` rollouts go once through the suite's init states;
@@ -30,19 +30,15 @@ import argparse
 import functools
 import json
 import logging
-import sys
 import time
 from pathlib import Path
 
 import h5py
 import numpy as np
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-
-from baselines.libero_bridge import pi05 as pi05_mod  # noqa: E402
-from baselines.libero_bridge import sim_env  # noqa: E402
+from rollouts.libero_sim import pi05 as pi05_mod
+from rollouts.libero_sim import sim_env
+from sysid.multifast import MULTIFAST_DIR, add_to_path
 
 logger = logging.getLogger("baselines.libero.collect_pi05")
 
@@ -62,7 +58,7 @@ def robot_state(obs) -> np.ndarray:
 def _regenerate():
     """multi-fast's regenerate_libero_dataset, by path: both repos have a `scripts/`."""
     import importlib.util
-    path = _REPO_ROOT / "multi-fast" / "scripts" / "libero" / "regenerate_libero_dataset.py"
+    path = MULTIFAST_DIR / "scripts" / "libero" / "regenerate_libero_dataset.py"
     spec = importlib.util.spec_from_file_location("regenerate_libero_dataset", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -130,6 +126,7 @@ def rollout(task: sim_env.SimTask, policy, tap: StoredFrames, init: int,
     as ActionChunkWrapper.step runs them: one anchor latched per chunk,
     chunk_rel_to_world, then target_slot_to_delta against the pose at that step.
     """
+    add_to_path()
     from utils.base_policy_utils import chunk_rel_to_world, latch_anchor, target_slot_to_delta
 
     regen = _regenerate()
@@ -251,7 +248,7 @@ def main() -> int:
     with h5py.File(partial, "w") as f:
         grp = f.create_group("data")
         grp.attrs["comparison_env"] = json.dumps(task.identity)
-        grp.attrs["source"] = "pi05 rollouts (baselines/libero_bridge/collect_pi05.py)"
+        grp.attrs["source"] = "pi05 rollouts (rollouts/libero_sim/collect_pi05.py)"
         grp.attrs["policy_checkpoint"] = args.checkpoint
         grp.attrs["policy_config_name"] = args.config_name
         for k in range(args.max_episodes):

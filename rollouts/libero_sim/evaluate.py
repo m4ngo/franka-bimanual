@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Roll every trained LIBERO baseline out in sim and record its success rate.
 
-    python -m baselines.libero_bridge.evaluate ~/franka_data/baseline_prep/libero_90 \
-        --tasks-file baselines/libero_bridge/teacher_tasks.txt --num-episodes 20
+    python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+        --tasks-file rollouts/libero_sim/teacher_tasks.txt --num-episodes 20
 
-A loop over `scripts/libero_rollout.sh`, which is what owns a policy server's
+A loop over `rollouts/libero_sim/libero_rollout.sh`, which is what owns a policy server's
 lifetime. One server per (task, backend): loading a diffusion checkpoint costs
 tens of seconds, but sharing one across tasks would silently evaluate the
 previous task's checkpoint the moment a task was skipped.
@@ -12,7 +12,7 @@ previous task's checkpoint the moment a task was skipped.
 Runs in the workspace venv -- the shell script picks the policy's interpreter
 and multi-fast's for the env. Read the results afterwards with
 
-    python scripts/rollout_summary.py --all
+    python viz/rollout_summary.py --all
 """
 
 from __future__ import annotations
@@ -26,18 +26,17 @@ import sys
 import time
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
-from baselines.libero_bridge.train import (  # noqa: E402
+from rollouts.libero_sim.train import (  # noqa: E402
     BACKENDS, checkpoint_for, finished_steps, prep_suite, task_dirs,
 )
-from baselines.libero_bridge.sim_env import tag_index  # noqa: E402
-from baselines.run_record import DEFAULT_ROOT, read_source_repo_id  # noqa: E402
+from rollouts.libero_sim.sim_env import tag_index  # noqa: E402
+from rollouts.baselines.run_record import DEFAULT_ROOT, read_source_repo_id  # noqa: E402
 
 logger = logging.getLogger("baselines.libero.evaluate")
 
-ROLLOUT_SH = _REPO_ROOT / "scripts" / "libero_rollout.sh"
+ROLLOUT_SH = _REPO_ROOT / "rollouts" / "libero_sim" / "libero_rollout.sh"
 
 # The two trained here, plus multi-fast's base policy. pi05 is a pretrained
 # checkpoint rather than something this repo trains, so it has no dataset and
@@ -67,7 +66,7 @@ def sweep_runs(root: Path, sweep_id: str, suite: str, task_dir: Path,
 
 def summarise_sweep(sweep_id: str) -> None:
     """Print this invocation's rollouts as one table, per task and per backend."""
-    cmd = [sys.executable, str(_REPO_ROOT / "scripts" / "rollout_summary.py"),
+    cmd = [sys.executable, str(_REPO_ROOT / "viz" / "rollout_summary.py"),
            "--sweep", sweep_id]
     subprocess.call(cmd, cwd=str(_REPO_ROOT))
 
@@ -126,7 +125,7 @@ def main() -> int:
     jobs = [(d, b) for d in tasks for b in args.backend]
     logger.info("%d task(s) x %d backend(s) = %d rollouts of %d episodes; logs in %s",
                 len(tasks), len(args.backend), len(jobs), args.num_episodes, log_dir)
-    logger.info("sweep id %s -- recall with: python scripts/rollout_summary.py --sweep %s",
+    logger.info("sweep id %s -- recall with: python viz/rollout_summary.py --sweep %s",
                 sweep_id, sweep_id)
 
     extra = list(args.extra)
@@ -211,7 +210,7 @@ def main() -> int:
         logger.error("  failed: %s", f)
     if ran and not args.dry_run:
         summarise_sweep(sweep_id)
-    logger.info("recall this sweep: python scripts/rollout_summary.py --sweep %s", sweep_id)
+    logger.info("recall this sweep: python viz/rollout_summary.py --sweep %s", sweep_id)
     return 1 if failed else 0
 
 

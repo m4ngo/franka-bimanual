@@ -5,21 +5,18 @@ Phase 2: gentle single-joint velocity — J @ dq must agree with the finite
 difference of consecutive measured EE poses.
 
 Attended run only (the arm moves):
-    python residual_wrapper/check_ee_vel.py [--joint 5] [--vel 0.15] [--secs 2.0]
+    python rollouts/residual/check_ee_vel.py [--joint 5] [--vel 0.15] [--secs 2.0]
 """
 
 import argparse
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 import franka_config as fc  # noqa: E402
-from env_wrapper import default_home_q, measured_ee_twist_world, start_controller  # noqa: E402
+from rollouts.residual.env_wrapper import default_home_q, measured_ee_twist_world, start_controller  # noqa: E402
 
 _FPS = float(fc.control_fps())
 _ARM_KEY = fc.profile("single_arm_franka").depth_center_arm

@@ -2,11 +2,11 @@
 """The LIBERO half of a sim baseline rollout: the comparison env, the observation
 the converted datasets were built from, and the inverse of their action space.
 
-Runs in `multi-fast/.venv`, the only interpreter here with robosuite and libero.
-The policy stays in its own venv behind ZMQ (baselines/zmq_client.py), so
+Runs in `sysid/multi-fast/.venv`, the only interpreter here with robosuite and libero.
+The policy stays in its own venv behind ZMQ (rollouts/baselines/zmq_client.py), so
 nothing in this module imports torch or either upstream.
 
-Module level is numpy + cv2 only, so `libero_bridge/dataset.py` can import the
+Module level is numpy + cv2 only, so `rollouts/libero_sim/dataset.py` can import the
 camera map, `policy_frame` and the task table from the workspace venv. A
 training frame and a rollout frame have to come out of the same code; a
 converter-only definition is how the two drift and the policy is quietly
@@ -27,13 +27,13 @@ from __future__ import annotations
 
 import functools
 import importlib.util
-import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-_MULTI_FAST = Path(__file__).resolve().parent.parent.parent / "multi-fast"
+from sysid.multifast import add_to_path
+
 # Converted tasks are filed by index, not name: `libero_90/task_9`.
 TAG_PREFIX = "task_"
 
@@ -69,8 +69,7 @@ def policy_frame(frame: np.ndarray, image_size, flip: bool = True) -> np.ndarray
 
 
 def _multi_fast_on_path() -> None:
-    if str(_MULTI_FAST) not in sys.path:
-        sys.path.insert(0, str(_MULTI_FAST))
+    add_to_path()
 
 
 def stock_identity() -> dict:
@@ -104,10 +103,11 @@ def max_steps(suite: str) -> int:
 
 
 def _libero_on_path() -> None:
-    # multi-fast/.venv installs libero; the workspace venv, where the converter
-    # runs, does not. The task table needs only torch and yaml.
+    # sysid/multi-fast/.venv installs libero; the workspace venv, where the converter
+    # runs, does not. The task table needs only torch and yaml. add_to_path()
+    # also exposes the LIBERO checkout under sysid/multi-fast.
     if importlib.util.find_spec("libero") is None:
-        sys.path.insert(0, str(_MULTI_FAST / "LIBERO"))
+        add_to_path()
 
 
 def suites() -> tuple[str, ...]:

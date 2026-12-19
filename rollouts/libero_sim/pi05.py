@@ -23,14 +23,12 @@ steps the env with what comes back.
 from __future__ import annotations
 
 import os
-import sys
-from pathlib import Path
 
 import numpy as np
 
-from baselines.libero_bridge.sim_env import policy_frame
+from rollouts.libero_sim.sim_env import policy_frame
+from sysid.multifast import add_to_path
 
-_MULTI_FAST = Path(__file__).resolve().parent.parent.parent / "multi-fast"
 
 # Every value below is cfg/libero/fast_libero_90.yaml's, so this backend runs
 # the base policy multi-fast itself runs. openpi caches the checkpoint under
@@ -54,8 +52,7 @@ def render_resolution() -> int:
     resize-with-pad to 224 then downsamples a sharper image than any of its
     recorded success rates were measured on.
     """
-    if str(_MULTI_FAST) not in sys.path:
-        sys.path.insert(0, str(_MULTI_FAST))
+    add_to_path()
     from utils.envs.libero import ENV_RESOLUTION
     return int(ENV_RESOLUTION)
 
@@ -69,8 +66,7 @@ def load(suite: str, task_index: int, *, chunk_size: int = CHUNK_SIZE,
     benchmark API, which is how multi-fast resolves it -- retyping the sentence
     here is how a rollout ends up prompting for a different task than it runs.
     """
-    if str(_MULTI_FAST) not in sys.path:
-        sys.path.insert(0, str(_MULTI_FAST))
+    add_to_path()
     # Before the first JAX import, or it has no effect. JAX otherwise grabs 90%
     # of the card on initialisation, which would kill whatever else is on it --
     # and a rollout is exactly the thing that runs while the next task trains.

@@ -17,10 +17,10 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-import env_wrapper
-from viz import EpisodeRecorder, rig_frames, save_episode_html, save_rollout_html, save_policy_pcd_npz
-from viz import _propagate_pose_traj
-from env_wrapper import (
+from rollouts.residual import env_wrapper
+from viz.residual_viz import EpisodeRecorder, rig_frames, save_episode_html, save_rollout_html, save_policy_pcd_npz
+from viz.residual_viz import _propagate_pose_traj
+from rollouts.residual.env_wrapper import (
     ee_pose_to_world,
     to_sim_world_points,
     to_sim_world_pose,
@@ -42,14 +42,14 @@ from env_wrapper import (
 )
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.datasets.video_utils import VideoEncodingManager
-from policy_wrapper import BasePolicy, ResidualPolicy, Trajectory
+from rollouts.residual.policy_wrapper import BasePolicy, ResidualPolicy, Trajectory
 
-from reach_base_policy import ReachBasePolicy
+from rollouts.residual.reach_base_policy import ReachBasePolicy
 
 logger = logging.getLogger(__name__)
 
 import franka_config as fc  # noqa: E402
-from env_wrapper import default_home_q as _default_home_q  # noqa: E402
+from rollouts.residual.env_wrapper import default_home_q as _default_home_q  # noqa: E402
 
 _POSES_DIR = fc.home_poses_dir()
 
@@ -656,7 +656,7 @@ def main() -> None:
     parser.add_argument("--base-policy", required=False, help="Path to base policy checkpoint")
     parser.add_argument(
         "--residual-policy",
-        default=str(Path(__file__).resolve().parent.parent / "best.pt"),
+        default=str(fc.repo_root() / "best.pt"),
         help="Path to residual policy checkpoint (best.pt)",
     )
     parser.add_argument("--save-videos", action="store_true",
