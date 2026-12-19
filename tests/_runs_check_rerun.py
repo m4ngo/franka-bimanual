@@ -11,7 +11,7 @@ from pathlib import Path
 
 import runs
 from runs import provenance
-from runs.rerun import RerunError, make_plan, rerun
+from runs.rerun_plan import RerunError, make_plan, rerun
 
 REPO_ROOT = Path(runs.__file__).resolve().parents[1]
 SCRIPT = """\
