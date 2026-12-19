@@ -227,3 +227,5 @@ Session id = the `thread_id` of a `codex exec` lane, so remediation can resume i
 
 Free-form running notes: deviations discovered mid-implementation, scope events,
 anything a future session needs that fits nowhere above.
+
+Build accepted: approval 9806074e-0850-4bda-b317-f1bd1b43bf75
