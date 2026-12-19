@@ -2,7 +2,10 @@
 slug: workstation-setup
 date: 2026-12-19
 implemented-by: standard (claude sonnet 5.5)
-verified-by: []
+verified-by:
+  - round: 1
+    lane: verifier (claude sonnet 5.5)
+    checks: standard (claude sonnet 5.5)
 ---
 
 # Completion Report — One-command workstation setup
