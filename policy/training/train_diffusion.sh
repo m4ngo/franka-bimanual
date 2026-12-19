@@ -13,6 +13,14 @@ if [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ] || [ -z "$4" ] || [ -z "$5" ]; then
     echo "Usage: $0 <repo_id> <policy_repo_id> <batch_size> <steps> <resume> [lerobot-train args...]"
     exit 1
 fi
+# Run folder: training/<dataset>/<ts>-diffusion/ under the data root, with a manifest.
+export FRANKA_RUN_ENTRY="$(printf '%q ' "$0" "$@")"
+export FRANKA_RUN_ENTRY_PID=$$
+export FRANKA_RUN_RESUME_ARG="5=false"
+resume_flag=""; [ "$5" = "true" ] && resume_flag="--resume"
+run_dir=$(python -m runs begin --kind training --dataset "$1" --label "diffusion" $resume_flag)
+[ -n "$run_dir" ] || { echo "runs begin returned no folder" >&2; exit 1; }
+trap 'python -m runs end "$run_dir" --status-from-exit $?' EXIT
 python "$(dirname "$0")/lerobot_train_recipe.py" \
   --resume=$5 \
   --dataset.repo_id="$1" \
@@ -21,7 +29,7 @@ python "$(dirname "$0")/lerobot_train_recipe.py" \
   --policy.n_action_steps=10 \
   --policy.device=cuda \
   --policy.repo_id="$2" \
-  --output_dir="../franka_data/policy/train/diffusion_$1_$2" \
+  --output_dir="$run_dir/train" \
   --job_name="diffusion_$1" \
   --wandb.enable=true \
   --batch_size="$3" \
