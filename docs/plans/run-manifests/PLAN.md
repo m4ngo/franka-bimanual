@@ -15,11 +15,6 @@ get buried as this file grows.
 Ordered by leverage; discussed one at a time. A settled question moves to the Decision
 Log and is deleted from here.
 
-### Q1: Folder layout under the root
-- **Context:** Today: `outputs/<train-dataset>/<ts>-<method>/` (rollouts), `pipeline/<dataset>/<ts>-<name>/`, `policies/<dataset>/<method>/...`, `analysis/<name>_real_eval_<date>/`, `real_reach/<ts>/`, `real_traj/...`, `reach_residual/<ts>/`, `calib_check/`, and sysid under `~/sysid/outputs/<ts>_<tag>/`. MAP.md.
-- **Options:** (A) one folder per kind: `~/franka_data/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`, kinds `recordings`, `training`, `rollouts`, `sysid`, `eval`; (B) keep today's top-level names, only make names dated and uniform and add manifests.
-- **Recommendation:** A. Readers updated in the same change.
-
 ### Q2: Folders already on disk
 - **Context:** This machine has three rollout runs; the workstation has many more of every kind. Readers will look in the new place.
 - **Options:** one-time move command (dry run by default, rewrites pipeline symlinks); leave old folders and have readers read both; leave them and new runs only.
@@ -63,6 +58,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 2 | Sysid moves from `~/sysid/outputs` to the shared root | IDEA.md asks for one root | defaulted |
 | 3 | The data root is one `config/` key read through `franka_config` | Repo rule: constants live in `config/` | defaulted |
 | 4 | Build on `rollouts/baselines/run_record.py`; manifest stays stdlib-only | Only existing manifest; baseline venvs import it | defaulted |
+| 5 | Layout is one folder per kind: `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`, kinds `recordings`, `training`, `rollouts`, `sysid`, `eval`; readers change in the same change | Only layout where a path can be guessed | user |
 
 ## Spec
 
@@ -74,6 +70,16 @@ non-goals, and concrete validation commands.
 
 A Mermaid diagram of the flow belongs here, added by Stage 2 at approval — not while the
 Spec is still churning. See `protocol/diagrams.md`.
+
+### S1. Layout
+
+Every run folder is `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`.
+
+- `<root>` is the data root from `config/` (default `~/franka_data`).
+- `<kind>` is one of `recordings`, `training`, `rollouts`, `sysid`, `eval`.
+- `<dataset>` is the safe form of the dataset the run is about (the training dataset for training, rollouts and eval; the recorded repo id for recordings), using the existing `_safe_segment`.
+- `<label>` names what ran (for rollouts the method, as today).
+- Today's `outputs/`, `pipeline/`, `policies/`, `analysis/`, `real_reach/`, `real_traj/`, `reach_residual/`, `calib_check/` and `~/sysid/outputs` stop being written. Every reader listed in MAP.md is updated in the same change.
 
 ## Deferred
 
