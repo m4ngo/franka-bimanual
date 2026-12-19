@@ -74,13 +74,20 @@ PATH_EXTS = {".py", ".sh", ".slurm", ".yaml", ".yml", ".md"}
 MISSING_PATH_OK = {
     # cam_7's calibration file never existed in the repo; only its path moved.
     "calibration/cam_7_matrices.txt",
+    # Example names the docs give for files the user supplies; none was tracked before the
+    # move either (`git ls-tree d5321e9` has no data.hdf5, example.yaml or pickup-bowl.yaml).
+    "sysid/data.hdf5",
+    "policy/pipelines/example.yaml",
+    "policy/pipelines/pickup-bowl.yaml",
 }
 
 # Check 6: old locations. Each is (regex, description). A match is skipped when the
 # path-like token around it is allowed (ALLOWED_TOKEN_PARTS).
+# A name that follows a top-level folder (`rollouts/baselines/`) is the new location.
+_UNDER_TOP = "".join(f"(?<!{t}/)" for t in TOP_FOLDERS)
 OLD_NAMES = (
     (re.compile(r"(?<![\w-])scripts/"), "scripts/"),
-    (re.compile(r"(?<![\w-])baselines/"), "baselines/"),
+    (re.compile(r"(?<![\w-])" + _UNDER_TOP + r"baselines/"), "baselines/"),
     (re.compile(r"(?:-m|from|import)\s+baselines\b"), "baselines module"),
     (re.compile(r"residual_wrapper"), "residual_wrapper"),
     (re.compile(r"frames/camera"), "frames/camera"),
@@ -97,6 +104,25 @@ ALLOWED_TOKEN_PARTS = (
     "franka_data/",          # the data folder outside the repo: ~/franka_data/...
     "libero_data/",          # the LIBERO demos folder outside the repo
     "/tmp/",                 # scratch paths in examples
+    "robomimic/scripts/",    # robomimic's own scripts/ folder (inside the SAIL fork)
+)
+# Check 6: single lines allowed to name an old location, as (file, text found on the line).
+OLD_NAMES_LINE_OK = (
+    # The README tells the user to delete the empty folders git leaves behind after the move.
+    ("README.md", "remove the old empty `multi-fast/` and `baselines/` folders"),
+    # Tree drawings in CLAUDE.md list a folder under its new parent: `config/` > `home_poses/`,
+    # `policy/` > `pipelines/`, `rollouts/` > `baselines/`.
+    ("CLAUDE.md", "└── home_poses/  "),
+    ("CLAUDE.md", "├── policy/  "),
+    ("CLAUDE.md", "├── rollouts/  "),
+    # SAIL's fork of robomimic has its own scripts/train.py (inside the policy/sail submodule).
+    # sysid/panda_traj.py cites scripts of the external tsrobcvai/panda_control repo.
+    ("sysid/panda_traj.py", "gen_excitation_traj.py"),
+    ("sysid/panda_traj.py", "gen_chirp_traj.py"),
+    # A link into the B-Spline submodule, written relative to policy/ (bspline_policy/...).
+    ("policy/BSPLINE_POLICY.md", "bspline_policy/bspline_policy/bspline_policy/scripts/"),
+    ("policy/SAIL.md", "(`scripts/train.py:235`)"),
+    ("policy/sail_bridge/train.py", "(scripts/train.py:235)"),
 )
 # Whole files allowed to name old locations.
 OLD_NAMES_FILE_OK = {
@@ -285,6 +311,8 @@ def check_path_literals(rel: str, text: str) -> None:
                         continue
                 else:
                     continue
+            if "..." in path:
+                continue   # elided path in prose (`robot/pkg/.../file.py`)
             if in_submodule(path) or path in MISSING_PATH_OK:
                 continue
             if not (ROOT / path).exists():
@@ -295,6 +323,11 @@ def check_old_names(rel: str, text: str) -> None:
     if rel in OLD_NAMES_FILE_OK:
         return
     for lineno, line in enumerate(text.splitlines(), 1):
+        squeezed = re.sub(r" {2,}", "  ", line)
+        if any(rel == f and frag in squeezed for f, frag in OLD_NAMES_LINE_OK):
+            continue
+        # `cd sysid/multi-fast && ./scripts/...`: the scripts/ is the submodule's own.
+        in_multifast = "cd sysid/multi-fast" in line
         for regex, label in OLD_NAMES:
             for m in regex.finditer(line):
                 # The path-like token around the match.
@@ -304,6 +337,8 @@ def check_old_names(rel: str, text: str) -> None:
                         token = t.group(0)
                         break
                 if any(part in token for part in ALLOWED_TOKEN_PARTS):
+                    continue
+                if in_multifast and label == "scripts/":
                     continue
                 problem(rel, lineno, 6, f"old location {label}: ...{line.strip()[:90]}")
                 break
