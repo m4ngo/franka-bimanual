@@ -36,7 +36,7 @@ Written for a hostile reader. Machine caveat: this machine has no robot, no came
 - tests/check_runs_offline.py loads sibling tests/_runs_check_*.py modules (one per task) instead of holding every check in one file; avoids merge conflicts across parallel tasks. Entry point is unchanged.
 - runs/rerun.py is named runs/rerun_plan.py: tests/check_layout.py treats a sibling module named rerun as clashing with the rerun SDK import in viz.
 - Cluster (Tillicum) jobs keep their old cluster layout through FRANKA_POLICIES_ROOT (slurm scripts) so S11 holds; fetch writes training/<ds>/<ts>-tillicum/.
-- Explicit output FILES (lerobot_to_hdf5 --out, merge_episodes output, check_camera_calibration --out) and explicit --out-dir of the report/compare viz tools get no manifest; S5 says an explicit output path's folder gets a manifest too. Open for the verifier to judge.
+- Explicit output FILES (lerobot_to_hdf5 --out, merge_episodes output, check_camera_calibration --out) get no manifest (a file, not a folder; the verifier did not count it as a gap).
 - policy/tillicum/Dockerfile and Dockerfile.eval gain COPY runs/ runs/ (outside any writer list; needed because images import runs).
 - merge_episodes: "no output path" is the flag --new-run (its output was a required positional).
 
@@ -68,4 +68,7 @@ Could not run here (empty submodule or lerobot-only stack; same failure on uncha
 
 ## Remediation rounds
 
-(none yet)
+### Remediation 1 (after verification attempt 1)
+- Gap 1 (sail/bspline/libero rollouts left status running on setup failure): rollouts/baselines/rollout_common.py `setup_guard` used in sail_rollout.py and bspline_rollout.py after `open_run`; libero_sim/rollout.py wraps its setup in a try that finishes the run failed. Check: tests/_runs_check_rollouts.py.
+- Gap 2 (explicit --out-dir of rollout_report, compare_residual_rollouts, compare_real_libero_demos had no manifest): viz/_eval_out.py `out_folder` now calls `runs.attach_run` for an explicit folder (output_args is the flag and value). Check: tests/_runs_check_viz.py.
+- `check_runs_offline: ok (7 modules)` on the tip.
