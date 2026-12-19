@@ -1097,7 +1097,7 @@ def check_dataset(res: Results, port: int) -> None:
     _, _, arm, _, run_dir, record = _run_bspline(port, args)
 
     from lerobot.datasets.lerobot_dataset import LeRobotDataset
-    d = LeRobotDataset(repo_id=args.repo_id, root=str(run_dir.dataset_dir))
+    d = LeRobotDataset(repo_id=args.repo_id, root=str(run_dir.dataset_dir), video_backend="pyav")
     info = d.meta.info["features"]
     res.check(float(d.fps) == fps == rc.data_fps(),
               "dataset is written at the demonstrations' rate, off the control loop",
@@ -1144,7 +1144,7 @@ def check_dataset(res: Results, port: int) -> None:
     args3 = _args(control_freq=100.0, episode_time_s=0.8, num_episodes=1, no_record=False,
                   save_videos=True, train_dataset="Offline/retry-check")
     _, _, arm3, _, run_dir3, record3 = _run_bspline(port + 2, args3, first_attempt="retry")
-    d3 = LeRobotDataset(repo_id=args3.repo_id, root=str(run_dir3.dataset_dir))
+    d3 = LeRobotDataset(repo_id=args3.repo_id, root=str(run_dir3.dataset_dir), video_backend="pyav")
     with np.load(run_dir3.force_profiles_path) as z:
         traces = sorted(k for k in z.files if k.startswith("time_"))
     vids = sorted(run_dir3.video_dir.glob("*.mp4"))
@@ -1314,6 +1314,12 @@ def main() -> int:
     import logging
     logging.basicConfig(level=logging.WARNING, force=True)
 
+    # Production keeps vcodec="auto", which picks the first hardware encoder ffmpeg lists
+    # even with no GPU driver (h264_nvenc then fails to load libcuda). Hide them so the
+    # check falls back to the software encoder and needs no GPU.
+    from lerobot.datasets import video_utils
+    video_utils.detect_available_hw_encoders = lambda: []
+    # Decoding likewise uses PyAV: torchcodec needs system FFmpeg shared libraries.
     global _RUN_ROOT
     import shutil
     import tempfile
