@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Train SAIL and B-Spline on the converted LIBERO tasks, one policy per task.
 
-    python -m rollouts.libero_sim.train ~/franka_data/baseline_prep/libero_90 \
+    python -m rollouts.libero_sim.train ~/franka_data/training/libero_90/<ts>-prep \
         --tasks-file rollouts/libero_sim/teacher_tasks.txt --steps 100000
 
 A loop, not a new trainer: each task's HDF5 is handed to the unchanged
 `policy.{sail,bspline}_bridge.train` as a subprocess, so the sim and the
 hardware policies are trained by exactly the same code. Both trainers derive
-their output directory from the id the converter stamped on the file, so
-checkpoints land under `~/franka_data/policies/<suite>/task_<i>/<backend>/`
-without an --output-dir here.
+their output directory from the id the converter stamped on the file, so each
+training is a run `~/franka_data/training/<suite>__task_<i>/<ts>-<backend>/` (the
+checkpoints are under its `<backend>/` folder) without an --output-dir here.
 
 Tasks are named by their index in the suite (`--tasks 9 29`), or by directory.
 
@@ -36,44 +36,66 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 from policy import diffusion_recipe  # noqa: E402
 from rollouts.libero_sim import sim_env  # noqa: E402
 from rollouts.baselines.run_record import read_source_repo_id  # noqa: E402
-from policy.train_common import policies_dir  # noqa: E402
+from policy.train_common import training_folders  # noqa: E402
+from rollouts.baselines.run_record import _safe_segment  # noqa: E402
 
 logger = logging.getLogger("baselines.libero.train")
 
 BACKENDS = ("sail", "bspline")
-# Where each trainer leaves the file its rollout takes as --ckpt.
-_CKPT_GLOB = {"sail": "*/models/model_epoch_*.pth",
-              "bspline": "*/checkpoints/latest.ckpt"}
+# Where each trainer leaves the file its rollout takes as --ckpt, under its run folder.
+_CKPT_GLOB = {"sail": "sail/*/models/model_epoch_*.pth",
+              "bspline": "bspline/*/checkpoints/latest.ckpt"}
 # What each trainer's --resume takes, from that checkpoint.
 _RESUME_FROM = {"sail": lambda ckpt: ckpt,
                 "bspline": lambda ckpt: ckpt.parent.parent}
 
 
-def backend_dir(hdf5: Path, backend: str) -> Path | None:
-    """`~/franka_data/policies/<suite>/task_<i>/<backend>`, from the id the
-    converter stamped on the file."""
+def policies_root() -> Path | None:
+    """`$FRANKA_POLICIES_ROOT`: the cluster jobs set it, so Tillicum keeps its own
+    `<root>/<suite>/task_<i>/<backend>/` layout (what sync.sh fetch reads) and never
+    asks for the workstation's data root. Unset on the workstation."""
+    env = os.environ.get("FRANKA_POLICIES_ROOT")
+    return Path(env).expanduser() if env else None
+
+
+def backend_dirs(hdf5: Path, backend: str) -> list[Path]:
+    """Output directories of this task's `backend` trainings, newest first, from the id
+    the converter stamped on the file: `training/<suite>__task_<i>/<ts>-<backend>/`
+    runs, or with FRANKA_POLICIES_ROOT the one `<root>/<suite>/task_<i>/`. The
+    trainer's own `<backend>/<ts>/` folders sit inside either."""
     repo_id = read_source_repo_id(hdf5)
-    return None if not repo_id else policies_dir(repo_id, None) / backend
+    if not repo_id:
+        return []
+    root = policies_root()
+    if root is not None:
+        return [root / _safe_segment(repo_id)]
+    return training_folders(repo_id, backend)[::-1]
+
+
+def _marker_in(out: Path, backend: str) -> Path:
+    # The cluster layout keeps the marker where it always was, in `<task>/<backend>/`.
+    return (out / backend if policies_root() is not None else out) / ".trained.json"
 
 
 def checkpoint_for(hdf5: Path, backend: str) -> Path | None:
     """The newest checkpoint this task's `backend` policy already has, if any."""
-    root = backend_dir(hdf5, backend)
-    if root is None:
-        return None
-    found = glob.glob(str(root / _CKPT_GLOB[backend]))
+    found = [c for d in backend_dirs(hdf5, backend) for c in glob.glob(str(d / _CKPT_GLOB[backend]))]
     return Path(max(found, key=os.path.getmtime)) if found else None
 
 
 def marker_for(hdf5: Path, backend: str) -> Path | None:
-    """Where a FINISHED training records the budget it finished.
+    """Where a FINISHED training records the budget it finished: in the newest run
+    that has one, else where the newest run would put it.
 
     The skip test cannot be "a checkpoint exists": both trainers checkpoint
     periodically, so an interrupted run leaves an early one behind and the task
     would be skipped as done and then rolled out half-trained.
     """
-    root = backend_dir(hdf5, backend)
-    return None if root is None else root / ".trained.json"
+    dirs = backend_dirs(hdf5, backend)
+    if not dirs:
+        return None
+    return next((m for m in (_marker_in(d, backend) for d in dirs) if m.is_file()),
+                _marker_in(dirs[0], backend))
 
 
 def finished_steps(hdf5: Path, backend: str) -> int | None:
@@ -98,7 +120,9 @@ def trained_on_other_recipe(hdf5: Path, backend: str) -> bool:
 
 
 def mark_finished(hdf5: Path, backend: str, steps: int | None, ckpt: Path | None) -> None:
-    marker = marker_for(hdf5, backend)
+    # The run that holds the newest checkpoint (<run>/<backend>/<ts>/<models|checkpoints>/<file>);
+    # a --resume continues in the run it started from, not the newest folder.
+    marker = _marker_in(ckpt.parents[3], backend) if ckpt is not None else marker_for(hdf5, backend)
     if marker is None:
         return
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -222,6 +246,9 @@ def main() -> int:
             continue
 
         cmd = [sys.executable, "-m", f"policy.{backend}_bridge.train", str(hdf5)]
+        if policies_root() is not None:
+            # An explicit --output-dir: the trainer never asks for the data root.
+            cmd += ["--output-dir", str(backend_dirs(hdf5, backend)[0])]
         if args.steps is not None:
             cmd += ["--steps", str(args.steps)]
         resumable = args.resume and not args.retrain and not stale and done is None

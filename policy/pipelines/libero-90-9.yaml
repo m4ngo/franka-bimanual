@@ -3,13 +3,12 @@
 #   python policy/train_pipeline.py start policy/pipelines/example.yaml
 #
 # Copy this file per experiment. Every run gets its own directory,
-# <root>/<dataset>/<timestamp>-<name>/, holding the converted datasets, the
+# <data root>/training/<dataset>/<timestamp>-<name>/, holding the converted datasets, the
 # three policies, one log per stage, the wandb links and a copy of this file.
 # `python policy/train_pipeline.py status` reads that directory back.
 
 dataset: HuskyMango/filter-9-19-libero-90-9   # an EE_POS recording, found under ~/franka_data or the HF cache
 name: 9-17-run-1-libero-90-9                  # names the run directory and the wandb runs
-root: ~/franka_data/pipeline
 parallel: true                                # all three trainings at once; false runs them in order
 # One gradient-step budget for all three trainings, so they are compared at equal
 # length: lerobot-train's --steps, and the two bridges turn it into their own epoch

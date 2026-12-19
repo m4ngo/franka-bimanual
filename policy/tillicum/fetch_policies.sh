@@ -5,20 +5,24 @@
 #
 #   bash policy/tillicum/fetch_policies.sh <tillicum_user> HuskyMango/<dataset>
 #
-# They land under ~/franka_data/policies/HuskyMango/<dataset>/. The newest
+# They land in a new run, <data root>/training/<dataset>/<ts>-tillicum/ (manifest
+# included). The newest
 # checkpoint of each is printed at the end; the rollouts take any of them.
 
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 [ $# -eq 2 ] || usage
 export TILLICUM_USER=$1
 REPO_ID=$2
+TILLICUM_FETCH_OUT=$(mktemp)
+export TILLICUM_FETCH_OUT
 bash "$HERE/sync.sh" fetch "$REPO_ID"
+P=$(cat "$TILLICUM_FETCH_OUT")
+rm -f "$TILLICUM_FETCH_OUT"
 
-P=$HOME/franka_data/policies/$REPO_ID
 newest() { ls -td "$@" 2>/dev/null | head -1 || true; }
 base=$(newest "$P"/diffusion/*/checkpoints/last)
 echo

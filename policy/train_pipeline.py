@@ -28,7 +28,7 @@ without being asked. The runner takes the request if it is alive; otherwise
 `retry` starts a new one.
 
 No training starts from scratch while an earlier run holds its work. For each
-stage, `start` looks under <root> for an earlier run of the same recording
+stage, `start` looks under <root>/training/<dataset> for an earlier run of the same recording
 that ran the same training (STAGE_IDENTITY names the settings that count, and
 the run must carry the same diffusion recipe fingerprint). A
 finished one is linked in instead of trained again -- <stage>/ and
@@ -39,7 +39,8 @@ regardless.
 
 One run is one directory (policy/pipelines/example.yaml documents every knob):
 
-    <root>/<dataset>/<timestamp>-<name>/
+    <root>/training/<dataset>/<timestamp>-<name>/      <root> is the data root (yaml `root:`)
+      manifest.json (the run record; names pipeline.json in `outputs`)
       config.yaml  pipeline.json  links.md  summary.png
       datasets/{sysid,sail,bspline}.hdf5
       diffusion/checkpoints/<step>/pretrained_model    run_residual.py --base-policy
@@ -67,9 +68,8 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 from policy import diffusion_recipe
-from rollouts.baselines.run_record import _safe_segment
+import runs
 
-DEFAULT_ROOT = Path.home() / "franka_data" / "pipeline"
 DIFFUSION_TRAIN = _REPO_ROOT / "policy" / "training" / "lerobot_train_recipe.py"
 STAGES = ("diffusion", "bspline", "sail")
 STATE_FILE = "pipeline.json"
@@ -87,7 +87,7 @@ SCHEMA: dict[str | None, dict] = {
     # `steps` is one gradient-step budget for all three trainings (lerobot-train's
     # --steps, and the bridges' --steps, which turn it into their own epoch counts).
     # A stage's own `steps` overrides it; a stage's `epochs` may not be combined with it.
-    None: {"dataset": _REQUIRED, "name": _REQUIRED, "root": str(DEFAULT_ROOT), "parallel": True,
+    None: {"dataset": _REQUIRED, "name": _REQUIRED, "root": None, "parallel": True,
            "steps": None},
     "wandb": {"enable": True, "project": "franka-pipeline", "entity": None},
     "convert": {"episodes": None, "image_size": None, "trim_start": "auto", "max_trim": 5,
@@ -152,7 +152,9 @@ def load_config(path: Path) -> dict:
         cfg["diffusion"]["steps"] = cfg["steps"] if cfg["steps"] is not None else DIFFUSION_DEFAULT_STEPS
     if not any(cfg[s]["enabled"] for s in STAGES):
         raise SystemExit(f"{path}: every training is disabled")
-    cfg["root"] = str(Path(cfg["root"]).expanduser())
+    # `root` is the data root: the yaml's value, else runs.data_root() (looked up here,
+    # not at import, so importing this module never needs franka_config).
+    cfg["root"] = str(runs.data_root(cfg["root"]))
     return cfg
 
 
@@ -181,6 +183,25 @@ def write_state(run_dir: Path, state: dict) -> None:
     tmp.replace(run_dir / STATE_FILE)
 
 
+def set_manifest_status(run_dir: Path, status: str, reason: str | None = None,
+                        pid: int | None = None) -> None:
+    """The run's manifest follows the runner: `running` while it lives, then its outcome.
+    A run folder without a manifest (made before manifests existed) is left alone."""
+    try:
+        run = runs.Run.open(run_dir)
+    except (OSError, ValueError):
+        return
+    if status == "running":
+        fields = {}
+        if pid is not None:
+            # `runs list` tells a live run from a dead one by command.pid: that must be the
+            # runner, not the `start` process that exits once it has launched it.
+            fields["command"] = {**(run.manifest.get("command") or {}), "pid": pid}
+        run.update(status="running", reason=None, finished_at=None, **fields)
+    else:
+        run.finish(status, reason)
+
+
 def pid_alive(pid: int | None) -> bool:
     if not pid:
         return False
@@ -197,8 +218,20 @@ def pid_alive(pid: int | None) -> bool:
         return True
 
 
-def newest_run(root: Path = DEFAULT_ROOT) -> Path:
-    candidates = list(root.glob(f"*/*/{STATE_FILE}")) + list(root.glob(f"*/*/*/{STATE_FILE}"))
+def training_root(root: str | Path | None = None) -> Path:
+    """`<data root>/training`, where every pipeline run sits (S1)."""
+    return runs.data_root(root) / "training"
+
+
+def preview_run_dir(cfg: dict) -> Path:
+    """Where `start` would put the run now, without creating it (--dry-run)."""
+    return (training_root(cfg["root"]) / runs.dataset_segment(cfg["dataset"])
+            / f"{time.strftime('%Y%m%d_%H%M%S')}-{cfg['name']}")
+
+
+def newest_run(root: Path | None = None) -> Path:
+    root = root or training_root()
+    candidates = list(root.glob(f"*/*/{STATE_FILE}"))
     if not candidates:
         raise SystemExit(f"no runs under {root}; pass the run directory")
     return max(candidates, key=lambda p: p.stat().st_mtime).parent
@@ -333,7 +366,7 @@ def diffusion_cmd(cfg: dict, run_dir: Path, dataset_root: Path) -> list[str]:
         # and wandb run from the checkpoint, the wrapper the live weights and EMA.
         return [sys.executable, str(DIFFUSION_TRAIN),
                 "--resume=true", f"--config_path={ckpt[0]}", f"--output_dir={run_dir / 'diffusion'}"]
-    # root as well as repo_id: a recording under ~/franka_data is not in the HF
+    # root as well as repo_id: a recording under the data root is not in the HF
     # cache, and a bare id would send lerobot to the Hub for it.
     # lerobot_train_recipe.py adds the shared diffusion recipe's flags ahead of these.
     cmd = [sys.executable, str(DIFFUSION_TRAIN),
@@ -462,14 +495,15 @@ def identity(cfg: dict, stage: str) -> dict:
 
 
 def find_earlier(cfg: dict, stage: str) -> tuple[Path, int, bool] | None:
-    """(run_dir, how far, finished) of the earlier run under <root>/<dataset> that got
+    """(run_dir, how far, finished) of the earlier run under <root>/training/<dataset> that got
     furthest through the same training of `stage`: the newest finished one if any,
     else the stopped, failed or dead one with the latest checkpoint. Runs still
     training, and runs that took the stage from another run, are not candidates."""
     want = identity(cfg, stage)
-    runs = sorted((Path(cfg["root"]) / _safe_segment(cfg["dataset"])).glob(f"*/{STATE_FILE}"), reverse=True)
+    earlier = sorted((training_root(cfg["root"]) / runs.dataset_segment(cfg["dataset"])).glob(f"*/{STATE_FILE}"),
+                     reverse=True)
     best = None
-    for state_path in runs:
+    for state_path in earlier:
         run_dir = state_path.parent
         try:
             state = json.loads(state_path.read_text())
@@ -548,12 +582,12 @@ def cmd_start(args) -> int:
     except FileNotFoundError as exc:
         raise SystemExit(str(exc))
 
-    run_dir = Path(cfg["root"]) / _safe_segment(cfg["dataset"]) / f"{time.strftime('%Y%m%d_%H%M%S')}-{cfg['name']}"
     retrain = set(STAGES) if "all" in (args.retrain or []) else set(args.retrain or [])
     earlier = {s: find_earlier(cfg, s) for s in STAGES if cfg[s]["enabled"] and s not in retrain}
     earlier = {s: e for s, e in earlier.items() if e is not None}
     unit = {"diffusion": "step", "bspline": "epoch", "sail": "epoch"}
     if args.dry_run:
+        run_dir = preview_run_dir(cfg)
         print(f"[dry-run] run directory {run_dir}\n[dry-run] recording {dataset_root}")
         for s, (src_run, got, finished) in earlier.items():
             if finished:
@@ -566,65 +600,83 @@ def cmd_start(args) -> int:
                              for s in STAGES if cfg[s]["enabled"] and not (s in earlier and earlier[s][2]))):
             print(f"[dry-run] {label}: " + " ".join(cmd))
         return 0
-    logs = run_dir / "logs"
-    (run_dir / "datasets").mkdir(parents=True, exist_ok=False)
-    logs.mkdir()
-    shutil.copy(config_path, run_dir / "config.yaml")
-    state = {
-        "dataset": cfg["dataset"], "dataset_root": str(dataset_root), "name": cfg["name"],
-        "parallel": bool(cfg["parallel"]), "created": now(),
-        # Only a run trained on this same recipe may be reused or resumed from.
-        "recipe": diffusion_recipe.fingerprint(),
-        "runner": {"pid": None, "started": None, "ended": None, "rc": None},
-        "stages": {"convert": {"state": "pending", "log": "logs/convert.log"}},
-    }
-    for stage in STAGES:
-        state["stages"][stage] = {
-            "state": "pending" if cfg[stage]["enabled"] else "skipped",
-            "pid": None, "started": None, "ended": None, "rc": None, "wandb": None,
-            "log": f"logs/{stage}.log", "attempts": 0, "error": None, "queued_behind": [],
+    run = runs.new_run("training", cfg["dataset"], cfg["name"], moves_arm=False, root=cfg["root"],
+                       inputs=[("dataset", dataset_root, "dataset"), ("pipeline_yaml", config_path, "file")])
+    run_dir = run.path
+    run.update(outputs={"run_dir": str(run_dir), "state_file": str(run_dir / STATE_FILE),
+                        "config": str(run_dir / "config.yaml"), "datasets": str(run_dir / "datasets"),
+                        "logs": str(run_dir / "logs")})
+    launched = False
+    try:
+        logs = run_dir / "logs"
+        (run_dir / "datasets").mkdir(exist_ok=True)
+        logs.mkdir()
+        shutil.copy(config_path, run_dir / "config.yaml")
+        state = {
+            "dataset": cfg["dataset"], "dataset_root": str(dataset_root), "name": cfg["name"],
+            "parallel": bool(cfg["parallel"]), "created": now(),
+            # Only a run trained on this same recipe may be reused or resumed from.
+            "recipe": diffusion_recipe.fingerprint(),
+            "runner": {"pid": None, "started": None, "ended": None, "rc": None},
+            "stages": {"convert": {"state": "pending", "log": "logs/convert.log"}},
         }
-    taken = []
-    for s, (src_run, got, finished) in earlier.items():
-        if finished:
-            link_stage(src_run, run_dir, s)
-            done = read_state(src_run)["stages"][s]
-            state["stages"][s].update(state="reused", from_run=str(src_run), wandb=done.get("wandb"),
-                                      started=done.get("started"), ended=done.get("ended"), rc=0)
-            taken.append(f"{s:<10}    reusing the finished {s} of {src_run.name}; --retrain {s} trains it again\n"
-                         f"              {stage_checkpoint(run_dir, s)[0]}")
-        else:
-            copied = copy_checkpoint(src_run, run_dir, s)
-            state["stages"][s].update(from_run=str(src_run), resume_step=got if s == "diffusion" else None)
-            taken.append(f"{s:<10}    resuming from {unit[s]} {got} of {src_run.name}; --retrain {s} starts "
-                         f"from scratch\n              {copied}")
-    write_state(run_dir, state)
-    print(f"run directory {run_dir}")
-    print(f"recording     {dataset_root}")
-    for line in taken:
-        print(line)
+        for stage in STAGES:
+            state["stages"][stage] = {
+                "state": "pending" if cfg[stage]["enabled"] else "skipped",
+                "pid": None, "started": None, "ended": None, "rc": None, "wandb": None,
+                "log": f"logs/{stage}.log", "attempts": 0, "error": None, "queued_behind": [],
+            }
+        taken = []
+        for s, (src_run, got, finished) in earlier.items():
+            if finished:
+                link_stage(src_run, run_dir, s)
+                done = read_state(src_run)["stages"][s]
+                state["stages"][s].update(state="reused", from_run=str(src_run), wandb=done.get("wandb"),
+                                          started=done.get("started"), ended=done.get("ended"), rc=0)
+                taken.append(f"{s:<10}    reusing the finished {s} of {src_run.name}; --retrain {s} trains it again\n"
+                             f"              {stage_checkpoint(run_dir, s)[0]}")
+            else:
+                copied = copy_checkpoint(src_run, run_dir, s)
+                state["stages"][s].update(from_run=str(src_run), resume_step=got if s == "diffusion" else None)
+                taken.append(f"{s:<10}    resuming from {unit[s]} {got} of {src_run.name}; --retrain {s} starts "
+                             f"from scratch\n              {copied}")
+        write_state(run_dir, state)
+        print(f"run directory {run_dir}")
+        print(f"recording     {dataset_root}")
+        for line in taken:
+            print(line)
 
-    env = child_env(cfg, run_dir)
-    print("=== convert ===")
-    state["stages"]["convert"].update(state="running", started=now())
-    write_state(run_dir, state)
-    rc = tee_run(convert_cmd(cfg, run_dir), logs / "convert.log", env)
-    state["stages"]["convert"].update(state="done" if rc == 0 else "failed", rc=rc, ended=now())
-    write_state(run_dir, state)
-    if rc != 0:
-        print(f"conversion failed (exit {rc}); nothing launched. Log: {logs / 'convert.log'}")
-        return rc
+        env = child_env(cfg, run_dir)
+        print("=== convert ===")
+        state["stages"]["convert"].update(state="running", started=now())
+        write_state(run_dir, state)
+        rc = tee_run(convert_cmd(cfg, run_dir), logs / "convert.log", env)
+        state["stages"]["convert"].update(state="done" if rc == 0 else "failed", rc=rc, ended=now())
+        write_state(run_dir, state)
+        if rc != 0:
+            print(f"conversion failed (exit {rc}); nothing launched. Log: {logs / 'convert.log'}")
+            run.finish("failed", f"convert exit {rc}")
+            return rc
 
-    if args.no_train:
-        print("--no-train: datasets written, no training launched")
+        if args.no_train:
+            print("--no-train: datasets written, no training launched")
+            run.finish("done")
+            return 0
+
+        runner = start_runner(run_dir, env)
+        launched = True      # from here the runner owns the manifest's status
+        set_manifest_status(run_dir, "running", pid=runner.pid)
+        print(f"runner pid {runner.pid}, trainings launched "
+              f"{'together' if cfg['parallel'] else 'one after another'}")
+        print(f"\n  python policy/train_pipeline.py status {run_dir}\n")
+        print_status(run_dir)
         return 0
-
-    runner = start_runner(run_dir, env)
-    print(f"runner pid {runner.pid}, trainings launched "
-          f"{'together' if cfg['parallel'] else 'one after another'}")
-    print(f"\n  python policy/train_pipeline.py status {run_dir}\n")
-    print_status(run_dir)
-    return 0
+    except BaseException as exc:
+        # A runner that was never launched must not leave the manifest saying `running`.
+        if not run._finished and not launched:
+            run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                       f"{type(exc).__name__}: {exc}")
+        raise
 
 
 # ---------------------------------------------------------------- runner
@@ -643,6 +695,7 @@ def cmd_run(args) -> int:
         state = read_state(run_dir)
     state["runner"].update(pid=os.getpid(), started=now(), ended=None, rc=None)
     write_state(run_dir, state)
+    set_manifest_status(run_dir, "running", pid=os.getpid())
     env = child_env(cfg, run_dir)
 
     # A fresh run has every enabled stage pending; a runner started by `retry`
@@ -769,6 +822,13 @@ def cmd_run(args) -> int:
     state["runner"].update(ended=now(), rc=1 if failed else 0)
     write_state(run_dir, state)
     write_links(run_dir, state)
+    broken = [s for s in failed if state["stages"][s]["state"] == "failed"]
+    if broken:
+        set_manifest_status(run_dir, "failed", f"stage failed: {', '.join(broken)}")
+    elif failed:
+        set_manifest_status(run_dir, "interrupted", f"stopped: {', '.join(failed)}")
+    else:
+        set_manifest_status(run_dir, "done")
     try:
         path = write_summary(run_dir, cfg, state)
         print(f"{now()} summary: {path}", flush=True)
@@ -1214,11 +1274,11 @@ def main() -> int:
                                   ("summary", cmd_summary, "write summary.png and print the status"),
                                   ("stop", cmd_stop, "stop the runner and every training it started")):
         s = sub.add_parser(name, help=help_text)
-        s.add_argument("run_dir", nargs="?", default=None, help=f"default: the newest run under {DEFAULT_ROOT}")
+        s.add_argument("run_dir", nargs="?", default=None, help="default: the newest run under <data root>/training")
         s.set_defaults(func=func)
     s = sub.add_parser("retry", help="launch a failed, stopped or dead stage again")
     s.add_argument("stage", choices=STAGES)
-    s.add_argument("run_dir", nargs="?", default=None, help=f"default: the newest run under {DEFAULT_ROOT}")
+    s.add_argument("run_dir", nargs="?", default=None, help="default: the newest run under <data root>/training")
     s.add_argument("--now", action="store_true",
                    help="launch at once instead of after the stages still running have ended")
     s.set_defaults(func=cmd_retry)

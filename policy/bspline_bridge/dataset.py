@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Convert a LeRobot EE_POS recording into B-Spline Policy's robomimic HDF5 format.
 
-    python -m policy.bspline_bridge.dataset ~/franka_data/my-recording --out my.hdf5
+    python -m policy.bspline_bridge.dataset ~/franka_data/recordings/my-recording/<ts>-record/dataset --out my.hdf5
 
 Field list and why the fields are what they are: policy/README.md.
 """
@@ -50,7 +50,7 @@ def convert(source: str, out: Path, **kwargs) -> int:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("dataset", help="dataset root, or a repo id resolved under ~/franka_data")
+    p.add_argument("dataset", help="dataset root, or a repo id resolved under the data root")
     p.add_argument("--out", required=True, type=Path, help="output HDF5 path")
     p.add_argument("--episodes", default=None, help="comma-separated episode indices")
     p.add_argument("--trim-start", default="auto")

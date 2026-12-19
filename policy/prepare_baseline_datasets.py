@@ -2,8 +2,9 @@
 """One EE_POS recording -> three training-ready artifacts: sysid HDF5, SAIL
 HDF5, B-Spline HDF5. See policy/README.md for what each one contains and why.
 
-    python policy/prepare_baseline_datasets.py --source-repo-id sysid-8-28 \
-        --out-dir ~/franka_data/baseline_prep/sysid-8-28
+    python policy/prepare_baseline_datasets.py --source-repo-id sysid-8-28
+
+Without --out-dir the files go to a new run, <data root>/training/<dataset>/<ts>-prep/.
 
 All three converters read the same recording purely offline (parquet + the
 recorded video, never the arm), so this is safe to run any time after a
@@ -16,6 +17,7 @@ import argparse
 import logging
 from pathlib import Path
 
+import runs
 import policy.bspline_bridge.dataset as bspline_dataset
 import policy.sail_bridge.dataset as sail_dataset
 import sysid.lerobot_to_hdf5 as sysid_hdf5
@@ -27,9 +29,10 @@ logger = logging.getLogger("prepare_baseline_datasets")
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--source-repo-id", required=True,
-                    help="dataset root, or a repo id resolved under ~/franka_data")
-    p.add_argument("--out-dir", required=True, type=Path,
-                    help="directory to write sysid.hdf5, sail.hdf5, bspline.hdf5 into")
+                    help="dataset root, or a repo id resolved under the data root")
+    p.add_argument("--out-dir", default=None, type=Path,
+                    help="directory to write sysid.hdf5, sail.hdf5, bspline.hdf5 into; default a new "
+                         "<data root>/training/<dataset>/<ts>-prep/ run")
     p.add_argument("--episodes", default=None, help="comma-separated episode indices, default all")
     p.add_argument("--trim-start", default="auto")
     p.add_argument("--max-trim", type=int, default=5)
@@ -46,8 +49,25 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     episodes = {int(x) for x in args.episodes.split(",")} if args.episodes else None
-    args.out_dir.mkdir(parents=True, exist_ok=True)
 
+    inputs = []
+    try:
+        from lerobot_robot_bimanual_franka.lerobot_source import resolve_root
+        inputs.append(("source", resolve_root(args.source_repo_id), "dataset"))
+    except (ImportError, FileNotFoundError):
+        pass    # the converters resolve (and complain about) the recording themselves
+    if args.out_dir is None:
+        run = runs.new_run("training", args.source_repo_id, "prep", moves_arm=False, inputs=inputs)
+        args.out_dir = run.path
+    else:
+        # An explicit folder (a pipeline's datasets/) keeps its place; it just gets a manifest (S13).
+        run = runs.attach_run(args.out_dir, "training", "prep", dataset=args.source_repo_id,
+                              inputs=inputs, output_args=("--out-dir", str(args.out_dir)))
+    with run:
+        return _convert(args, episodes, run)
+
+
+def _convert(args, episodes, run) -> int:
     jobs = {
         "sysid": lambda: sysid_hdf5.convert(
             args.source_repo_id, args.out_dir / "sysid.hdf5", episodes=episodes,
@@ -79,6 +99,7 @@ def main() -> int:
 
     if failed:
         logger.error("failed: %s", ", ".join(failed))
+        run.finish("failed", f"failed: {', '.join(failed)}")
         return 1
     logger.info("wrote all requested artifacts to %s", args.out_dir)
     return 0

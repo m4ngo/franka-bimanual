@@ -151,7 +151,7 @@ def write_demo_file(
 
     `source_repo_id` is the dataset's id, stamped onto the file so a rollout can
     name its output directory after the task without the operator retyping it,
-    and so `train_common.policies_dir` can find where the checkpoints go.
+    and so `train_common.begin_training` can name the training run.
     """
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(out.suffix + ".tmp")
@@ -222,7 +222,7 @@ def run_conversion(
 
     `source_repo_id` defaults to `source`, which is already the HuggingFace id at
     every call site. It is deliberately NOT `str(root)`: the resolved path drops
-    the org prefix (`HuskyMango/pickup-bowl` lives at `~/franka_data/pickup-bowl`),
+    the org prefix (`HuskyMango/pickup-bowl` lives at `~/franka_data/recordings/pickup-bowl/<ts>-record/dataset`),
     and LeRobot's own `meta/info.json` does not record the id at all.
     """
     root = resolve_root(root_override or source)
