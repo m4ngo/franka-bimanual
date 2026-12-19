@@ -88,7 +88,7 @@ REGISTRY = [
           SUBMODULE + ROBOT_PKG + mod("torch", "zmq", "cv2", "pandas", "plotly", "omegaconf",
                                       "stable_baselines3", "h5py", "pyspacemouse")),
     Entry("rollouts", "check_libero_sim_rollout.py",
-          [("interpreter", LIBERO_PY), ("path", "~/libero_data"), ("path", "~/franka_data/baseline_prep")]
+          [("interpreter", LIBERO_PY), ("path", "~/libero_data")]
           + SUBMODULE + mod("h5py", "numpy", "cv2", "scipy", "zmq", "yaml"),
           args=["--task", "9"], timeout=1800, interpreter=LIBERO_PY),
     Entry("sysid", "test_identify_bias.py", ROBOT_PKG),
