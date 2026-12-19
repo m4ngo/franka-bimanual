@@ -220,7 +220,7 @@ Filled by Stage 3. One row per worker brief.
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | Move existing checks into layer folders; path fixes (S1, S3) | tests/ moves, path text in listed docs/comments, config/control.yaml:38 | standard (claude) | wc-8d23c868b98b-worker | check_layout, py_compile, Validation 7, 8 | in_progress |
+| T1 | Move existing checks into layer folders; path fixes (S1, S3) | tests/ moves, path text in listed docs/comments, config/control.yaml:38 | standard (claude) | wc-8d23c868b98b-worker | check_layout, py_compile, Validation 7, 8 | done |
 | T2 | New tests per layer (S4) | new files under tests/{config,calibration,policy,sysid}_tests, viz_tests/test_rollout_summary.py | standard (claude) | wc-8d23c868b98b-worker-2 | py_compile; run what imports here | in_progress |
 | T3 | Runner run_all.py, tests/README.md, CLAUDE.md Tests section, ENTRYPOINTS rows (S2, S5) | tests/run_all.py, tests/README.md, CLAUDE.md, ENTRYPOINTS.md | standard (claude) | | Validation 2-6 | pending (after T1, T2) |
 
@@ -232,3 +232,7 @@ Free-form running notes: deviations discovered mid-implementation, scope events,
 anything a future session needs that fits nowhere above.
 
 Build accepted: approval 9806074e-0850-4bda-b317-f1bd1b43bf75
+- 2026-12-19 — T1 accepted (band: scout): 14 files moved by rename, path fixes per S3; check_layout ok, py_compile ok.
+- 2026-12-19 — Choice: T1, check_layout.py: exemption is `own_folder.startswith("tests/") and own_folder in folders`.
+- 2026-12-19 — Choice: T1, Validation 7: the Spec regex also matches the new paths (substring); verified with a left boundary `(^|[^_a-z/])tests/...` instead. Use that form in verification.
+- 2026-12-19 — Choice: T1, docs: bare-name mentions (no `tests/` prefix) of moved checks left unchanged.
