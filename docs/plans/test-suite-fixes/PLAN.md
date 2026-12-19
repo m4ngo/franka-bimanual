@@ -1,6 +1,6 @@
 ---
 slug: test-suite-fixes
-status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
+status: approved   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -36,6 +36,28 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 11 | `--jobs` defaults to `min(cpu_count, 4)` with BLAS threads capped at 1 per check; the LIBERO need checks only the four keys the sim uses. | Same results as serial; no skip from an unused key. | review-round-1 |
 
 ## Spec
+
+How one check is judged after this plan (S3, S4, S5, S7):
+
+```mermaid
+flowchart TD
+  A[pick the next check whose prerequisites are done] --> B{everything it needs is present?<br/>modules, submodule, paths, LIBERO config}
+  B -- no --> S[SKIP, with the reason]
+  B -- yes --> C{runs alone?}
+  C -- yes --> D[wait until nothing else is running, then run it]
+  C -- no --> E[run it beside up to N-1 others]
+  D --> F{exit code}
+  E --> F
+  F -- 0 --> P[PASS]
+  F -- 77 --> S
+  F -- other --> X[FAIL, last 40 lines shown]
+  P --> Z[summary in layer order]
+  S --> Z
+  X --> Z
+  Z --> G{any FAIL, or any SKIP with --strict?}
+  G -- yes --> H[exit 1]
+  G -- no --> I[exit 0]
+```
 
 Background for every item: `MAP.md` and `docs/maps/tests-and-checks.md` (line numbers there
 are at `668501c`). No repo law file exists (`CONTRIBUTING.md` absent at all three paths).
