@@ -47,16 +47,21 @@ Steps, in this order. Each prints a `== <step>` header first.
 
 1. **Preflight.** `uv` on PATH, else print the install link and exit 1. `git` on PATH.
 2. **Venv.** `VENV="$REPO_ROOT/.venv"`. If `$VENV/bin/python` exists, reuse it (say so);
-   if it exists but is not Python 3.12, print that and the fix (`rm -rf $VENV`) and exit 1.
+   if it exists but is not Python 3.12 (checked with
+   `"$VENV/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'`),
+   print that and the fix (`rm -rf $VENV`) and exit 1.
    Otherwise `uv venv --python 3.12 "$VENV"`. Every later install passes
    `--python "$VENV/bin/python"`; the script never relies on an activated venv.
 3. **Pinned packages.** `uv pip install -r "$REPO_ROOT/requirements.txt"`. This is what
    installs lerobot v0.5.1 (`requirements.txt:57`). Never install the repo root with its
    dependencies (`pyproject.toml:185` points `openpi-client` at a missing `../openpi`).
-4. **Robot extras.** `uv pip install net_franky "PyGObject<3.52" pyspacemouse dynamixel-sdk`
-   (the list from `local_module_check.sh:7`).
-5. **FRAMOS pyrealsense2.** If `$HOME/librealsense2/wrappers/python/` exists and holds a
-   build (a `pyproject.toml` or `setup.py` there; the check is that file), run
+4. **Robot extras.** `uv pip install net_franky pyspacemouse dynamixel-sdk`. PyGObject is
+   installed separately in step 7, because it builds from source and fails without system
+   libraries.
+5. **FRAMOS pyrealsense2.** "Built" means `$HOME/librealsense2/wrappers/python/` exists
+   **and** a compiled module (a file matching `pyrealsense2*.so`) exists anywhere under
+   `$HOME/librealsense2` (`find ... -name 'pyrealsense2*.so' -print -quit`). A source tree
+   with a `setup.py` but no `.so` is not built. If built, run
    `uv pip install --no-build-isolation $HOME/librealsense2/wrappers/python/`. Otherwise
    print a `WARNING:` line saying the FRAMOS cameras will not work until
    `~/librealsense2` is built and this command is re-run, record the skip for the summary,
@@ -67,18 +72,29 @@ Steps, in this order. Each prints a `== <step>` header first.
    `robot/lerobot_robot_bimanual_franka`, `robot/lerobot_teleoperator_gello`,
    `robot/lerobot_teleoperator_spacemouse`. Then `uv pip install --no-deps -e "$REPO_ROOT"`
    **without** compat mode (keep the reason from `local_module_check.sh:17-20` as a comment).
-7. **System libraries.** Non-fatal: `"$VENV/bin/python" -c "import gi; gi.require_version('Aravis', '0.8')"`;
-   on failure print a `WARNING:` that the ARV cameras need the system Aravis / GObject
-   introspection packages (name the apt packages `gir1.2-aravis-0.8` and `libgirepository1.0-dev`),
-   without installing anything.
+7. **ARV camera libraries.** Non-fatal throughout. First `uv pip install "PyGObject<3.52"`;
+   if it fails, print a `WARNING:` that PyGObject needs the system GObject introspection
+   and cairo dev packages (name `libgirepository1.0-dev` and `libcairo2-dev`), record
+   "skipped" for the summary and skip the Aravis check. If it installed, run
+   `"$VENV/bin/python" -c "import gi; gi.require_version('Aravis', '0.8')"`; on failure print a
+   `WARNING:` naming `gir1.2-aravis-0.8` and record "skipped". Nothing is ever installed with
+   root. Either skip means the summary says the ARV cameras are unavailable.
 8. **Config check.** `"$VENV/bin/python" -m franka_config get control.rates.control_fps`
    must succeed and print the rate; failure exits 1.
 9. **Baselines** (skipped with `--no-baselines`). If `policy/sail` or `policy/bspline_policy`
    has no files, `git -C "$REPO_ROOT" submodule update --init policy/sail policy/bspline_policy`.
-   Then `"$REPO_ROOT/policy/setup_baseline_envs.sh" all`. Its failure is reported (step 10)
-   and makes the exit status 1; it does not remove or alter `.venv`.
-10. **Summary.** One line per step: done, skipped (with why) or failed. Ends with
-    `Workstation venv ready: source <REPO_ROOT>/.venv/bin/activate` when steps 1-8 passed.
+   Then `"$REPO_ROOT/policy/setup_baseline_envs.sh" sail` and, separately,
+   `"$REPO_ROOT/policy/setup_baseline_envs.sh" bspline`, so one failing does not stop the other.
+   A failure of either (or of the submodule init, which then skips both) is recorded per
+   baseline, makes the final exit status 1, and does not remove or alter `.venv`.
+10. **Summary.** One line per step (and per baseline): done, skipped (with why) or failed.
+    Ends with `Workstation venv ready: source <REPO_ROOT>/.venv/bin/activate` when steps 1-8
+    passed, even if step 9 failed.
+
+Failure handling: steps 1-3, 5 (an attempted install), 6 and 8 are fatal: the script
+prints the summary so far, naming the failed step, and exits 1. Steps 7 and 9 never stop
+the script. Each step's command is run under an explicit status check (`if ! cmd; then`),
+so `set -e` never exits before the summary prints.
 
 Re-running is safe: every step is repeated, an existing `.venv` is reused.
 
@@ -89,6 +105,7 @@ exit 0.
 
 The header comment carries what `local_module_check.sh` held that is not a step: the
 uninstall command list and the multi-fast 3.11 `.pth` recipe (`local_module_check.sh:23-29`).
+The new script and its comments never name `local_module_check.sh`.
 
 ### S2. Remove `operate/local_module_check.sh`
 
@@ -115,9 +132,11 @@ Add `/.venv*/` (covers `.venv`, `.venv-sail`, `.venv-bspline`) with a one-line c
 Stdlib only, no network. Runs the script with `--dry-run` with `HOME` and
 `LIBREALSENSE_DIR` pointed at temp folders and checks:
 - exit 0, steps appear in the S1 order;
-- with no FRAMOS folder: a `WARNING:` about FRAMOS and no pyrealsense2 install command;
-  with a fake `wrappers/python/setup.py`: the install command appears;
-- with `--no-baselines`: no `setup_baseline_envs.sh` command; without it: it appears;
+- with no FRAMOS folder, and with a fake `wrappers/python/setup.py` but no `.so`: a
+  `WARNING:` about FRAMOS and no pyrealsense2 install command; with that `setup.py` plus a
+  fake `build/pyrealsense2.cpython-312-x86_64-linux-gnu.so`: the install command appears;
+- with `--no-baselines`: no `setup_baseline_envs.sh` command; without it: both the `sail`
+  and the `bspline` call appear, sail first;
 - no install command installs the repo root without `--no-deps`;
 - `--bogus` exits 2.
 Prints each check and exits 1 on any failure.
@@ -135,7 +154,9 @@ Building librealsense2, installing apt packages, setting up the NUCs, building
 - `python3 tests/check_doc_refs.py`
 - `operate/setup_workstation.sh --dry-run` and `--dry-run --no-baselines` read correctly.
 - `git check-ignore .venv/x .venv-sail/x .venv-bspline/x` prints all three.
-- `grep -rn "local_module_check\|~/\.venv" --exclude-dir=docs --exclude-dir=.git .` finds nothing.
+- `grep -rn "local_module_check\|~/\.venv" --exclude-dir=docs --exclude-dir=.git --exclude=RIGHT_ARM_RIG_HANDOFF.md .`
+  finds nothing. (`RIGHT_ARM_RIG_HANDOFF.md:170-171` already says `~/.venv` is the wrong
+  place, which agrees with this plan; leave it.)
 - Where network and disk allow, a real `operate/setup_workstation.sh --no-baselines` in a
   throwaway checkout reaches step 8 and prints the control rate (a FRAMOS skip is expected
   on a machine without `~/librealsense2`).
@@ -155,6 +176,14 @@ Building librealsense2, installing apt packages, setting up the NUCs, building
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| both | major | FRAMOS "built" check passes on an unbuilt source tree (`setup.py` is checked in) | upheld | S1 step 5 now requires a `pyrealsense2*.so`; S5 tests the unbuilt case |
+| both | major | `PyGObject<3.52` in step 4 aborts the run without system libs, before the warning step | upheld | PyGObject moved to non-fatal step 7 with the Aravis check |
+| both | major | Validation grep matches `RIGHT_ARM_RIG_HANDOFF.md:171` | downgraded (minor) | That line already says `~/.venv` is wrong, so it agrees with the plan; a worker could only fail the grep, not build the wrong thing. Grep excludes it |
+| both | minor | `set -e` would skip the summary on step 8/9 failure | upheld | Failure-handling paragraph added |
+| both | minor | Python 3.12 check unnamed | upheld | Command named in step 2 |
+| both | minor | `setup_baseline_envs.sh all` stops bspline when sail fails | upheld | Two separate calls, per-baseline summary |
+| both | minor | `--dry-run` and S5 reach beyond IDEA.md | declined | Reviewer recommends keeping; they are the only offline check of the FRAMOS skip and step order (Decision 12) |
+| both | minor | New script's header must not name the removed script | upheld | Stated in S1 |
 
 ## Implementation Tasks
 
