@@ -92,7 +92,7 @@ def run(tmp: Path) -> None:
 
     # -- config copy and hashes -------------------------------------------
     assert m["config"] == provenance.config_hashes(cdir)
-    assert set(m["config"]) == {"world.yaml", "control.yaml", "home_poses/a.json"}
+    assert set(m["config"]) == {"world.yaml", "control.yaml", "home_poses" + "/a.json"}
     for rel_path in m["config"]:
         assert (r.path / "config" / rel_path).read_bytes() == (cdir / rel_path).read_bytes()
     assert m["config"]["world.yaml"] == provenance.sha256(cdir / "world.yaml")
