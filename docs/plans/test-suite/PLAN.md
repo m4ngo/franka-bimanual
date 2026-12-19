@@ -65,7 +65,8 @@ No `__init__.py` anywhere under `tests/` (it is not a package; `pyproject.toml` 
 
 Stdlib only, runs on Python 3.10+, from any working directory.
 
-- **Registry.** One list in `run_all.py`; each entry has: layer (folder name without `_tests`), file path, arguments, needs, timeout (default 600 s). Needs are any of: an importable module (checked with `importlib.util.find_spec`, never by importing), the `sysid/multi-fast` submodule checked out (`sysid/multi-fast/robosuite/robosuite/__init__.py` exists), another interpreter (an existing executable path; `check_libero_sim_rollout` uses `sysid/multi-fast/.venv/bin/python`), or a path under `$HOME` (`~/libero_data`, `~/franka_data/baseline_prep` for the libero check). Each entry lists every need the map names for it, including the ones its imports pull in (for example every check that imports `lerobot_robot_bimanual_franka` needs `lerobot`).
+- **Registry.** One list in `run_all.py`; each entry has: layer (folder name without `_tests`), file path, arguments, needs, timeout (default 600 s). Needs are any of: an importable module (checked with `importlib.util.find_spec`, never by importing), the `sysid/multi-fast` submodule checked out (`sysid/multi-fast/robosuite/robosuite/__init__.py` exists), another interpreter (an existing executable path; `check_libero_sim_rollout` uses `sysid/multi-fast/.venv/bin/python`), or a path under `$HOME` (`~/libero_data`, `~/franka_data/baseline_prep` for the libero check). Each entry lists every third-party module its imports pull in at module top, found by reading them (for example every check that imports `lerobot_robot_bimanual_franka` needs `lerobot`; anything importing `rollouts.libero_sim.sim_env` needs `cv2`). `repo_tests/check_doc_refs.py` needs the `sysid/multi-fast` submodule checked out (its default docs link into it).
+- **Import path.** Every child process gets `PYTHONPATH` set to the repo root, `config/franka_config` and each `robot/*` package folder, followed by any `PYTHONPATH` already set, so checks import the repo's code whether or not the editable installs exist (on the workstation, where they do, this resolves to the same files). Module needs are checked by one probe child process (`<interpreter> -c` running `importlib.util.find_spec` for every module named by the entries using that interpreter) with that same `PYTHONPATH`, so a need is met exactly when the check itself could import it.
 - **Running.** Entries run one at a time, in registry order (layers in the order repo, config, control, calibration, policy, rollouts, sysid, viz), each as its own process: `<interpreter> <file> <args>` with the repo root as working directory; interpreter is the runner's own `sys.executable` unless the entry names another. Exit code 0 is PASS, anything else FAIL, a timeout FAIL ("timed out after N s").
 - **Skipping.** An entry with a missing need is not run and reports SKIP with the first missing need in plain words, e.g. `SKIP  control/test_osc_stack.py  (needs the sysid/multi-fast submodule checked out)`.
 - **Chained check.** `viz/check_reach_compare_offline.py` takes a run folder: the runner gives `rollouts/check_real_reach_offline.py` `--out <temp dir>` (`-n 20`) and passes that folder to the compare check; if the first was skipped or failed, the compare check is SKIP ("needs check_real_reach_offline to pass first"). The temp dir is removed afterwards.
@@ -77,7 +78,7 @@ Stdlib only, runs on Python 3.10+, from any working directory.
 ### S3. Path fixes from the move
 
 - Depth-based paths go one level up: `test_osc_stack.py:39` (`parents[1]` -> `parents[2]`, used at `:1667`), `check_doc_refs.py:21`, `check_layout.py:38`.
-- `check_layout.py`: the allowlist key `"tests/check_layout.py"` (`:142`) becomes its new path; the bare-sibling-import exemption (`:274`, `own_folder == "tests"`) applies to any folder under `tests/` (a file in `tests/<x>/` may import a sibling in that same folder by bare name, and only that). Its other rules are unchanged. `CLASH_NAMES` is unchanged; the `*_tests` names do not clash.
+- `check_layout.py`: the allowlist key `"tests/check_layout.py"` (`:142`) becomes its new path; the bare-sibling-import exemption (`:274`, `own_folder == "tests"`) becomes: the importing file's folder (`own_folder`) is under `tests/` and is itself one of the folders in `stems[first]` (exact folder match, not a prefix), so a file may import by bare name only a sibling in its own folder. Its other rules are unchanged. `CLASH_NAMES` is unchanged; the `*_tests` names do not clash.
 - `check_real_reach_offline.py:232` records its own path in run metadata: update to the new path.
 - Every reference to a moved path in the files listed under "Files that name these paths" in `docs/maps/tests-and-checks.md` (docs, docstrings, comments, `config/control.yaml:38`) is updated to the new path, and `check_doc_refs.py`'s `DEFAULT_DOCS` line links still resolve. `RIGHT_ARM_RIG_HANDOFF.md`'s old pass counts are historical notes: fix the paths, leave the counts.
 
@@ -86,11 +87,11 @@ Stdlib only, runs on Python 3.10+, from any working directory.
 Each new file is a plain script like the existing `test_*.py`: `def test_*()` functions, a `main()` that runs every `test_*` in `globals()`, prints `PASS`/`FAIL <name>: <reason>` per test and a count, exits 1 on any failure. Each test asserts a property the current code already has: if one turns out false, report it to the lead rather than changing code outside `tests/`. Each is registered in S2 with its needs.
 
 - `tests/config_tests/test_config.py` (needs `yaml`, `numpy`, `scipy`; no lerobot): `quat_wxyz_to_xyzw` agrees with scipy on several rotations and `fc.quat_wxyz_to_xyzw` -> scipy -> back is the identity; `Pose` mapping follows `p_parent = R @ p_child + t` for `robot_base_in_world` (a point's world coordinates computed by hand match); every `config/*.yaml` loads through `franka_config` without error; every `config/home_poses/*.json` gives 7 joints inside the FR3 joint limits from config; `fc.control_fps() == 20`; every `rig.yaml` profile names arms and cameras that exist in `arms.yaml` and `cameras.yaml`.
-- `tests/calibration_tests/test_camera_calibration_math.py` (needs `cv2`, `numpy`, `scipy`): `rotmat_to_quaternion` / `quaternion_to_rotmat` round trip on random rotations; `average_rotations` of copies of one rotation returns it; `axis_remap_matrix` results are proper rotations (orthonormal, det +1).
-- `tests/policy_tests/test_policy_helpers.py` (needs whatever those modules import, listed by the worker): `train_common.crop_size` on a few image sizes, `interpreters.python_for` returns the documented venv paths, `diffusion_recipe.fingerprint` is the same for the same recipe and differs when one field changes.
+- `tests/calibration_tests/test_camera_calibration_math.py` (needs `cv2`, `numpy`, `scipy`, `yaml`; the module reads `franka_config` at import): `rotmat_to_quaternion` / `quaternion_to_rotmat` round trip on random rotations; `average_rotations` of copies of one rotation returns it; `axis_remap_matrix` results are proper rotations (orthonormal, det +1).
+- `tests/policy_tests/test_policy_helpers.py` (needs whatever those modules import, listed by the worker): `train_common.crop_size` on a few image sizes; `interpreters.python_for(<backend>)` with that backend's env var set (the first element of its `BACKENDS` entry, set for the test and restored after) returns `[<that value>]`, and an unknown backend raises `ValueError` (no other branch is tested: the others depend on what is installed); `diffusion_recipe.fingerprint()` returns the same dict on two calls, contains every public uppercase module constant, and changes when one such constant is temporarily changed on the module (restored after).
 - `tests/sysid_tests/test_identify_bias.py`, `test_identify_payload.py`, `test_excite_panda.py`: each imports the module's `selftest()` and exits 0 only if it reports success (needs: whatever the module imports; `identify_*` need `lerobot`).
-- `tests/sysid_tests/test_panda_traj.py` (numpy): `build_chirp_trajectory` output has the expected shape and stays inside the joint limits it is given; `ramp_out_envelope` starts at 1 and ends at 0 (or the actual documented endpoints; read the code).
-- `tests/viz_tests/test_rollout_summary.py` (stdlib + numpy): `viz/rollout_summary.find_runs` finds run folders built in a temp directory and ignores ones that do not match.
+- `tests/sysid_tests/test_panda_traj.py` (numpy): `build_chirp_trajectory` on a short time grid with small amplitudes returns `x_des`, `dx_des`, `quat_des` with one row per time step, all finite, unit-norm `quat_des`, and `x_des` at time 0 equal to `x_anchor` within 1e-9 if the code's envelope starts at zero offset (read the code; drop that one assertion if it does not); `ramp_out_envelope(t, r)` with `0 < r < t[-1]` is 1 at `t[0]` and 0 at `t[-1]` and never outside [0, 1], and with `r <= 0` is all ones.
+- `tests/viz_tests/test_rollout_summary.py` (needs `numpy`, `cv2`, `yaml`, plus whatever else the imports pull in): `viz/rollout_summary.find_runs` finds run folders built in a temp directory and ignores ones that do not match.
 
 ### S5. Docs
 
@@ -151,6 +152,24 @@ stays as review history.
 **Lanes:** claude (one reviewer, both lenses); cross-family: no.
 
 **Changed since Round 0:** n/a (first round — whole Spec in scope)
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+| reviewer | blocking | S4 `test_panda_traj` asserts joint limits `build_chirp_trajectory` does not take | upheld | S4 rewritten to shape/finite/unit-quat assertions (`sysid/panda_traj.py:147-208`) |
+| reviewer | blocking | Children cannot import repo code here (no editable install); `find_spec` need and child `sys.path` disagree | upheld | S2: runner sets `PYTHONPATH` for children; need probe runs in a child with the same path |
+| reviewer | major | `check_doc_refs` fails without the submodule, registered with no need | upheld | S2: needs the multi-fast submodule |
+| reviewer | major | policy tests: `fingerprint()` takes no args; `python_for` branches depend on installs | upheld | S4: monkeypatch a constant; test env-var and `ValueError` branches only |
+| reviewer | minor | `rollout_summary` needs `cv2` | upheld | S4 need list fixed; S2 rule says needs come from reading imports |
+| reviewer | minor | `ramp_out_envelope` endpoints depend on `ramp_out_s` | upheld | S4 names the argument ranges |
+| reviewer | minor | `camera_calibration` reads `franka_config` at import | upheld | S4 need list adds `yaml` |
+| reviewer | minor | bare-import exemption should be exact folder match | upheld | S3 says exact match on `stems[first]` |
+| reviewer | minor | sysid wrappers, `repo_tests`, unregistered-FAIL add structure | declined | Reviewer itself called them defensible notes; the unregistered rule is what keeps "one command runs everything" true |
+
+### Round 2 — 2026-12-19
+
+**Lanes:** claude (one reviewer, both lenses); cross-family: no.
+
+**Changed since Round 1:** S2 import path (`PYTHONPATH` for children, need probe in a child); S2 needs rule (from imports; `check_doc_refs` needs the submodule); S3 bare-import exemption wording; S4 policy, sysid `test_panda_traj`, calibration and viz need lists and assertions.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
