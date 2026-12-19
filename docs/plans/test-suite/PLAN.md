@@ -20,6 +20,11 @@ Log and is deleted from here.
 - **Options:** (a) a small runner, `python tests/run_all.py`, that runs each check as its own process from a list naming what it needs, and skips with a reason when a need is missing; no new dependency. (b) pytest: add it as a dependency, wrap each script check in a test function, use pytest's skip markers.
 - **Recommendation:** (a).
 
+### Q2: Overlap with 61c92d39f78a (One-command workstation setup): it adds tests/check_setup_workstation.py and removes operate/local_module_check.sh
+- **Context:** Its lead says: if our regrouping lands first it puts the file where our layout says; if theirs lands first, we move it with the rest. Nothing else of theirs touches tests/.
+- **Options:** keep the plan as it is (whoever merges second places the file in the layout); or change it: if theirs is merged first, also add its check to the runner under `config_tests`/a setup layer.
+- **Recommendation:** keep the plan as it is.
+
 ## Watch List
 
 Things noticed that need looking into — not yet decisions for the user. Written down the
