@@ -104,10 +104,9 @@ def max_steps(suite: str) -> int:
 
 def _libero_on_path() -> None:
     # sysid/multi-fast/.venv installs libero; the workspace venv, where the converter
-    # runs, does not. The task table needs only torch and yaml. add_to_path()
-    # also exposes the LIBERO checkout under sysid/multi-fast.
+    # runs, does not. The task table needs only torch and yaml.
     if importlib.util.find_spec("libero") is None:
-        add_to_path()
+        add_to_path("LIBERO")
 
 
 def suites() -> tuple[str, ...]:

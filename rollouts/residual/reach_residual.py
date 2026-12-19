@@ -30,7 +30,7 @@ from scipy.spatial.transform import Rotation
 
 from sysid.multifast import add_to_path
 
-add_to_path()
+add_to_path("stable-baselines3")
 
 import franka_config as fc  # noqa: E402
 from lerobot.robots.utils import make_robot_from_config  # noqa: E402

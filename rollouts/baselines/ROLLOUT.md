@@ -12,7 +12,7 @@ are directly comparable. Only the two baselines need a separate policy process.
 ## Why there are two processes
 
 Each upstream project needs its own environment (`.venv-sail`, `.venv-bspline`,
-from `scripts/setup_baseline_envs.sh`), and they conflict with each other and
+from `policy/setup_baseline_envs.sh`), and they conflict with each other and
 with the workspace venv that owns `lerobot`, `franka_config` and the RPyC link
 to the arm. So the policy never runs in the same process as the robot:
 
@@ -38,15 +38,15 @@ if it says `single_arm_franka` when you meant `single_arm_right`, the flag did
 not take and the other arm is about to move.
 
 ```bash
-./scripts/sail_rollout.sh --start-server \
+./rollouts/baselines/sail_rollout.sh --start-server \
     --ckpt ~/franka_data/policies/HuskyMango/9-16-libero-90-9/sail/20261001185958/models/model_epoch_400.pth \
     --rig=single_arm_right --speed 1 --num-episodes 20
 
-./scripts/bspline_rollout.sh --start-server \
+./rollouts/baselines/bspline_rollout.sh --start-server \
     --ckpt ~/franka_data/policies/HuskyMango/9-16-libero-90-9/bspline/20261001_185323/checkpoints/latest.ckpt \
     --rig=single_arm_right --speed 1 --num-episodes 20
 
-python residual_wrapper/run_residual.py \
+python rollouts/residual/run_residual.py \
     --base-policy ~/franka_data/policies/pickup-bowl/multifast/pretrained_model \
     --residual-policy ~/franka_data/policies/pickup-bowl/multifast/best.pt \
     --rig=single_arm_right --num-episodes 10
@@ -59,7 +59,7 @@ upstream's README evaluates; `--guide-config ""` runs unguided.
 
 **The arm homes to where the demonstrations started.** Without `--home-pose-name`,
 the rollout reads the training recording's first frames and homes to the saved
-pose (`home_poses/*.json`) nearest that start; a home further than
+pose (`config/home_poses/*.json`) nearest that start; a home further than
 `baselines.exec.home_tolerance_{m,rad}` (2 cm / 0.1 rad) from it is refused, by
 name, unless `--allow-home-mismatch`. The manifest records the match under
 `environment.home_match`. This exists because it went wrong:
@@ -81,7 +81,7 @@ first goal goes out about 35 ms after the observation it was planned from. Check
 the base first:
 
 ```bash
-python scripts/check_rtc_sampler.py \
+python policy/check_rtc_sampler.py \
     --ckpt ~/franka_data/policies/HuskyMango/filter-10-26-bowl-plate/diffusion/recipe-200k/checkpoints/200000/pretrained_model \
     --dataset ~/franka_data/outputs/HuskyMango/filter-10-26-bowl-plate/20261027_145835-multifast/dataset
 ```
@@ -101,20 +101,20 @@ Each wrapper reaps the policy server's whole process group on exit, including a
 Ctrl-C. That matters: an orphaned server keeps the port — the next run would
 then handshake with the stale one and silently evaluate the previous checkpoint
 under the new one's recorded sha256. The interpreter comes from
-`baselines/interpreters.py` (`$SAIL_PYTHON` / `$BSPLINE_PYTHON` override it).
+`policy/interpreters.py` (`$SAIL_PYTHON` / `$BSPLINE_PYTHON` override it).
 
 To run the halves separately, start the server yourself and drop
 `--start-server`:
 
 ```bash
-.venv-sail/bin/python    baselines/sail_bridge/policy_server.py    --ckpt-path <CKPT> --port 5556
-.venv-bspline/bin/python baselines/bspline_bridge/policy_server.py --ckpt-path <CKPT> --port 5555
+.venv-sail/bin/python    policy/sail_bridge/policy_server.py    --ckpt-path <CKPT> --port 5556
+.venv-bspline/bin/python policy/bspline_bridge/policy_server.py --ckpt-path <CKPT> --port 5555
 ```
 
 Then, before the arm is involved at all:
 
 ```bash
-python scripts/check_policy_server.py sail --port 5556      # or bspline --port 5555
+python policy/check_policy_server.py sail --port 5556      # or bspline --port 5555
 ```
 
 prints the checkpoint's handshake and checks that one inference comes back in
@@ -160,7 +160,7 @@ demonstrations, every method that learned from them, side by side.
       force_profiles.npz the end-effector force at every goal sent (see End-effector force)
       chunks.npz         every plan the policy returned, as base-frame poses, at the step it arrived
       episode_000.html   per-episode 3D page: arm, realized EE path, current plan, dispatched goals
-                         (written at run end; re-render with `python -m baselines.rollout_viz <run dir>`)
+                         (written at run end; re-render with `python -m viz.rollout_viz <run dir>`)
     20260912_151500-bspline/
     20260912_160200-multifast/
 ```
@@ -213,7 +213,7 @@ readable by one set of tools.
 Every real rollout records the force at the end effector, the same way
 multi-fast's `eval_fast.py` records it in sim: one sample per control step,
 summarised per episode as the mean, median, p95 and max of |F|. The sim side is
-in [LIBERO_SIM.md](LIBERO_SIM.md#wrist-force); both use
+in [LIBERO_SIM.md](../libero_sim/LIBERO_SIM.md#wrist-force); both use
 [force_log.py](force_log.py).
 
 **Where it comes from.** The FR3 has no wrist force sensor. It has a torque
@@ -222,21 +222,21 @@ of the external wrench at the end effector, `O_F_ext_hat_K`: force (N) then
 torque (Nm), in the base frame. Both NUCs' pylibfranka expose it (checked
 2026-10-01, alongside `K_F_ext_hat_K` and `tau_ext_hat_filtered`). The control
 child publishes it with every state
-([pylibfranka_control.py:445](../lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py#L445)) into a
+([pylibfranka_control.py:445](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py#L445)) into a
 free slot of the state block
-([pylibfranka_shm.py:106](../lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py#L106)). The server appends
+([pylibfranka_shm.py:106](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py#L106)). The server appends
 it to the state bundle, and the workstation unpacks it
-([`_unpack`](../lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py#L53)) and exposes it per arm as
-[`BimanualFranka.last_ee_wrench`](../lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py#L602).
+([`_unpack`](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py#L53)) and exposes it per arm as
+[`BimanualFranka.last_ee_wrench`](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py#L602).
 
 **When it is sampled.** Once per goal sent, right after `send_action`, from the
 latest state read: for SAIL and B-Spline that is the observation thread's, which
 their goals are sent on as their anchor, so the value repeats between camera
 frames ([`Dispatcher.send`](rollout_common.py#L458)), and `_run_episode` for
-`run_residual.py` ([run_residual.py:745](../residual_wrapper/run_residual.py#L745))
+`run_residual.py` ([run_residual.py:745](../residual/run_residual.py#L745))
 and `run_residual_openpi.py`. The reach scripts (`real_reach_rollout.py` and
 `run_residual.py` with a FAST `.zip`) read it in `RealReach.step`
-([real_reach.py:211](../lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/real_reach.py#L211)), with the end-of-period pose, and
+([real_reach.py:211](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/real_reach.py#L211)), with the end-of-period pose, and
 put it in `info["ee_force"]` like the sim env does.
 
 **Where it is written.**
@@ -244,7 +244,7 @@ put it in `info["ee_force"]` like the sim env does.
 | run | per step | per episode |
 |---|---|---|
 | SAIL, B-Spline, `run_residual.py` (best.pt) | `force_profiles.npz` in the run directory: `ee_force_003`, `ee_torque_003` and `time_003` (seconds since the episode started) for episode 3 | `ee_force_n` in `episodes.jsonl`; the run's average in the manifest's `summary.ee_force_n` |
-| reach (`real_reach_rollout.py`, FAST `.zip`) | `ee_force` and `ee_torque` datasets in `episodes.hdf5` ([EPISODE_HDF5.md](../EPISODE_HDF5.md)) | attrs `ee_force_mean_n`, `_median_n`, `_p95_n`, `_max_n` |
+| reach (`real_reach_rollout.py`, FAST `.zip`) | `ee_force` and `ee_torque` datasets in `episodes.hdf5` ([EPISODE_HDF5.md](../../EPISODE_HDF5.md)) | attrs `ee_force_mean_n`, `_median_n`, `_p95_n`, `_max_n` |
 | `run_residual_openpi.py` | `force_profiles.npz` in `--viz-dir`, else `<output-dir>_force_profiles.npz` beside the dataset | printed only |
 
 Each episode's end-of-episode line prints `|F| mean/p95/max`, and
@@ -268,8 +268,8 @@ logs `EE force not recorded` once and carries on without it. Redeploy both
 NUCs:
 
 ```bash
-./scripts/deploy_nuc_server.sh luigi
-./scripts/deploy_nuc_server.sh mario
+./operate/deploy_nuc_server.sh luigi
+./operate/deploy_nuc_server.sh mario
 ```
 
 To read the newest real run's first episode:
@@ -291,7 +291,7 @@ EOF
 ## Reading the comparison
 
 ```bash
-python scripts/rollout_summary.py HuskyMango/pickup-bowl
+python viz/rollout_summary.py HuskyMango/pickup-bowl
 ```
 
 ```
@@ -333,7 +333,7 @@ a simulator executor; the arm runs the hardware executor its paper describes.
 | | SAIL | B-Spline |
 |---|---|---|
 | upstream | repo: `run_trained_agent_receding_horizon.py:rollout_diffusion_policy` (simulator); paper arXiv 2506.11948 Sec. 4.4 and App. D.1 (hardware, unreleased) | `rollout_local_policy.py:rollout_episode` + `policy_local_bspline.py:PolicyLocalBSpline` |
-| port | [sail_bridge/rollout.py](sail_bridge/rollout.py), [schedule.py](sail_bridge/schedule.py) | [bspline_bridge/rollout.py](bspline_bridge/rollout.py), [spline_plan.py](bspline_bridge/spline_plan.py) |
+| port | [sail_rollout.py](sail_rollout.py), [schedule.py](sail_schedule.py) | [bspline_rollout.py](bspline_rollout.py), [bspline_spline_plan.py](bspline_spline_plan.py) |
 | `--speed s` | fast rows due at s x 20 Hz; precision rows at `slow_fps` (20 Hz, 1x) | `speed_up_times` = s |
 | goals | a spline fitted over the plan, streamed at `goal_hz` (100), each goal led along its velocity by kd/kp | the spline sampled at wall-clock `t`, `control_freq` (200) times a second |
 | OSC | `baselines.sail.osc_kp_scale` (2) x the stock kp = 300, the paper's hardware kp; damping ratio `osc_damping_ratio` 0.5 (the paper's is 1.0) | stock at every speed, each goal led along the plan, standing in for upstream's servo speed-up |
@@ -346,16 +346,16 @@ with a zero velocity target. The arm brakes toward every row and lurches to the
 next, trails the plan by kd/kp (1.4 cm at 1x, 2.8 cm at 2x), and the trailing
 switches EAG off -- 4 of 21 inferences guided on the 2026-10-08 run -- so
 successive plans disagree. That was the shaking and the bouncing. The executor
-now is the paper's ([`ScheduledPlan`](sail_bridge/schedule.py#L50)):
+now is the paper's ([`ScheduledPlan`](sail_schedule.py#L50)):
 
 - a plan's row k is due at its observation's time plus the intervals before it,
   1/fast_hz or 1/slow_hz as the precision window says;
 - the plan in hand keeps running while the next is inferred, and the next takes
   over when it lands, at the row due then; the old plan's later rows are
-  dropped ([`install`](sail_bridge/rollout.py#L173));
+  dropped ([`install`](sail_rollout.py#L173));
 - the next request goes out `execute_n_actions` (8) rows after a plan took over,
   by row H - `inf_delay` (12) at the latest, and earlier when the measured
-  inference time would run the plan dry ([`request`](sail_bridge/rollout.py#L156));
+  inference time would run the plan dry ([`request`](sail_rollout.py#L156));
 - EAG conditions the next inference on the current plan's rows from the
   observation's time on, and drops guidance when the arm, at that observation,
   is more than `pos_teb` / `ori_teb` from where the plan wanted it -- upstream's
@@ -394,7 +394,7 @@ alignment has no window to search and the plan starts at that knot, so the
 goal jumps ahead by the gap; YAM's IK servo (orientation gain 1/s) glides over
 it, the OSC does not. Deferred, the old plan runs until that knot is due and
 the stitch is then searched as upstream searches it
-([`_install`](bspline_bridge/spline_plan.py#L353)). Offline on this task at 75 ms
+([`_install`](bspline_spline_plan.py#L353)). Offline on this task at 75 ms
 latency and 1x, the stitch jump's p90 went from 1.3 cm / 1.6 deg to
 0.3 cm / 0.6 deg. `stitches_deferred` in the notes counts them; false is
 upstream exactly.
@@ -404,7 +404,7 @@ grasp, and at speed the arm carried on while the fingers were still closing.
 When the plan's gripper command crosses `grasp_threshold` (0.5) toward shut, the
 arm holds the pose it is at for `grasp_hold_s` (0.5 s) with the gripper commanded
 shut, whether or not the fingers have finished -- pause, grasp, unpause. The plan's clock stands still meanwhile
-([`HoldClock`](bspline_bridge/spline_plan.py#L72)), so the plan resumes where it
+([`HoldClock`](bspline_spline_plan.py#L72)), so the plan resumes where it
 stopped. The gripper stays commanded shut until the plan opens it: resumed
 mid-transition, the plan's own value (about 0.5) would reopen the fingers to
 half open around what they just grasped. `grasp_holds` and `grasp_hold_s` in
@@ -450,11 +450,11 @@ inside every episode.
 ## Things that fail silently
 
 Read this list before debugging a rollout that "just tracks badly". Each is
-covered by a check in scripts/check_baseline_rollout_offline.py.
+covered by a check in tests/check_baseline_rollout_offline.py.
 
 1. **The observation pose is `O_T_EE`.** The converters build every training
    observation from `ee_kinematics.eef_poses_from_qpos`, and the rollout uses the
-   same function. `residual_wrapper`'s `current_ee_pose` looks like the obvious
+   same function. `rollouts/residual`'s `current_ee_pose` looks like the obvious
    helper and applies a *different* correction (grip-site position, hand-body
    orientation) for sim-trained students; using it here puts both baselines 45
    degrees off distribution.
@@ -531,12 +531,12 @@ the stack will actually use.
 
 ## Checking it without the robot
 
-`scripts/check_baseline_rollout_offline.py` runs both loops end to end against a
+`tests/check_baseline_rollout_offline.py` runs both loops end to end against a
 fake arm and fake policy servers — no hardware, no baseline venv:
 
 ```bash
-python scripts/check_baseline_rollout_offline.py
-python scripts/check_baseline_rollout_offline.py --only sail
+python tests/check_baseline_rollout_offline.py
+python tests/check_baseline_rollout_offline.py --only sail
 ```
 
 The fake arm holds a real joint configuration and responds to a goal with a
@@ -571,7 +571,7 @@ touching `rollout_common.py`, either bridge's `rollout.py`, `schedule.py` or
 ## First run on hardware
 
 Operator on the e-stop. Preflight per `RIGHT_ARM_RIG_HANDOFF.md` (want
-`RobotMode.Idle []`) and `scripts/check_policy_server.py` against the server,
+`RobotMode.Idle []`) and `policy/check_policy_server.py` against the server,
 then walk up:
 
 ```bash
@@ -579,11 +579,11 @@ SAIL=~/franka_data/policies/HuskyMango/filter-10-6-bowl-plate/sail/2026100801204
 BSP=~/franka_data/policies/HuskyMango/filter-10-6-bowl-plate/bspline/20261008_011303/checkpoints/latest.ckpt
 
 # 1. handshake and homing only, no motion
-./scripts/sail_rollout.sh --start-server --ckpt "$SAIL" --rig=single_arm_right --dry-run --num-episodes 1
+./rollouts/baselines/sail_rollout.sh --start-server --ckpt "$SAIL" --rig=single_arm_right --dry-run --num-episodes 1
 
 # 2. one episode at 1x per method
-./scripts/sail_rollout.sh --start-server --ckpt "$SAIL" --rig=single_arm_right --speed 1 --num-episodes 1
-./scripts/bspline_rollout.sh --start-server --ckpt "$BSP" --rig=single_arm_right --speed 1 --num-episodes 1
+./rollouts/baselines/sail_rollout.sh --start-server --ckpt "$SAIL" --rig=single_arm_right --speed 1 --num-episodes 1
+./rollouts/baselines/bspline_rollout.sh --start-server --ckpt "$BSP" --rig=single_arm_right --speed 1 --num-episodes 1
 
 # 3. then --speed 2, then --speed 3
 ```

@@ -138,7 +138,7 @@ _PANDA_FINGER_MAX_M = fc.policy("gripper.panda_finger_max_m")
 def default_home_q(name: str | None = None) -> np.ndarray:
     """Home configuration (rad) for the active arm.
 
-    home_poses/*.json is the only source of home configurations; `name`
+    config/home_poses/*.json is the only source of home configurations; `name`
     defaults to arms.home_poses.default in config/arms.yaml.
     """
     return fc.home_q(name, key=_ARM_KEY)
