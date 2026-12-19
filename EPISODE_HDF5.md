@@ -161,8 +161,8 @@ Two deeper checks exist for the files they apply to:
 ## Translating old runs
 
 ```
-python rollouts/results_json_to_hdf5.py ~/franka_data/real_reach/<ts> [...]
-python rollouts/results_json_to_hdf5.py ~/franka_data/real_traj/*/* --remove-json
+python rollouts/results_json_to_hdf5.py ~/franka_data/rollouts/<rig>/<ts>-real_reach [...]
+python rollouts/results_json_to_hdf5.py ~/franka_data/rollouts/*/*-real_traj_* --remove-json
 ```
 
 Reads `results.json`, `meta.json` and any `sim_episode_NNN.json` in each run

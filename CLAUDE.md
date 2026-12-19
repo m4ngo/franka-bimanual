@@ -451,18 +451,18 @@ groups every real/sim record, replay and compare entry point by purpose.
 | `operate/spacemouse_teleop.sh` | Bimanual SpaceMouse EE-mode teleop | `EE_POS` |
 | `operate/single_arm_teleop.sh <mode>` | Single-arm teleop, all four leader/mode pairings | per mode |
 | `operate/teleop_single_arm.py <mode>` | The driver behind it; owns the `MODES` table | per mode |
-| `operate/record_data.sh <repo_id> <n_eps> <task> <out_dir> <resume>` | Record GELLO joint teleop dataset → HuggingFace | joint |
-| `operate/ee_record_data.sh <repo_id> <n_eps> <task> <out_dir> <resume>` | Record GELLO EE teleop dataset | EE |
+| `operate/record_data.sh <repo_id> <n_eps> <task> <resume>` | Record GELLO joint teleop dataset into `recordings/<ds>/<ts>-record/dataset/` → HuggingFace | joint |
+| `operate/ee_record_data.sh <repo_id> <n_eps> <task> <resume>` | Record GELLO EE teleop dataset, filed the same way | EE |
 | `operate/replay.sh <repo_id> <episode>` | Replay one episode of a recorded dataset | joint |
 | `rollouts/replay_dataset.py --mode delta\|ee_pose` | Re-record a whole dataset on the arm; `ee_pose` relabels EE_DELTA actions to the absolute OSC goals they produce (an EE_POS source is screened and replayed as is), `delta` replays deltas as recorded (optionally magnitude-bounded) and refuses an EE_POS source | EE |
 | `operate/filter_noop_actions.py --source-repo-id <ds> --target-repo-id <id>` | Copy a recording without its no-op frames; `delta` drops a frame whose delta is below threshold, `ee_pose` one whose target pose did not change from the previous frame (mode classified by reach, `--dry-run` reports counts without decoding video) | — |
 | `policy/training/train.sh <repo_id> <policy_repo> <bs> <steps> <policy_type> <resume> <config>` | Train a policy with wandb logging, upload to HF | — |
 | `policy/training/lerobot_train_recipe.py <lerobot-train flags>` | lerobot-train for the diffusion base policy on the recipe SAIL and B-Spline share (`policy/diffusion_recipe.py`): the recipe's flags ahead of the caller's, the crop from the image size, B-Spline's EMA, whose weights are what `pretrained_model/` holds, and the baselines' robot state: `observation.state` becomes EE pose + gripper through a saved preprocessor step (`ee_state.JointStateToEEPose`), so rollouts convert the same way. `training/train_diffusion*.sh`, `train_pipeline.py` and the tillicum job all run it | — |
-| `operate/rollout_policy.sh <repo_id> <n_eps> <policy_repo> <out_dir>` | Roll out a policy and log trajectories | EE |
+| `operate/rollout_policy.sh <repo_id> <n_eps> <policy_repo>` | Roll out a policy and log trajectories, filed under `recordings/` | EE |
 | `operate/home_pose.py` | Save / drive named home configurations (`config/home_poses/*.json`) | joint |
 | `rollouts/openpi_client_franka.py` | Single-arm OpenPI inference client; DROID-style joint-velocity observations to a remote websocket policy | joint |
 | `operate/deploy_nuc_server.sh <mario\|luigi>` | Resolve `torque:` config, copy the torque server + controller to a NUC, restart under `chrt -f 80` | — |
-| `rollouts/real_reach_rollout.py` | Run the reach task on one arm under the analytic base policy; writes `episodes.hdf5` (see `EPISODE_HDF5.md`) + per-episode HTML | EE_DELTA |
+| `rollouts/real_reach_rollout.py` | Run the reach task on one arm under the analytic base policy; writes `rollouts/<rig>/<ts>-real_reach/episodes.hdf5` (see `EPISODE_HDF5.md`) + per-episode HTML | EE_DELTA |
 | `rollouts/real_trajectory_rollout.py --repo-id <ds> --episode N\|--all` | One LeRobot episode, or every episode into one `episodes.hdf5`, as the real side of a sim diff or a fit input; EE_DELTA and EE_POS recordings alike (classified by reach); `--source dataset` (no arm, the recording itself) or `--source arm` (re-run today, EE_POS) | EE_POS |
 | `viz/plot_episodes.py` | Animated HTML for a reach run or a dataset trajectory; a `sim_replay.hdf5` beside it is overlaid and `errors.json` written | — |
 | `viz/plot_dataset_coverage.py <file.hdf5>` | Coverage figure for one episode file: every EE path and orientation overlaid, each joint's span against the FR3 range, and joint angles over time | — |
@@ -615,23 +615,35 @@ connects cleanly and then does nothing.
 - **Data outside the repo.** Datasets, eval rollouts, and trained policies
   live under `~/franka_data/`. The only thing the repo tracks is code +
   reference frames + config.
-- **A rollout is one directory, filed under the dataset its policy was TRAINED
-  on.** `~/franka_data/outputs/<train-dataset>/<timestamp>-<method>/` holds the
-  manifest, the episode log, the recorded LeRobotDataset and the videos for that
-  run, and `<method>` is one of `sail`, `bspline`, `multifast`. Grouping by the
-  training dataset rather than by method is what makes the comparison readable:
-  every method that learned from one task's demonstrations lands side by side,
-  and `viz/rollout_summary.py <task>` prints them as a table. The id is
-  carried end-to-end -- the converters stamp it onto the HDF5
+- **Every run is one dated folder with a manifest.**
+  `<data root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`, always three levels
+  below the root. `<kind>` is `recordings`, `training`, `rollouts`, `sysid`,
+  `eval` or `calibration`; `<dataset>` is the dataset id with `/` written `__`
+  (the rig profile for runs about no dataset). The data root is `paths.data_root`
+  in `config/` (`runs.data_root()`; `FRANKA_DATA_ROOT` overrides it for tests).
+  Each folder holds `manifest.json`: the command, git commit and diff, a copy and
+  hashes of `config/`, input fingerprints and status. `python -m runs list|show|rerun|migrate`
+  reads them; see [runs/README.md](runs/README.md). Writers create folders through
+  the `runs` package, never by joining paths by hand.
+- **A rollout is filed under the dataset its policy was TRAINED on.**
+  `~/franka_data/rollouts/<train-dataset>/<timestamp>-<method>/` holds the
+  manifest, the episode log, the recorded LeRobotDataset (`dataset/`) and the
+  videos for that run, and `<method>` is one of `sail`, `bspline`, `multifast`.
+  Grouping by the training dataset rather than by method is what makes the
+  comparison readable: every method that learned from one task's demonstrations
+  lands side by side, and `viz/rollout_summary.py <task>` prints them as a
+  table. The id is carried end-to-end -- the converters stamp it onto the HDF5
   (`--source-repo-id`), the policy servers report it in the `meta` handshake,
   and the rollout files itself under it -- because LeRobot's own `meta/info.json`
   does not record a repo id and the resolved path drops the org prefix. Trained
-  policies mirror it: `~/franka_data/policies/<train-dataset>/<method>/<run>/`.
+  policies are runs too: `~/franka_data/training/<train-dataset>/<timestamp>-<method>/`.
   See [rollouts/baselines/ROLLOUT.md](rollouts/baselines/ROLLOUT.md). A `policy/train_pipeline.py`
-  run instead keeps its converted datasets, all three policies, logs and wandb
-  links together under `~/franka_data/pipeline/<train-dataset>/<timestamp>-<name>/`,
+  run keeps its converted datasets, all three policies, logs and wandb
+  links together under `~/franka_data/training/<train-dataset>/<timestamp>-<name>/`,
   driven by a `policy/pipelines/*.yaml`; the rollout scripts take `--ckpt` paths, so
-  either layout rolls out the same way.
+  either layout rolls out the same way. Recordings live under
+  `~/franka_data/recordings/<dataset>/<timestamp>-record/dataset/`, and the
+  record wrappers take no output folder.
 - **The baselines run in their own interpreters, never in `.venv`.** SAIL and
   B-Spline conflict with each other and with lerobot; `policy/setup_baseline_envs.sh`
   builds `.venv-sail` / `.venv-bspline` and `policy/interpreters.py` is the

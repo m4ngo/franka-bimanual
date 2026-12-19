@@ -42,7 +42,7 @@ from the next. Running them out of order is the main way this goes wrong: a gain
 fitted over an uncompensated payload absorbs the payload, and a deadband fitted
 over a drifting arm measures the drift.
 
-Everything writes to `~/sysid/outputs/<stamp>_<tag>/` (outside the repo).
+Everything writes to `~/franka_data/sysid/<rig or dataset>/<stamp>-<tag>/` (outside the repo), each with a `manifest.json` beside `run.json`.
 `--yes` skips the "workspace clear?" prompt. **Clear the workspace** — all of these
 move the arm.
 
@@ -179,7 +179,7 @@ Scores the arm against a sim reference trajectory and sweeps knobs:
 ```
 python sysid/tune.py sysid/data.hdf5 --yes                        # score as configured
 python sysid/tune.py sysid/data.hdf5 --sweep friction_kc=0.5,0.7,1.0 --yes
-python sysid/tune.py sysid/data.hdf5 --score-only ~/sysid/outputs/<run>/
+python sysid/tune.py sysid/data.hdf5 --score-only <sysid run>/
 ```
 
 Objective is the **per-step task response ratio**, real/sim — not accumulated
@@ -205,7 +205,7 @@ answers the same actions with the same motion once the gains move.
 ```
 python sysid/excite_panda.py --gain-amp 0.3 --tag panda_excite_gain --yes
 cd sysid/multi-fast && .venv/bin/python ~/franka_ws/sysid/multi-fast/scripts/sysid/rollout_fit.py \
-    logs/sysid_fit/<fit> --real-dir ~/sysid/outputs/<run>/ee_pose --out ~/sysid/outputs/<run>/sim
+    logs/sysid_fit/<fit> --real-dir <sysid run>/ee_pose --out <sysid run>/sim
 ```
 
 For a fixed gain over the whole run instead, give `--kp`/`--kd` alone
