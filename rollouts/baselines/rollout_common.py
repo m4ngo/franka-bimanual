@@ -12,6 +12,7 @@ what lets goals go out on an even clock, as they do upstream.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import os
@@ -66,6 +67,23 @@ STATE_OBS_KEYS = (
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
+
+@contextlib.contextmanager
+def setup_guard(record):
+    """Finish the run `failed` (`interrupted` on Ctrl-C) if setup after open_run raises.
+
+    The caller's own try/finally finishes the run once setup is past, so a run is
+    never finished twice. The exception is re-raised.
+    """
+    try:
+        yield
+    except KeyboardInterrupt:
+        record.finish("interrupted", "KeyboardInterrupt during setup")
+        raise
+    except Exception as exc:
+        record.finish("failed", f"{type(exc).__name__}: {exc}")
+        raise
+
 
 def data_fps() -> float:
     """The rate the demonstrations were recorded at: upstream's `data_freq`."""

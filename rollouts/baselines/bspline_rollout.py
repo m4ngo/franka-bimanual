@@ -257,24 +257,25 @@ def main() -> int:
         p.error(str(exc))
     run_dir, record = rc.open_run(args, POLICY, train_dataset)
 
-    record.set("policy",
-               checkpoint=rr.file_provenance(args.ckpt),
-               server={"host": args.host, "port": port, **{k: v for k, v in meta.items()}},
-               control_mode=ControlMode.EE_POS.value,
-               control_mode_source="fixed",
-               control_mode_reason="policy/bspline_bridge/dataset.py trains on absolute poses")
+    with rc.setup_guard(record):
+        record.set("policy",
+                   checkpoint=rr.file_provenance(args.ckpt),
+                   server={"host": args.host, "port": port, **{k: v for k, v in meta.items()}},
+                   control_mode=ControlMode.EE_POS.value,
+                   control_mode_source="fixed",
+                   control_mode_reason="policy/bspline_bridge/dataset.py trains on absolute poses")
 
-    controller = rc.build_robot(args.rig, ControlMode.EE_POS)
-    gains = rc.stock_gains()
-    lead = rc.bspline_lead(args.speed, controller)
-    record.set("parameters", **rc.bspline_parameters(args, meta, planner_kwargs, control_freq,
-                                                     lead))
-    logger.info("speed %.2fx: goals at %.0f Hz, origin_time_scale %.1f, "
-                "predict_before_end %.2f s, stock OSC, goal lead %.4f s",
-                planner_kwargs["speed_up_times"], control_freq,
-                planner_kwargs["origin_time_scale"], planner_kwargs["predict_before_end"],
-                float(lead[0]))
-    controller.connect()
+        controller = rc.build_robot(args.rig, ControlMode.EE_POS)
+        gains = rc.stock_gains()
+        lead = rc.bspline_lead(args.speed, controller)
+        record.set("parameters", **rc.bspline_parameters(args, meta, planner_kwargs, control_freq,
+                                                         lead))
+        logger.info("speed %.2fx: goals at %.0f Hz, origin_time_scale %.1f, "
+                    "predict_before_end %.2f s, stock OSC, goal lead %.4f s",
+                    planner_kwargs["speed_up_times"], control_freq,
+                    planner_kwargs["origin_time_scale"], planner_kwargs["predict_before_end"],
+                    float(lead[0]))
+        controller.connect()
     status, reason = "completed", None
     try:
         record.set("environment", **rc.environment(args, controller), home_match=home_match)
