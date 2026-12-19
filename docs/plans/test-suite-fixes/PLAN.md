@@ -10,15 +10,6 @@ created: 2026-12-19
 
 ## Open Questions
 
-### Q2: Where do the checks run for build verification?
-- **Context:** this machine has no project venv and empty submodules, so the control,
-  rollouts and sysid checks all skip here. The torque-check fix (`initial_joint` on the
-  robosuite side) is unconfirmed until robosuite runs.
-- **Options:** the build sets up a venv and submodules on this machine
-  (`operate/setup_workstation.sh --no-baselines`, `git submodule update --init sysid/multi-fast`);
-  or the build verifies what it can here and you run the full suite on the workstation.
-- **Recommendation:** set up here.
-
 ### Q3: Overlap with a368325c7f97 (Dated, reproducible output folders): shared test files
 - **Context:** that thread is building now (wc/a368325c7f97). It edits
   `check_libero_sim_rollout.py` (its `~/franka_data` path moves to `runs.data_root()`),
@@ -49,6 +40,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 6 | Parallel runs keep the `after` ordering and one shared tmp dir; checks with fixed ports run one at a time. Default worker count is the CPU count; `--jobs 1` gives the old serial run. | Same results as serial; avoids the ZMQ port clash. | defaulted |
 | 7 | Register `tests/check_setup_workstation.py` in `run_all.py`. | An unregistered check file is meant to fail the run. | defaulted |
 | 8 | Keep the SpaceMouse at 0.03 m / 0.1 rad per step at full stick. Tests and docs read the scale from config and require it to be at most `torque.delta.pos_max_m` / `rot_max_rad`; the "equals one policy action" claim is reworded in teleop.yaml, CLAUDE.md and spacemouse.py. | User chose the slower teleop feel used since 6bc2186. | user |
+| 9 | The build sets up this machine to run the checks: `operate/setup_workstation.sh --no-baselines` and `git submodule update --init sysid/multi-fast`; verification runs the suite here. | So the torque-check fix and the sim-dependent checks are confirmed by running, not by reading. | user |
 
 ## Spec
 
