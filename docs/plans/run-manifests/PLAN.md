@@ -56,6 +56,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 19 | A recording's dataset lives in a `dataset/` subfolder of its run folder; shell wrappers use `python -m runs begin/end` | Review round 1: LeRobot creates the dataset root itself | review-round-1 |
 | 20 | Status, times, git and machine live only at the manifest's top level; rollouts keep `run.method/sweep`; readers use `runs.read_manifest` | Review round 1: avoid two copies of status | review-round-1 |
 | 21 | A writer given an output path inside another run writes a nested manifest with `parent`, not a new dated folder | Review round 1: pipeline children | review-round-1 |
+| 22 | `migrate --add` moves a user-chosen recording folder; `baseline_prep/` and `policy/train/` are migrated too | Review round 2: those old locations had no path | review-round-2 |
 
 ## Spec
 
@@ -76,7 +77,7 @@ Every top-level run folder is `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>
 - `<kind>` is one of `recordings`, `training`, `rollouts`, `sysid`, `eval`, `calibration` (decision 11).
 - `<dataset>` is one path segment (decision 18): the dataset id with every `/` replaced by `__`, then each character outside `[A-Za-z0-9._-]` replaced by `-`, leading/trailing `.`/`-` stripped, `.` and `..` refused; empty becomes `unknown`. So `HuskyMango/filter-10-29-basket` becomes `HuskyMango__filter-10-29-basket`. It is the training dataset for training, rollouts and eval; the recorded repo id for recordings; the rig profile name for runs about no dataset (decision 12). This is `runs.dataset_segment()`; `_safe_segment` remains only as a re-export for old callers and is not used for new paths.
 - `<label>` names what ran (for rollouts the method, as today), sanitised the same way.
-- Today's `outputs/`, `pipeline/`, `policies/`, `analysis/`, `real_reach/`, `real_traj/`, `reach_residual/`, `calib_check/`, `demo_images/` and `~/sysid/outputs` stop being written. Every reader listed in S9 is updated in the same change.
+- Today's `outputs/`, `pipeline/`, `policies/`, `policy/train/`, `baseline_prep/`, `analysis/`, `real_reach/`, `real_traj/`, `reach_residual/`, `calib_check/`, `demo_images/` and `~/sysid/outputs` stop being written. Every reader listed in S9 is updated in the same change.
 - A run's own subfolders (a recorded `dataset/`, a pipeline's stage folders, nested runs per S13) sit inside it and are never listed as runs.
 
 ### S2. Moving existing folders
@@ -89,14 +90,17 @@ Every top-level run folder is `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>
 - An old run that is a single file (a `calib_check/<ts>_<cams>.html`) is moved into a new folder `<ts>-check/` holding that file.
 - An existing schema-1 `manifest.json` is kept as is apart from adding the S7 common fields it lacks.
 - Training-pipeline symlinks that pointed into a moved folder are rewritten to the new path.
+- `baseline_prep/<...>/` folders move to `training/<ds>/<ts>-prep/` and `policy/train/<type>_<repo>/` to `training/<ds>/<ts>-<type>/`, `<ts>` from the folder's mtime, `<ds>` from the stamped `source_repo_id` or the folder name.
+- Recordings were written to folders the user chose, which `migrate` cannot find. `migrate --add <path> --kind recordings --dataset <repo id>` moves one named folder: the LeRobot dataset at `<path>` becomes `recordings/<ds>/<ts>-record/dataset/`, `<ts>` from its mtime. Dry run and `--confirm` work as above. Anything not moved stays where it is.
 - It never overwrites: a target path that exists is reported and that folder skipped.
 
 ### S3. Recordings
 
 - A new recording is a run folder `<root>/recordings/<ds>/<YYYYmmdd_HHMMSS>-record/` holding `manifest.json`; the LeRobot dataset itself is its `dataset/` subfolder, which `lerobot-record` / `LeRobotDataset.create` creates (it must not exist beforehand). This matches the rollout run folders, which already keep their dataset in `dataset/`.
 - The record wrappers stop taking an output folder. New usage: `record_data.sh <repo_id> <n_eps> <task> <resume>` (likewise `ee_record_data.sh`, `rollout_policy.sh` with its own other arguments unchanged and the output folder argument removed); the `*_homed*.sh` wrappers and `lerobot_record_homed*.py` drop `--output-dir` the same way and gain `--root` only for tests. Every in-repo caller and doc of these scripts is updated.
-- Shell wrappers use the CLI from S8: `run_dir=$(python -m runs begin --kind recordings --dataset "$1" --label record --moves-arm [--resume])`, then pass `--dataset.root="$run_dir/dataset"`, and `trap 'python -m runs end "$run_dir" --status-from-exit $?' EXIT`. The Python recorders use `runs.new_run` / `runs.resume_run` directly.
-- With resume on, `begin --resume` / `runs.resume_run` returns the newest folder for that dataset (newest by the timestamp in its name) and fails with a clear message if there is none.
+- Shell wrappers use the CLI from S8. Each wrapper first exports `FRANKA_RUN_ENTRY` (its own `$0 "$@"`, shell-quoted) and `FRANKA_RUN_ENTRY_PID=$$`, then runs `run_dir=$(python -m runs begin --kind recordings --dataset "$1" --label record --moves-arm --resume-arg <n>=false [--resume])` where `<n>` is the 1-based position of `<resume>` in the wrapper's arguments, passes `--dataset.root="$run_dir/dataset"`, and sets `trap 'python -m runs end "$run_dir" --status-from-exit $?' EXIT`. The Python recorders use `runs.new_run` / `runs.resume_run` directly and record their `--resume` flag the same way (S7 `resume_args`).
+- `begin` and `end` are bookkeeping for the wrapper, not the run: the session's `command` is the wrapper's. `begin` takes `entry` from `FRANKA_RUN_ENTRY` with no parent-pid check, records `command.pid` as `FRANKA_RUN_ENTRY_PID` (the wrapper, which lives for the whole recording), and sets `argv`/`executable` to `null`. It refuses to run if `FRANKA_RUN_ENTRY` is unset.
+- With resume on, `begin --resume` / `runs.resume_run` returns the newest `*-record` folder for that dataset (newest by the timestamp in its name; replay, filter and strip folders are never chosen) and fails with a clear message if there is none.
 - The manifest has a `sessions` list, one entry per recording session: `started_at`, `finished_at`, `status`, `command` (S7 shape), `git`, `episodes_before`, `episodes_after` (read from `dataset/meta/info.json` at begin and at end; `null` when absent). The top-level `status` is that of the latest session.
 - `lerobot_source.resolve_root`, given a repo id, also tries `<root>/recordings/<dataset_segment(id)>/*/dataset` and returns the newest that has `meta/info.json`. An explicit path still wins; the existing search order is otherwise kept.
 
@@ -104,7 +108,7 @@ Every top-level run folder is `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>
 
 `python -m runs rerun <run folder> [--yes]` repeats a run into a new dated folder of the same kind.
 
-- Which command: `command.entry` when present (the shell wrapper the user ran), else `command.executable` with `command.argv`. Run from `command.cwd` if it exists, else the repo root. For a recording, the first session's command, with resume forced off (a rerun is a new recording).
+- Which command: `command.entry` when present (the shell wrapper the user ran), else `command.executable` with `command.argv`. Run from `command.cwd` if it exists, else the repo root. For a recording, the first session's command with each `command.resume_args` entry applied (S7), so resume is off and the rerun is a new recording.
 - Output paths: writers record in `command.output_args` the argv items that named the output location (a flag and its value, or a positional); rerun removes them so the new run gets a fresh dated folder. A run made with no recorded command (a migrated one with `command: null`) is refused with a message saying so.
 - Pipeline runs: rerun passes the run folder's `config.yaml` copy (the yaml as used), and lists a diff against the yaml's original path if that file changed.
 - Before running it lists every difference between the recorded state and now: the current commit differs; the recorded run or today's tree had uncommitted changes; a `config/` file differs from the copy kept in the run folder (with a short unified diff); an input dataset or checkpoint is missing or its fingerprint/hash differs.
@@ -136,6 +140,8 @@ Every writer below creates its folder through the `runs` helper (S6) and writes 
 | `viz/compare_residual_rollouts.py`, `viz/compare_real_libero_demos.py`, `viz/rollout_report.py` (default `--out-dir`) | `eval/<ds>/<ts>-<tool>/` |
 | `calibration/check_camera_calibration.py`, `calibration/capture_framos.py` | `calibration/<rig>/<ts>-<check\|capture>/` |
 
+`moves_arm` is set from the mode actually used, not the script: true when the run commands the real arm (every recording; `replay_dataset.py`; `real_reach_rollout.py`; `real_trajectory_rollout.py --source arm`; `run_residual.py` and the SAIL/B-Spline rollouts against the real robot; the arm sysid tools `run_sysid.py`, `excite_panda.py`, `delta_sweep.py`, `joint_id.py`, `identify_bias.py`, `identify_payload.py` and `tune.py` with a real-arm backend); false for sim and dataset-only modes and for every other writer.
+
 Writers that put files inside an existing run folder (`rollout_viz.py`, `plot_episodes.py`, `sysid_aggregate.py`, `results_json_to_hdf5.py`) keep doing so and create no new folder. Any explicit output-path flag a writer has today still wins; the folder it names gets a manifest too (S13 covers one named inside another run). The writer list is the scope; a writer found during the build that is not listed is reported in the Log and left as it is.
 
 ### S6. The `runs` package
@@ -156,7 +162,7 @@ A new top-level package `runs/`, standard library only at import time.
 Every run folder holds `manifest.json` (schema 2). Common fields, all kinds, at the top level:
 
 - `schema: 2`, `kind`, `dataset`, `label`, `run_id` (the folder name), `status` (`running`, `done`, `failed`, `interrupted`), `reason`, `created_at`, `updated_at`, `finished_at` (ISO-8601).
-- `command`: `argv`, `cwd`, `executable`, `python`, `pid`, `output_args` (S4), and `entry`. `entry` is the outer command the user typed: each shell wrapper exports `FRANKA_RUN_ENTRY` (its own `$0 "$@"`, shell-quoted) and `FRANKA_RUN_ENTRY_PID=$$` before calling Python; `runs` records `entry` only when `FRANKA_RUN_ENTRY_PID` equals the Python process's parent pid (`os.getppid()`), so grandchildren (pipeline stages, sweep children) never inherit it. Absent otherwise.
+- `command`: `argv`, `cwd`, `executable`, `python`, `pid`, `output_args` (S4), `resume_args` (recordings only: list of `{index, off}`, the argv position of the resume setting in `entry` or `argv` and what rerun replaces it with; `off: null` means remove that item), and `entry`. `entry` is the outer command the user typed: each shell wrapper exports `FRANKA_RUN_ENTRY` (its own `$0 "$@"`, shell-quoted) and `FRANKA_RUN_ENTRY_PID=$$` before calling Python; `runs` records `entry` only when `FRANKA_RUN_ENTRY_PID` equals the Python process's parent pid (`os.getppid()`), so grandchildren (pipeline stages, sweep children) never inherit it. Absent otherwise. (`runs begin` is the one exception, S3.)
 - `git`: `commit`, `branch`, `dirty`, `dirty_files`, plus the commits of the submodules `sysid/multi-fast`, `policy/sail`, `policy/bspline_policy` when checked out. When dirty, `git diff HEAD` is saved as `git.diff` in the run folder (skipped with a note in `git.diff_skipped` if over 5 MB).
 - `config`: for each file under `config/` (`*.yaml` and `home_poses/*.json`), its relative path and sha256. A copy of those files is saved under `config/` in the run folder.
 - `inputs`: list of `{role, path, kind}`, `kind` one of `dataset`, `checkpoint`, `file`. Checkpoints and files carry `sha256`, `size`, `mtime` (`file_provenance`). Datasets carry the `describe_lerobot_dataset` fields plus `fingerprint`: sha256 over the `meta/` files' contents and each data file's relative path and size (video data is not hashed).
@@ -197,7 +203,8 @@ Updated in the same change to the new layout, each reading schema 1 and 2:
 A writer started with an explicit output path that lies inside an existing run folder (a pipeline's stage folder, a rollout's prep folder) is a nested run.
 
 - It calls `runs.attach_run(path, kind, label, ...)` instead of `new_run`: it writes `manifest.json` in that folder with the S7 fields and `parent` set to the nearest enclosing folder that has a manifest. It creates no dated folder of its own.
-- `new_run` exports `FRANKA_RUN_PARENT=<its folder>` into `os.environ`, so children it spawns can find the parent even before checking the path.
+- `new_run` exports `FRANKA_RUN_PARENT=<its folder>` into `os.environ`. Only `attach_run` reads it, and only when the attached path lies inside that folder; `new_run` ignores it, so a sweep child still makes a top-level run with no `parent`.
+- `FRANKA_RUN_RERUN_OF` (S4) is read and removed from `os.environ` by the first `new_run`, `attach_run` or `begin` in a process, so only the run rerun started records `rerun_of`; its grandchildren do not.
 - Writers that today spawn a writer without an explicit path (`libero_sim/evaluate.py` sweeps running `rollout.py`) keep doing so: each child makes its own top-level dated run, tied by `run.sweep` as today.
 - `list` never shows nested runs; `show` on the parent lists them.
 
@@ -211,7 +218,7 @@ The shared visualizations; anything inside `sysid/multi-fast`, `policy/sail`, `p
 
 ### S12. Validation
 
-- `python tests/check_runs_offline.py` (new, stdlib plus what the repo already installs, no robot). With `FRANKA_DATA_ROOT` set to a temp folder it checks: folder naming and same-second collision; the manifest has every S7 field; `status` becomes `done`, `failed` and `interrupted` on the three exits; dirty-tree `git.diff`; config copy and hashes; dataset fingerprint changes when a data file's size changes; `list` ordering, filters and `interrupted?`; `rerun` lists a changed config file, a missing checkpoint and a newer commit, asks before running, always asks for `moves_arm`, and `--yes` runs a non-arm run; `migrate` dry run moves nothing and `--confirm` moves a fake old `outputs/`, `pipeline/` (with a reuse symlink, rewritten) and `~/sysid/outputs`-style tree, skips a taken target, and marks unrecovered fields unknown; recording resume picks the newest folder and fails with none; `begin`/`end` from a shell script write a session with episode counts; `resolve_root` returns the newest recording's `dataset/`; `dataset_segment` flattens `org/name`; `read_manifest` normalises a schema-1 rollout manifest; `entry` is recorded for a direct child of a wrapper and not for a grandchild; rerun drops `output_args` and refuses a run with no command; a nested run (S13) is not listed and `show` lists it.
+- `python tests/check_runs_offline.py` (new, stdlib plus what the repo already installs, no robot). With `FRANKA_DATA_ROOT` set to a temp folder it checks: folder naming and same-second collision; the manifest has every S7 field; `status` becomes `done`, `failed` and `interrupted` on the three exits; dirty-tree `git.diff`; config copy and hashes; dataset fingerprint changes when a data file's size changes; `list` ordering, filters and `interrupted?`; `rerun` lists a changed config file, a missing checkpoint and a newer commit, asks before running, always asks for `moves_arm`, and `--yes` runs a non-arm run; `migrate` dry run moves nothing and `--confirm` moves a fake old `outputs/`, `pipeline/` (with a reuse symlink, rewritten) and `~/sysid/outputs`-style tree, skips a taken target, and marks unrecovered fields unknown; recording resume picks the newest `*-record` folder (ignoring a newer `*-filter` one) and fails with none; a wrapper-style `begin` records the wrapper pid and `entry`, and a recording rerun turns resume off; `begin`/`end` from a shell script write a session with episode counts; `resolve_root` returns the newest recording's `dataset/`; `dataset_segment` flattens `org/name`; `read_manifest` normalises a schema-1 rollout manifest; `entry` is recorded for a direct child of a wrapper and not for a grandchild; rerun drops `output_args` and refuses a run with no command; a nested run (S13) is not listed and `show` lists it.
 - `python tests/check_baseline_rollout_offline.py`, `python tests/check_residual_executor_offline.py`, `python tests/check_real_reach_offline.py`, `python tests/check_reach_compare_offline.py`, `python tests/check_libero_sim_rollout.py` pass (rollout writers and readers).
 - `python tests/check_layout.py` and `python tests/check_doc_refs.py` pass.
 - `bash -n` on every changed shell script.
@@ -219,7 +226,7 @@ The shared visualizations; anything inside `sysid/multi-fast`, `policy/sail`, `p
 - `git ls-files sysid/outputs` prints nothing.
 - `python -I -c "import sys; sys.path[:0]=['.']; sys.modules['franka_config']=None; from rollouts.baselines.run_record import read_source_repo_id; import runs"` succeeds from the repo root (what the baseline venvs need).
 - `bash -c 'cd /tmp && FRANKA_DATA_ROOT=$(mktemp -d) python -m runs list'` exits 0.
-- `grep -rnE 'Path\.home\(\) */ *"franka_data"|~/sysid/outputs|franka_data/(outputs|pipeline|policies|analysis|real_reach|real_traj|reach_residual|calib_check)' --include=*.py --include=*.sh runs rollouts policy sysid viz operate calibration robot` prints nothing outside `runs/` migration code (comments and docstrings included: update them).
+- `grep -rnE 'Path\.home\(\) */ *"franka_data"|~/sysid/outputs|franka_data/(outputs|pipeline|policies|policy/train|baseline_prep|analysis|real_reach|real_traj|reach_residual|calib_check|demo_images)' --include=*.py --include=*.sh runs rollouts policy sysid viz operate calibration robot` prints nothing outside `runs/` migration code (comments and docstrings included: update them).
 - The same pattern over `*.md` (excluding `docs/plans/` and `docs/maps/`) prints nothing except where a doc describes the old layout for `migrate`.
 
 ## Accepted Risks
@@ -279,6 +286,22 @@ exit. Downgrades and declines cite evidence.
 **Lanes:** claude (one reviewer, both lenses); cross-family: no.
 
 **Changed since Round 1:** S1 (flattened one-segment `<dataset>`, fixed three-level depth); S2 (dataset fallback, single-file runs, schema-1 handling); S3 rewritten (`dataset/` subfolder, new wrapper usage, `runs begin/end`, sessions fields, `resolve_root`); S4 rewritten (which command, `output_args`, pipeline yaml copy, no-command refusal); S5 recording rows and last paragraph; S6 (install, lazy roots, exit-status mapping, `read_manifest`, `resume_run`/`attach_run`); S7 (`entry` parent-pid rule, `output_args`, `parent`, `migrated` shape, rollout `run` block trimmed); S8 (`begin`/`end`, depth); S9 (segment globs, `read_manifest`); new S13 nested runs; S12 new checks. Decisions 18-21.
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+| both | major | Wrapper recordings show `interrupted?` while running (begin's pid is dead) | upheld | S3: `begin` records the wrapper pid |
+| both | major | `begin` in `$(...)` fails the parent-pid `entry` rule; rerun would rerun `begin` | upheld | S3 `begin` bullet, S7 exception |
+| both | major | Recording rerun cannot turn resume off | upheld | S7 `resume_args`, S3 `--resume-arg`, S4 |
+| both | minor | Resume / `resolve_root` could pick a filter/strip folder | upheld | S3: `*-record` only |
+| both | minor | Inherited `FRANKA_RUN_PARENT` / `FRANKA_RUN_RERUN_OF` | upheld | S13 bullets |
+| both | minor | `baseline_prep/`, `policy/train/`, user-chosen recordings not migrated | upheld | S1, S2, decision 22, S12 grep |
+| both | minor | Which writers set `moves_arm` | upheld | S5 `moves_arm` paragraph |
+
+### Round 3 — 2026-12-19
+
+**Lanes:** claude (one reviewer, both lenses); cross-family: no.
+
+**Changed since Round 2:** S1 stop-writing list; S2 (`baseline_prep/`, `policy/train/`, `migrate --add`); S3 (wrapper exports, `begin` command/pid/entry rule, `--resume-arg`, resume picks `*-record`); S4 recording rerun; S5 `moves_arm` paragraph; S7 `resume_args` and `begin` exception; S13 environment variables; S12 grep and checks. Decision 22.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
