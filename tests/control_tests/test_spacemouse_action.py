@@ -70,11 +70,11 @@ def test_full_deflection_is_one_configured_step_within_the_policy_envelope():
     rs = tel.config.rotation_scale
     assert ts <= DELTA_POS_MAX and rs <= DELTA_ROT_MAX, (ts, rs)
     dp, _ = action_vec(tel.get_action())
-    assert np.isclose(np.linalg.norm(dp), ts), dp
+    assert np.isclose(dp[0], ts), dp
     tel = make_teleop(_FakeState(roll=1.0), deadzone=0.0)
     _, dr = action_vec(tel.get_action())
     assert np.isclose(np.linalg.norm(dr), rs), dr
-    assert np.isclose(abs(dr[0]), rs), dr
+    assert np.isclose(dr[0], rs), dr
 
 
 def test_each_channel_uses_its_own_device_to_base_rotation():
