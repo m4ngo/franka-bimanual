@@ -66,7 +66,7 @@ apptainer pull lerobot-train.sif docker://atsai06/lerobot-act-train:v0.5.1
 exit   # release the debug allocation
 
 # 3. Copy code + submit
-scp scripts/train_multigpu.sh <UWNetID>@tillicum.hyak.uw.edu:/gpfs/projects/<group>/scripts/... (already baked into image, this is only needed if you iterate without rebuilding)
+scp policy/cluster/train_multigpu.sh <UWNetID>@tillicum.hyak.uw.edu:/gpfs/projects/<group>/scripts/... (already baked into image, this is only needed if you iterate without rebuilding)
 sbatch train_act_4gpu.slurm
 squeue -u $USER
 ```

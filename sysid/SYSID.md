@@ -204,7 +204,7 @@ answers the same actions with the same motion once the gains move.
 
 ```
 python sysid/excite_panda.py --gain-amp 0.3 --tag panda_excite_gain --yes
-cd sysid/multi-fast && .venv/bin/python scripts/sysid/rollout_fit.py \
+cd sysid/multi-fast && .venv/bin/python ~/franka_ws/sysid/multi-fast/scripts/sysid/rollout_fit.py \
     logs/sysid_fit/<fit> --real-dir ~/sysid/outputs/<run>/ee_pose --out ~/sysid/outputs/<run>/sim
 ```
 

@@ -146,7 +146,7 @@ else is grouped by purpose:
 franka_ws/
 ├── config/                           # YAML: the environment's single source of truth
 │   ├── franka_config/                # loader + typed accessors for config/ (import this)
-│   └── home_poses/                   # named home configurations (JSON)
+│   └── home_poses                    # config/home_poses/*.json: named home configurations
 ├── robot/
 │   ├── lerobot_robot_bimanual_franka/    # follower: two FR3 arms + grippers + 6 cameras
 │   ├── lerobot_teleoperator_gello/       # leader: joint-mode and EE-mode GELLOs
@@ -155,8 +155,8 @@ franka_ws/
 │   └── lerobot_camera_framos/            # FRAMOS D415e via FRAMOS librealsense2
 ├── operate/                          # rig operation: teleop, record, replay, bring-up, NUC deploy
 ├── calibration/                      # camera calibration code and per-camera matrices
-├── policy/                           # shared diffusion recipe, SAIL / B-Spline training and serving, pipelines/
-├── rollouts/                         # real rollouts: baselines/, residual/, libero_sim/, replay
+├── policy/                           # shared diffusion recipe, SAIL / B-Spline training and serving, and policy/pipelines/*.yaml run recipes
+├── rollouts/                         # real rollouts: rollouts/baselines/, rollouts/residual/, rollouts/libero_sim/, replay
 ├── sysid/                            # gain/friction identification; sysid/multi-fast is the sim (submodule)
 ├── viz/                              # plots, reports, episode and rollout viewers
 ├── tests/                            # full-stack equivalence tests vs robosuite, offline checks

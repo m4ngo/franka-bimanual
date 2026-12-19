@@ -317,7 +317,7 @@ was actually *dispatched* (post `clip_delta`, post fudge, post
 
 ```
 python rollouts/real_reach_rollout.py --episodes 5
-cd sysid/multi-fast && ./scripts/reach/replay_goals_in_sim.sh \
+cd sysid/multi-fast && ~/franka_ws/sysid/multi-fast/scripts/reach/replay_goals_in_sim.sh \
     ~/franka_data/real_reach/<ts> --episode 0 [--plant sysid_2026_08_28]
 # the comparison is rendered at the end; plot_episodes.py <run> re-renders it
 ```
