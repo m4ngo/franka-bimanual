@@ -19,6 +19,7 @@ read from here instead.
 | `rig.yaml` | Robot profiles — which arms and cameras each robot config exposes, under which key prefixes, and which leader device drives it |
 | `teleop.yaml` | GELLO and SpaceMouse device ports, scales, sign flips, calibration positions |
 | `policy.yaml` | Residual/policy normalization contract shared by sysid, rollouts/residual and trained checkpoints |
+| `paths.yaml` | `paths.data_root`: where run outputs live (`fc.data_root()`; `FRANKA_DATA_ROOT` overrides) |
 | `calibration.yaml` | ChArUco board specs (one for the intrinsics images, one for the extrinsics images) and IO layout for `calibration/camera_calibration.py` |
 
 ## Reading it
