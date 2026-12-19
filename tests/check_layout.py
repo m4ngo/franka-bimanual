@@ -78,6 +78,8 @@ MISSING_PATH_OK = {
     # move either (`git ls-tree d5321e9` has no data.hdf5, example.yaml or pickup-bowl.yaml).
     "sysid/data.hdf5",
     "policy/pipelines/example.yaml",
+    # `config/home_poses/NAME.json` in operate/home_pose.py is a placeholder for a saved name.
+    "config/home_poses/NAME.json",
     "policy/pipelines/pickup-bowl.yaml",
 }
 
@@ -87,7 +89,7 @@ MISSING_PATH_OK = {
 _UNDER_TOP = "".join(f"(?<!{t}/)" for t in TOP_FOLDERS)
 OLD_NAMES = (
     (re.compile(r"(?<![\w-])scripts/"), "scripts/"),
-    (re.compile(r"(?<![\w-])" + _UNDER_TOP + r"baselines/"), "baselines/"),
+    (re.compile(r"(?<![\w-])(?<!rollouts/)baselines/"), "baselines/"),
     (re.compile(r"(?:-m|from|import)\s+baselines\b"), "baselines module"),
     (re.compile(r"residual_wrapper"), "residual_wrapper"),
     (re.compile(r"frames/camera"), "frames/camera"),
@@ -112,7 +114,6 @@ OLD_NAMES_LINE_OK = (
     ("README.md", "remove the old empty `multi-fast/` and `baselines/` folders"),
     # Tree drawings in CLAUDE.md list a folder under its new parent: `config/` > `home_poses/`,
     # `policy/` > `pipelines/`, `rollouts/` > `baselines/`.
-    ("CLAUDE.md", "└── home_poses/  "),
     ("CLAUDE.md", "├── policy/  "),
     ("CLAUDE.md", "├── rollouts/  "),
     # SAIL's fork of robomimic has its own scripts/train.py (inside the policy/sail submodule).
@@ -122,6 +123,17 @@ OLD_NAMES_LINE_OK = (
     # A link into the B-Spline submodule, written relative to policy/ (bspline_policy/...).
     ("policy/BSPLINE_POLICY.md", "bspline_policy/bspline_policy/bspline_policy/scripts/"),
     ("policy/SAIL.md", "(`scripts/train.py:235`)"),
+    # openpi's own scripts/serve_policy.py, in the openpi repo (not this one).
+    ("rollouts/residual/openpi_policy_wrapper.py", "scripts/serve_policy.py"),
+    ("rollouts/residual/run_residual_openpi.py", "scripts/serve_policy.py"),
+    # Says that both repos (this one and multi-fast) have a scripts/ folder.
+    ("rollouts/libero_sim/collect_pi05.py", "both repos have a `scripts/`"),
+    # On Tillicum the cluster-side copy of multi-fast keeps its own name `multi-fast/` and its
+    # own `scripts/cluster/` paths (sync.sh writes `$DEST/multi-fast/`), so these are not old
+    # locations in this repo.
+    ("policy/tillicum/sync.sh", "scripts/cluster/"),
+    ("policy/tillicum/sync.sh", "$DEST/multi-fast/"),
+    ("NEW_DIFFUSION_POLICY_ARCH.md", "scripts/cluster/"),
     ("policy/sail_bridge/train.py", "(scripts/train.py:235)"),
 )
 # Whole files allowed to name old locations.
@@ -326,7 +338,7 @@ def check_old_names(rel: str, text: str) -> None:
         squeezed = re.sub(r" {2,}", "  ", line)
         if any(rel == f and frag in squeezed for f, frag in OLD_NAMES_LINE_OK):
             continue
-        # `cd sysid/multi-fast && ./scripts/...`: the scripts/ is the submodule's own.
+        # `cd sysid/multi-fast && .venv/bin/python scripts/...`: the scripts/ is the submodule's own.
         in_multifast = "cd sysid/multi-fast" in line
         for regex, label in OLD_NAMES:
             for m in regex.finditer(line):
@@ -339,6 +351,10 @@ def check_old_names(rel: str, text: str) -> None:
                 if any(part in token for part in ALLOWED_TOKEN_PARTS):
                     continue
                 if in_multifast and label == "scripts/":
+                    continue
+                # rollouts/libero_sim/*.md link the sibling folder as `../baselines/...`.
+                if (label == "baselines/" and rel.startswith("rollouts/")
+                        and line[:m.start()].endswith("../")):
                     continue
                 problem(rel, lineno, 6, f"old location {label}: ...{line.strip()[:90]}")
                 break
