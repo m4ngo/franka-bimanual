@@ -256,7 +256,7 @@ Two modifications come with it, both baked in and both inseparable from the choi
 1. **`lambda_full` is damped** by `LAMBDA_DLS_MU` (0.025). The coupled form inverts a 6x6 whose condition number runs 6.4e3 at the home pose and 1.2e7 as joint 4 extends; undamped, a full 5 cm delta at that reach commanded 156 Nm against an 87 Nm clamp, and a saturated clamp is maximum-force motion, which the robot reports as `cartesian_reflex`. At 0.025 the same pose asks 22.5 Nm and the home pose moves 18.6 -> 18.4 Nm.
 2. **The orientation->force block is dropped** (`lambda_full[:3, 3:]`). That block is the force which cancels the linear acceleration a pure moment implies -- correct only if the moment is actually delivered. Under breakaway friction the wrist stalls while the proximal joints deliver the compensating force in full, so what survives is a standing push: 9.1 N for a 0.05 rad residual at the home pose, 5.7x the force a 1 mm position error makes. Nothing opposes it, because EE_DELTA rebuilds `goal_pos` from the measured pose every step and no position error ever accumulates, so the arm settles into a ~5.7 cm/s drift at rest.
 
-Both are asserted behaviourally in `tests/test_osc_stack.py` (`test_dls_bounds_lambda_full_near_a_singularity`, `test_pure_orientation_error_produces_no_translational_wrench`) rather than by transcription, and the parity harnesses apply the same two modifications to their robosuite reference so a *third* divergence still fails them.
+Both are asserted behaviourally in `tests/control_tests/test_osc_stack.py` (`test_dls_bounds_lambda_full_near_a_singularity`, `test_pure_orientation_error_produces_no_translational_wrench`) rather than by transcription, and the parity harnesses apply the same two modifications to their robosuite reference so a *third* divergence still fails them.
 
 Watch `clamp_trips` in the NUC health log: it is the signal that a gain is out of range for the pose.
 
@@ -346,8 +346,8 @@ Same as above, except the action already carries the absolute pose instead of a 
 
 The most relevant sanity checks are:
 
-- [tests/check_osc_parity.py](tests/check_osc_parity.py) for numeric parity against robosuite’s controller.
-- [tests/check_osc_e2e.py](tests/check_osc_e2e.py) for the end-to-end goal-to-torque path.
+- [tests/control_tests/check_osc_parity.py](tests/control_tests/check_osc_parity.py) for numeric parity against robosuite’s controller.
+- [tests/control_tests/check_osc_e2e.py](tests/control_tests/check_osc_e2e.py) for the end-to-end goal-to-torque path.
 - [operate/check_osc_axes.py](operate/check_osc_axes.py) for per-axis physical response.
 
 ## Reading Order

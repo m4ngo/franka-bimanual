@@ -92,7 +92,7 @@ model `regenerate_libero_dataset.py` recorded the demonstrations under.
 | `viz/stitch_videos.py --runs <base-run> <residual-run> -o <dir>` | episode N of each run stacked, cameras side by side, with a wall-clock timer and race bar per run; H.264 | `<dir>/episode_NNN.mp4`, `<dir>/all_episodes.mp4` |
 | `viz/package_real_eval.py <repo_id>` | the real comparison for one task: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP, their sheets, `rollout_summary.py` table, per-episode 3D pages and labelled clips (TRAIN_AND_EVAL.md) | `~/franka_data/analysis/<dataset>_real_eval_<date>/` and its `.zip` |
 | `viz/collect_rollout_report.sh <out-dir> <id> [<id> ...]` | those sheets, each sweep's `rollout_summary.py` table, and every rollout video, in one handover folder, videos split by outcome | `<out-dir>/*.png`, `<sweep>.summary.txt`, `videos/<sweep>/<task>/{success,timeout}/`, `index.json` |
-| `tests/check_libero_sim_rollout.py --task <T> [--targets reached] [--osc-kp ...]` | replays a demo's own recorded targets through the executor; `--targets reached` replays SAIL's targets on SAIL's schedule instead, to measure a controller | pass/fail per demo, the delta-vs-recorded error, and the share of control steps at a torque limit |
+| `tests/rollouts_tests/check_libero_sim_rollout.py --task <T> [--targets reached] [--osc-kp ...]` | replays a demo's own recorded targets through the executor; `--targets reached` replays SAIL's targets on SAIL's schedule instead, to measure a controller | pass/fail per demo, the delta-vs-recorded error, and the share of control steps at a torque limit |
 
 Episode time is reported in **simulated** seconds, in `wall_time_s`, so
 `rollout_summary.py` compares methods on a clock that does not depend on the
@@ -131,16 +131,17 @@ task does.
 
 | script | exercises |
 |---|---|
-| `tests/check_real_reach_offline.py -n N --out <dir>` | the reach rollout against a fake arm; writes an `episodes.hdf5` the sim replay accepts |
-| `tests/check_reach_compare_offline.py <run>` | the comparison and figure on a synthesised sim episode |
-| `tests/check_baseline_rollout_offline.py` | both baseline loops against fake servers |
-| `tests/check_libero_sim_rollout.py --task <T>` | the sim rollout's absolute-pose executor, by replaying recorded demos through it (needs mujoco, no policy) |
-| `tests/check_doc_refs.py` | every `file.py#L<n>` link in the docs still lands on the symbol it names |
+| `tests/run_all.py [--layer <name>] [--list] [-v]` | every check below and the rest of `tests/*_tests/`, each as its own process; a check with a missing need is skipped with the reason |
+| `tests/rollouts_tests/check_real_reach_offline.py -n N --out <dir>` | the reach rollout against a fake arm; writes an `episodes.hdf5` the sim replay accepts |
+| `tests/viz_tests/check_reach_compare_offline.py <run>` | the comparison and figure on a synthesised sim episode |
+| `tests/rollouts_tests/check_baseline_rollout_offline.py` | both baseline loops against fake servers |
+| `tests/rollouts_tests/check_libero_sim_rollout.py --task <T>` | the sim rollout's absolute-pose executor, by replaying recorded demos through it (needs mujoco, no policy) |
+| `tests/repo_tests/check_doc_refs.py` | every `file.py#L<n>` link in the docs still lands on the symbol it names |
 | `sysid/excite_panda.py --selftest`, `--dry-run` | the excitation generators and the whole write path |
 | `sysid/multi-fast/scripts/sysid/test_plant_fit.py <combined ee_pose dir>` | the fit, the loader, variable-impedance replay |
 | `sysid/multi-fast/scripts/sysid/check_fastpath.py` | the fit's step fast path is bit-identical |
-| `tests/check_osc_parity.py`, `check_osc_e2e.py` | the ported controller against robosuite's |
-| `tests/test_osc_stack.py`, `test_spacemouse_action.py`, `test_grippers.py` | the control stack against robosuite |
+| `tests/control_tests/check_osc_parity.py`, `check_osc_e2e.py` | the ported controller against robosuite's |
+| `tests/control_tests/test_osc_stack.py`, `test_spacemouse_action.py`, `test_grippers.py` | the control stack against robosuite |
 
 ## Three usual chains
 

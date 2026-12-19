@@ -158,7 +158,7 @@ for trial in range(3):
     for uncoupling in (True, False):
         # lambda_rcond pinned at 0.0: robosuite has no conditioning term, so leaving
         # it at the config default would report torque.osc.lambda_rcond as a parity
-        # failure. tests/test_osc_stack.py::test_lambda_conditioning_* covers it.
+        # failure. tests/control_tests/test_osc_stack.py::test_lambda_conditioning_* covers it.
         ctrl = ours.OSCTorqueController(num_joints=7, uncouple_pos_ori=uncoupling,
                                         lambda_rcond=0.0,
                                         cross_coupling_compensation=False,

@@ -1,5 +1,7 @@
 # Map: packaging, installs, config loading, containers, docs that name paths
 
+> **Stale paths (noted 2026-12-19, plan test-suite):** this map was checked against `37f9fb0`, before the directory-layout restructure. It says `scripts/`, `baselines/`, `residual_wrapper/`, `frames/`, `multi-fast/` where the code now has `operate/`, `calibration/`, `policy/`, `rollouts/`, `viz/`, `sysid/`, `sysid/multi-fast/`. Treat file names as history; for tests and offline checks use `docs/maps/tests-and-checks.md`, for the new layout `docs/plans/directory-layout/COMPLETION.md`. Not re-verified.
+
 Checked against: `37f9fb0` (origin/main, 2026-12-18). Covers: `pyproject.toml`, `requirements.txt`, `franka_config/`, the five `lerobot_*/pyproject.toml`, `config/`, `scripts/local_module_check.sh`, `Dockerfile`, `baselines/tillicum/`, `.vscode/settings.json`, `.gitmodules`, `pipelines/`, the top-level `*.md`, `baselines/*.md`, `scripts/check_doc_refs.py`.
 
 ## What is installed, and how

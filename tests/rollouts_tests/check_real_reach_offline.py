@@ -10,7 +10,7 @@ and the robot shim ReachObservationWrapper reads.
 What it cannot tell you: whether the arm tracks. That is what phase 2 on
 hardware is for.
 
-  python tests/check_real_reach_offline.py -n 20
+  python tests/rollouts_tests/check_real_reach_offline.py -n 20
 """
 
 import argparse
@@ -229,7 +229,7 @@ def main() -> int:
 	if args.out:
 		out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
 		meta = {**run_metadata(args.arm, args.seed), "fake_arm": True}
-		path = flush(out, results, meta, "tests/check_real_reach_offline.py")
+		path = flush(out, results, meta, "tests/rollouts_tests/check_real_reach_offline.py")
 		print(f"\nwrote {len(results)} episodes -> {path}")
 
 	ok = (clipped == 0 and n_success == args.episodes and min(floor_clear) >= 0

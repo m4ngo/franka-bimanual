@@ -1125,11 +1125,11 @@ teachers and libero_10 tasks 0-3), 10 demos each:
 
 ```bash
 for t in 9 29 44 46 57 61 67 72; do
-    sysid/multi-fast/.venv/bin/python tests/check_libero_sim_rollout.py --task $t --demos 10 \
+    sysid/multi-fast/.venv/bin/python tests/rollouts_tests/check_libero_sim_rollout.py --task $t --demos 10 \
         --targets reached --osc-kp 300 --osc-damping-ratio 0.5
 done
 for t in 0 1 2 3; do
-    sysid/multi-fast/.venv/bin/python tests/check_libero_sim_rollout.py --suite libero_10 --task $t \
+    sysid/multi-fast/.venv/bin/python tests/rollouts_tests/check_libero_sim_rollout.py --suite libero_10 --task $t \
         --source-dir ~/libero_data/libero_10/libero_10_relabeled --demos 10 \
         --targets reached --osc-kp 300 --osc-damping-ratio 0.5
 done
@@ -1583,7 +1583,7 @@ Per-task spreads at 20 episodes are about ±10 points. Read the pooled rows.
 | the plant is stock | read `dof_armature` etc. off the live env | values above |
 | SAIL's gains follow its targets at its speed better than stock | `check_libero_sim_rollout.py --targets reached`, 12 tasks x 10 demos ([SAIL's controller](#sails-controller)) | 56.7% at SAIL's gains, 22.5% stock |
 | both hardware loops still work | `check_baseline_rollout_offline.py` | 118/118 |
-| the line numbers here | `python tests/check_doc_refs.py` | 0 problems |
+| the line numbers here | `python tests/repo_tests/check_doc_refs.py` | 0 problems |
 
 Run `check_libero_sim_rollout.py` after touching `sim_env.py` or `Stepper`. Needs
 mujoco, no policy, no GPU, ~1 min for five demos.
@@ -1658,7 +1658,7 @@ mujoco, no policy, no GPU, ~1 min for five demos.
 | [rollouts/baselines/policy_math.py](../baselines/policy_math.py) | helpers shared by sim and hardware loops |
 | [libero_rollout.sh](libero_rollout.sh) | starts the server and the env in their own venvs |
 | [policy/setup_baseline_envs.sh](../../policy/setup_baseline_envs.sh) | builds the two baseline venvs |
-| [tests/check_libero_sim_rollout.py](../../tests/check_libero_sim_rollout.py) | replays demos through the executor |
+| [tests/rollouts_tests/check_libero_sim_rollout.py](../../tests/rollouts_tests/check_libero_sim_rollout.py) | replays demos through the executor |
 | [viz/rollout_summary.py](../../viz/rollout_summary.py) | the comparison table |
 | [viz/rollout_report.py](../../viz/rollout_report.py) | PNG summary sheets, one per sweep |
 | [viz/collect_rollout_report.sh](../../viz/collect_rollout_report.sh) | sheets + videos into one folder |

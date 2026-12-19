@@ -110,7 +110,7 @@ grip site sits in the FR3 flange frame, measured at the start pose),
 
 | file | writer | contents |
 |---|---|---|
-| `<run>/episodes.hdf5` | `rollouts/real_reach_rollout.py`, `rollouts/real_trajectory_rollout.py` (one episode, or `--all` of a dataset), `tests/check_real_reach_offline.py` (fake arm) | real episodes, base frame, with run metadata in `meta` |
+| `<run>/episodes.hdf5` | `rollouts/real_reach_rollout.py`, `rollouts/real_trajectory_rollout.py` (one episode, or `--all` of a dataset), `tests/rollouts_tests/check_real_reach_offline.py` (fake arm) | real episodes, base frame, with run metadata in `meta` |
 | `<run>/sim_replay.hdf5` | `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` | the sim's replay of those episodes (the real goals re-issued open loop), one group per replayed episode, added as you go |
 | `<run>/sim_replay.hdf5` | `sysid/multi-fast/scripts/reach/rerun_policy_in_sim.py` | the same policy re-run closed loop in sim on the real episode's start and curve (`mode: policy_rerun`), for `run_residual.py` reach runs |
 | `<run>/ee_pose/excitation.hdf5`, `<run>/ee_delta/excitation.hdf5` | `sysid/excite_panda.py` | one excitation run in both action spaces |
@@ -155,7 +155,7 @@ Two deeper checks exist for the files they apply to:
   the same goals, each file's `action` reproduces the logged goal through the
   robot's own goal builder, and `kp`/`kd` are what `resolve_gains` makes of
   `gain_action`.
-- `python tests/check_reach_compare_offline.py <run>`: the real-vs-sim
+- `python tests/viz_tests/check_reach_compare_offline.py <run>`: the real-vs-sim
   comparison round-trips exactly on a synthesised sim episode.
 
 ## Translating old runs

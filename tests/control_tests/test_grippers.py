@@ -10,7 +10,7 @@ against a loopback fake.
 
 Run standalone (no pytest needed):
 
-    python tests/test_grippers.py
+    python tests/control_tests/test_grippers.py
 """
 
 from __future__ import annotations
