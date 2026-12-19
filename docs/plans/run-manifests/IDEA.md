@@ -1,6 +1,6 @@
 ---
 slug: run-manifests
-status: draft   # draft | confirmed
+status: confirmed   # draft | confirmed
 mode: thorough   # thorough | two-part | proof-of-concept
 created: 2026-12-19
 ---
