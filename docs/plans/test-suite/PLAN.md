@@ -221,7 +221,7 @@ Filled by Stage 3. One row per worker brief.
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
 | T1 | Move existing checks into layer folders; path fixes (S1, S3) | tests/ moves, path text in listed docs/comments, config/control.yaml:38 | standard (claude) | wc-8d23c868b98b-worker | check_layout, py_compile, Validation 7, 8 | done |
-| T2 | New tests per layer (S4) | new files under tests/{config,calibration,policy,sysid}_tests, viz_tests/test_rollout_summary.py | standard (claude) | wc-8d23c868b98b-worker-2 | py_compile; run what imports here | in_progress |
+| T2 | New tests per layer (S4) | new files under tests/{config,calibration,policy,sysid}_tests, viz_tests/test_rollout_summary.py | standard (claude) | wc-8d23c868b98b-worker-2 | py_compile; run what imports here | done |
 | T3 | Runner run_all.py, tests/README.md, CLAUDE.md Tests section, ENTRYPOINTS rows (S2, S5) | tests/run_all.py, tests/README.md, CLAUDE.md, ENTRYPOINTS.md | standard (claude) | | Validation 2-6 | pending (after T1, T2) |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
@@ -236,3 +236,7 @@ Build accepted: approval 9806074e-0850-4bda-b317-f1bd1b43bf75
 - 2026-12-19 — Choice: T1, check_layout.py: exemption is `own_folder.startswith("tests/") and own_folder in folders`.
 - 2026-12-19 — Choice: T1, Validation 7: the Spec regex also matches the new paths (substring); verified with a left boundary `(^|[^_a-z/])tests/...` instead. Use that form in verification.
 - 2026-12-19 — Choice: T1, docs: bare-name mentions (no `tests/` prefix) of moved checks left unchanged.
+- 2026-12-19 — T2 accepted (band: bigger-scout): 8 new test files; 5 run and pass here (24 tests); 3 sysid selftest wrappers fail here only on missing lerobot/h5py. Scout corrected the need list: identify_bias/identify_payload also need rpyc (module-top via the robot package); rollout_summary does not need yaml.
+- 2026-12-19 — Choice: T2, test_config.py: joint limits from control.franka.joint_position_{min,max}_rad; every *_q key of each home pose checked; extra true assertions (quat_wxyz_to_matrix, depth_center_arm, default_single_arm_profile).
+- 2026-12-19 — Choice: T2, test_camera_calibration_math.py: axis_remap checked over all 216 specs (24 valid); extra xyzw-vs-scipy and BOARD_TO_WORLD_R checks.
+- 2026-12-19 — Choice: T2, test_policy_helpers.py: python_for env-var test loops over every backend; fingerprint test perturbs SEED. Selftest wrappers: one test each, no argv handling. test_rollout_summary.py: also tests prefix argument.
