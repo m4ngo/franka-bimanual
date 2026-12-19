@@ -24,12 +24,13 @@ done
 python - "$REPO_ROOT" "$OUT" "$@" <<'PY'
 import json, shutil, sys
 from pathlib import Path
+import runs
 from rollouts.baselines.run_record import osc_settings
 out, sweeps = Path(sys.argv[2]), sys.argv[3:]
-root = Path.home() / "franka_data" / "outputs"
+root = runs.data_root() / "rollouts"
 index, total = [], 0
-for m in sorted(root.rglob("manifest.json")):
-    doc = json.loads(m.read_text())
+for m in sorted(root.glob("*/*/manifest.json")):
+    doc = runs.read_manifest(m)
     sweep = (doc.get("run") or {}).get("sweep")
     if sweep not in sweeps:
         continue
@@ -46,7 +47,7 @@ for m in sorted(root.rglob("manifest.json")):
         n_ok += verdict == "success"
     total += len(vids)
     index.append({"sweep": sweep, "method": doc["run"]["method"], "task": task,
-                  "run": doc["run"]["run_id"],
+                  "run": doc["run_id"],
                   "run_dir": str(m.parent), "osc": osc_settings(doc["environment"]),
                   "episodes": doc["summary"].get("episodes"),
                   "successes": doc["summary"].get("successes"),

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Overlay a real EE_POS teleop dataset on the LIBERO demos of the task it copies.
 
-Two static HTMLs, written under --out-dir:
+Two static HTMLs, written under --out-dir (default
+`<data root>/eval/<dataset>/<timestamp>-compare_real_libero_demos/`):
 
     eef_aggregate.html    every EE path from both datasets in one 3D scene, with
                           start, grasp and release points marked
@@ -53,6 +54,7 @@ from scipy.stats import wasserstein_distance
 
 import franka_config as fc
 from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos
+from viz._eval_out import out_folder
 
 DEFAULT_REPO = "HuskyMango/filter-9-19-libero-90-9"
 # libero_90 task 9 (benchmark.get_benchmark_dict()["libero_90"]().get_task(9)).
@@ -523,36 +525,35 @@ def main():
     p.add_argument("--repo-id", default=DEFAULT_REPO)
     p.add_argument("--sim-hdf5", default=DEFAULT_SIM)
     p.add_argument("--out-dir", default=None,
-                   help="default: ~/franka_data/analysis/<dataset>_vs_<sim task>/")
+                   help="default: <data root>/eval/<dataset>/<timestamp>-compare_real_libero_demos/")
     args = p.parse_args()
 
     sim_stem = Path(args.sim_hdf5).stem.removesuffix("_demo")
-    out = Path(os.path.expanduser(args.out_dir or
-               f"~/franka_data/analysis/{args.repo_id.split('/')[-1]}_vs_{sim_stem}"))
-    out.mkdir(parents=True, exist_ok=True)
 
-    print(f"[real] {args.repo_id}")
-    real = load_real(args.repo_id)
-    print(f"[sim]  {args.sim_hdf5}")
-    sim, sim_base = load_sim(args.sim_hdf5)
+    with out_folder(args.out_dir, args.repo_id, "compare_real_libero_demos",
+                    [("sim_demos", Path(args.sim_hdf5).expanduser())]) as out:
+        print(f"[real] {args.repo_id}")
+        real = load_real(args.repo_id)
+        print(f"[sim]  {args.sim_hdf5}")
+        sim, sim_base = load_sim(args.sim_hdf5)
 
-    summary, commanded, realised, evs = summarise(real, sim, sim_base)
-    print_summary(summary)
+        summary, commanded, realised, evs = summarise(real, sim, sim_base)
+        print_summary(summary)
 
-    label = f"{args.repo_id} vs LIBERO {sim_stem}"
-    build_eef_figure(real, sim, evs, sim_base, summary,
-                     f"EE paths · {label}").write_html(out / "eef_aggregate.html", include_plotlyjs="cdn")
-    c, r = summary["commanded_delta"], summary["realised_step"]
-    sub = (f"commanded ‖Δpos‖ median real {c['pos_norm_m']['real']['median'] * 100:.2f} cm vs "
-           f"sim {c['pos_norm_m']['sim']['median'] * 100:.2f} cm · realised step median real "
-           f"{r['pos_norm_m']['real']['median'] * 100:.2f} cm vs sim "
-           f"{r['pos_norm_m']['sim']['median'] * 100:.2f} cm · solid line = median, "
-           f"dashed = sim's action clip")
-    build_delta_figure(commanded, realised, f"Per-step deltas · {label}<br><sup>{sub}</sup>").write_html(
-        out / "delta_aggregate.html", include_plotlyjs="cdn")
-    (out / "summary.json").write_text(json.dumps(summary, indent=2))
-    print(f"\nwrote {out / 'eef_aggregate.html'}\nwrote {out / 'delta_aggregate.html'}"
-          f"\nwrote {out / 'summary.json'}")
+        label = f"{args.repo_id} vs LIBERO {sim_stem}"
+        build_eef_figure(real, sim, evs, sim_base, summary,
+                         f"EE paths · {label}").write_html(out / "eef_aggregate.html", include_plotlyjs="cdn")
+        c, r = summary["commanded_delta"], summary["realised_step"]
+        sub = (f"commanded ‖Δpos‖ median real {c['pos_norm_m']['real']['median'] * 100:.2f} cm vs "
+               f"sim {c['pos_norm_m']['sim']['median'] * 100:.2f} cm · realised step median real "
+               f"{r['pos_norm_m']['real']['median'] * 100:.2f} cm vs sim "
+               f"{r['pos_norm_m']['sim']['median'] * 100:.2f} cm · solid line = median, "
+               f"dashed = sim's action clip")
+        build_delta_figure(commanded, realised, f"Per-step deltas · {label}<br><sup>{sub}</sup>").write_html(
+            out / "delta_aggregate.html", include_plotlyjs="cdn")
+        (out / "summary.json").write_text(json.dumps(summary, indent=2))
+        print(f"\nwrote {out / 'eef_aggregate.html'}\nwrote {out / 'delta_aggregate.html'}"
+              f"\nwrote {out / 'summary.json'}")
 
 
 if __name__ == "__main__":

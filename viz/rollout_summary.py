@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Compare the rollouts recorded under one task's output directory.
 
-The positional argument is any path PREFIX under ~/franka_data/outputs, so the
-same command narrows to a suite, a task or one single run:
+The positional argument is a dataset segment or repo id under <data root>/rollouts
+(a repo id is converted with runs.dataset_segment, `org/name` -> `org__name`), or
+`<segment>/<timestamp>-<method>` for one single run:
 
     python viz/rollout_summary.py --all                     # every run
-    python viz/rollout_summary.py libero_90                 # one suite
-    python viz/rollout_summary.py libero_10/task_2          # one task
-    python viz/rollout_summary.py libero_90/KITCHEN_SCENE9_turn_on_the_stove/20260924_170208-bspline
+    python viz/rollout_summary.py HuskyMango/pickup-bowl    # one dataset
+    python viz/rollout_summary.py HuskyMango__pickup-bowl/20260924_170208-bspline
     python viz/rollout_summary.py HuskyMango/pickup-bowl --json
 
 Reads the manifests written by the three rollout entrypoints (rollouts/baselines/ROLLOUT.md)
@@ -27,7 +27,8 @@ import json
 import sys
 from pathlib import Path
 
-from rollouts.baselines.run_record import DEFAULT_ROOT, force_summary, osc_text
+import runs
+from rollouts.baselines.run_record import force_summary, osc_text
 from rollouts.libero_sim.sim_env import tag_index
 
 FORCE_HEAD = "|F| N avg/p95/max"
@@ -38,23 +39,26 @@ def load(run_dir: Path) -> dict | None:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text())
+        return runs.read_manifest(path)
     except Exception as exc:
         print(f"  ! unreadable manifest in {run_dir.name}: {exc}", file=sys.stderr)
         return None
 
 
 def find_runs(root: Path, task: str | None) -> dict[str, list[Path]]:
-    """task -> run directories, newest last."""
-    base = root / task if task else root
-    if not base.is_dir():
-        return {}
-    runs: dict[str, list[Path]] = {}
-    for manifest in sorted(base.rglob("manifest.json")):
+    """dataset segment -> run directories, newest last. Only top-level runs
+    (`<root>/<dataset>/<run>/manifest.json`); nested runs are not listed."""
+    found: dict[str, list[Path]] = {}
+    if task is None:
+        pattern = "*/*/manifest.json"
+    elif (root / task / "manifest.json").is_file():       # one run: <segment>/<run>
+        pattern = f"{task}/manifest.json"
+    else:
+        pattern = f"{runs.dataset_segment(task)}/*/manifest.json"
+    for manifest in sorted(root.glob(pattern), key=lambda m: (m.parent.parent.name, m.parent.name)):
         run = manifest.parent
-        key = str(run.parent.relative_to(root))
-        runs.setdefault(key, []).append(run)
-    return runs
+        found.setdefault(run.parent.name, []).append(run)
+    return found
 
 
 def _fmt(value, spec="", dash="-"):
@@ -74,21 +78,21 @@ def resolve_sweep(root: Path, sweep: str) -> str | None:
     """`latest` -> the newest sweep id under root; anything else passes through."""
     if sweep != "latest":
         return sweep
-    ids = {s for m in root.rglob("manifest.json") if (s := sweep_of(m.parent))}
+    ids = {s for m in root.glob("*/*/manifest.json") if (s := sweep_of(m.parent))}
     return max(ids) if ids else None
 
 
-def only_sweep(runs: dict[str, list[Path]], sweep: str) -> dict[str, list[Path]]:
+def only_sweep(found: dict[str, list[Path]], sweep: str) -> dict[str, list[Path]]:
     kept = {task: [r for r in paths if sweep_of(r) == sweep]
-            for task, paths in runs.items()}
+            for task, paths in found.items()}
     return {task: paths for task, paths in kept.items() if paths}
 
 
-def render_sweep(sweep: str, runs: dict[str, list[Path]]) -> None:
+def render_sweep(sweep: str, found: dict[str, list[Path]]) -> None:
     """One row per backend and suite: the sweep pooled, which is the comparison.
     A backend that ran several suites also gets a row pooling all of them."""
     groups: dict[tuple[str, str], list[dict]] = {}
-    for paths in runs.values():
+    for paths in found.values():
         for run in paths:
             doc = load(run)
             if doc:
@@ -140,17 +144,17 @@ def comparison_env(doc: dict) -> str | None:
     return None if env is None else json.dumps(env, sort_keys=True)
 
 
-def render(task: str, runs: list[Path]) -> None:
+def render(task: str, paths: list[Path]) -> None:
     # A LIBERO task is filed by index (libero_10/task_2), which names nothing.
-    language = ((load(runs[0]) or {}).get("environment") or {}).get("language")
-    tagged = tag_index(task.rsplit("/", 1)[-1]) is not None
+    language = ((load(paths[0]) or {}).get("environment") or {}).get("language")
+    tagged = tag_index(task.rsplit("__", 1)[-1]) is not None
     print(f"\n{task}" + (f"  {language}" if tagged and language else ""))
     head = (f"  {'run':<26} {'method':<10} {'eps':>4} {'ok':>4} {'rate':>6} "
             f"{'median s':>9} {'mean s':>8} {FORCE_HEAD:>17}  {'status':<12} notes")
     print(head)
     print("  " + "-" * (len(head) - 2))
     envs: dict[str, str] = {}
-    for run in runs:
+    for run in paths:
         doc = load(run)
         if doc is None:
             continue
@@ -171,17 +175,17 @@ def render(task: str, runs: list[Path]) -> None:
             notes.append("base-only")
         if s.get("aborted_episodes"):
             notes.append(f"{s['aborted_episodes']} aborted")
-        if doc.get("environment", {}).get("git", {}).get("dirty"):
+        if (doc.get("git") or {}).get("dirty"):
             notes.append("dirty-tree")
         if (env := comparison_env(doc)) is not None:
             notes.append(f"env {envs.setdefault(env, chr(ord('A') + len(envs)))}")
-        print(f"  {r.get('run_id', run.name):<26} {r.get('method', '?'):<10} "
+        print(f"  {doc.get('run_id') or run.name:<26} {r.get('method', '?'):<10} "
               f"{_fmt(s.get('episodes')):>4} {_fmt(s.get('successes')):>4} "
               f"{_fmt(s.get('success_rate'), '.0%'):>6} "
               f"{_fmt(s.get('median_time_to_success_s'), '.2f'):>9} "
               f"{_fmt(s.get('mean_time_to_success_s'), '.2f'):>8} "
               f"{_force(s.get('ee_force_n')):>17}  "
-              f"{r.get('status', '?'):<12} {' '.join(notes)}")
+              f"{doc.get('status') or '?':<12} {' '.join(notes)}")
     if len(envs) > 1:
         print("  NOT COMPARABLE: these runs ran in different environments:")
         for env, tag in envs.items():
@@ -192,28 +196,28 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("task", nargs="?", default=None,
-                   help="any path prefix under --root: a training dataset id "
-                        "(HuskyMango/pickup-bowl), a suite (libero_90), a suite/task, "
-                        "or one <timestamp>-<method> run directory")
+                   help="a training dataset id (HuskyMango/pickup-bowl) or its "
+                        "segment (HuskyMango__pickup-bowl) under --root, or "
+                        "<segment>/<timestamp>-<method> for one run")
     p.add_argument("--all", action="store_true", help="every task under the root")
     p.add_argument("--sweep", default=None,
                    help="only the rollouts tagged with this sweep id (evaluate.py "
                         "prints it), plus a pooled row per backend. 'latest' picks "
                         "the newest sweep on disk")
-    p.add_argument("--root", default=None, help=f"default {DEFAULT_ROOT}")
+    p.add_argument("--root", default=None, help="default <data root>/rollouts")
     p.add_argument("--json", action="store_true",
                    help="emit the manifests as one JSON array instead of a table")
     args = p.parse_args()
 
     if not args.task and not args.all and not args.sweep:
         p.error("name a task, or pass --all, or pass --sweep <id>")
-    root = Path(args.root or DEFAULT_ROOT).expanduser()
+    root = Path(args.root).expanduser() if args.root else runs.data_root() / "rollouts"
     if not root.is_dir():
         print(f"no rollouts yet: {root} does not exist")
         return 1
 
-    runs = find_runs(root, None if (args.all or not args.task) else args.task)
-    if not runs:
+    found = find_runs(root, None if (args.all or not args.task) else args.task)
+    if not found:
         print(f"no runs under {root / (args.task or '')}")
         return 1
 
@@ -224,19 +228,19 @@ def main() -> int:
             print("no sweep-tagged runs on disk; only rollouts started through "
                   "rollouts.libero_sim.evaluate carry a sweep id")
             return 1
-        runs = only_sweep(runs, sweep)
-        if not runs:
+        found = only_sweep(found, sweep)
+        if not found:
             print(f"no runs tagged {sweep!r}")
             return 1
 
     if args.json:
-        docs = [load(r) for task in sorted(runs) for r in runs[task]]
+        docs = [load(r) for task in sorted(found) for r in found[task]]
         print(json.dumps([d for d in docs if d], indent=2))
         return 0
-    for task in sorted(runs):
-        render(task, runs[task])
+    for task in sorted(found):
+        render(task, found[task])
     if sweep:
-        render_sweep(sweep, runs)
+        render_sweep(sweep, found)
     print()
     return 0
 
