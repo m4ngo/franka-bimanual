@@ -370,7 +370,7 @@ Clean round: no blocking or major finding upheld.
 | T3 | rollouts (S2, S3) | `rollouts/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-9 (T3b) | py_compile, bash -n, leftover grep | done |
 | T4 | viz and sysid, new `sysid/multifast.py` (S2.4) | `viz/**`, `sysid/**` except `multi-fast` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-4 | py_compile, bash -n, add_to_path check | done |
 | T5 | tests fix-up and new `tests/check_layout.py` (S4) | `tests/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-10 (T5b) | py_compile, check_layout, check_doc_refs | in_progress |
-| T6 | top-level docs and "After updating deepblue" (S3) | top-level `*.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-6 (done); T6b wc-5a7bb31fa919-worker-11 | path-exists script, leftover grep | in_progress |
+| T6 | top-level docs and "After updating deepblue" (S3) | top-level `*.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-6 (done); T6b wc-5a7bb31fa919-worker-11 | path-exists script, leftover grep | done |
 
 ## Log
 
