@@ -1,4 +1,4 @@
-# Normalization contract shared by sysid, residual_wrapper, and the trained
+# Normalization contract shared by sysid, rollouts/residual, and the trained
 # policies. Changing anything here invalidates previously trained checkpoints.
 
 version: 2
@@ -25,14 +25,14 @@ sysid:
   default_kd: 0.0
   camera_read_timeout_ms: 50.0
 
-# Hardware rollout of the two comparison baselines (baselines/ROLLOUT.md).
+# Hardware rollout of the two comparison baselines (rollouts/baselines/ROLLOUT.md).
 # The policy itself runs in its own conda env behind ZMQ; these are the knobs
 # the workstation-side client owns.
 baselines:
   zmq:
     sail_port: 5556
     bspline_port: 5555        # upstream policy_server_bspline.py's own default
-    dp_port: 5557             # baselines/dp_bridge/policy_server.py, our sim diffusion base
+    dp_port: 5557             # policy/dp_bridge/policy_server.py, our sim diffusion base
     recv_timeout_ms: 15000
 
   exec:
@@ -79,7 +79,7 @@ baselines:
     # Damping ratio on the arm. The paper's hardware kv 34.6 is ratio 1.0; 0.5 is
     # the sim rollout's (sim_osc below), chosen here as well.
     osc_damping_ratio: 0.5
-    # The sim rollout's OSC gains (baselines/libero_bridge/rollout.py), merged
+    # The sim rollout's OSC gains (rollouts/libero_sim/rollout.py), merged
     # over robosuite's osc_pose.json; null keeps the stock value. LIBERO's 5 cm
     # per-step limit is never changed. SAIL is also evaluated at kp
     # 1000/2000/3000 with --osc-kp and --osc-damping-ratio; see LIBERO_SIM.md,
@@ -133,7 +133,7 @@ baselines:
     gripper_slowdown_enabled: false
     gripper_slowdown_threshold: 0.08
     gripper_slowdown_steps: 7
-    # The sim rollout's OSC, as baselines.sail.sim_osc. null: the stock
+    # The sim rollout's OSC, as policy.sail.sim_osc. null: the stock
     # controller, because B-Spline trains on the goals that controller was
     # sent, and a stiffer one overshoots them (LIBERO_SIM.md, "SAIL's controller").
     sim_osc: null

@@ -1,7 +1,7 @@
 """Workspace bounds and episode sampling for the real reach task.
 
 The sampling maths is the sim's, imported unchanged from
-multi-fast/utils/envs/reach_sampling.py. This module supplies the two things
+sysid/multi-fast/utils/envs/reach_sampling.py. This module supplies the two things
 the sim cannot: bounds that describe THIS rig, and the frame conversion between
 the arm's base and the world the safety layer reasons in.
 
@@ -28,7 +28,7 @@ import franka_config as fc
 
 from .ee_kinematics import eef_poses_from_qpos
 
-_MULTI_FAST = Path(__file__).resolve().parents[2] / "multi-fast"
+_MULTI_FAST = fc.repo_root() / "sysid" / "multi-fast"
 _SAMPLING = _MULTI_FAST / "utils" / "envs" / "reach_sampling.py"
 
 

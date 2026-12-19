@@ -31,7 +31,7 @@ the step or the target -- goes on the wire.
 **Seed the target before the first :pymeth:`get_action`.** In EE_POS mode the
 emitted pose IS the OSC goal, so an unseeded integrator commands
 ``config.initial_pos`` on step one and the arm jumps there. ``lerobot-teleoperate``
-has no hook for this, which is why ``scripts/teleop_single_arm.py`` drives the
+has no hook for this, which is why ``operate/teleop_single_arm.py`` drives the
 loop instead and calls :pymeth:`seed_state` between connect and the first step.
 
 The ``gripper`` value is a target position normalized to [0, 1] against the
@@ -68,8 +68,8 @@ _MAX_DRAIN_PER_TICK = 64
 # robot axes, confirmed on hardware.
 #
 # The hardware probe is the authority here, not a derivation:
-#   python scripts/check_spacemouse.py --hidraw /dev/hidraw3
-#   python scripts/check_osc_axes.py --yes
+#   python operate/check_spacemouse.py --hidraw /dev/hidraw3
+#   python operate/check_osc_axes.py --yes
 # Both must stay proper rotations; _validate_device_map() enforces that at import
 # so a reflection can never sneak in and make one channel mirror-imaged.
 LINEAR_DEVICE_TO_BASE = np.array([

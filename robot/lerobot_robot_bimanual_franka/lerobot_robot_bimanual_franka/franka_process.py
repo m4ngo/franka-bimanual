@@ -89,7 +89,7 @@ class RobotDriver:
         # Refreshed on every state read; see TorqueSnapshot.
         self.last_torques: TorqueSnapshot = _ZERO_TAU
         # libfranka's O_F_ext_hat_K from the same read; None until the server
-        # publishes it (scripts/deploy_nuc_server.sh).
+        # publishes it (operate/deploy_nuc_server.sh).
         self.last_wrench: NDArray | None = None
         # Saturation profile from the same read; None from an older server.
         self.last_profile: NDArray | None = None
@@ -186,7 +186,7 @@ class RobotDriver:
         except AttributeError as e:
             raise RuntimeError(
                 f"set_torque_goal({self.robot_ip}) failed: {e} -- this server predates "
-                f"MODE_TORQUE. Run scripts/deploy_nuc_server.sh for this arm; the shm "
+                f"MODE_TORQUE. Run operate/deploy_nuc_server.sh for this arm; the shm "
                 f"goal block also grew, so the server and control child must be "
                 f"redeployed together.") from e
         except Exception as e:
@@ -207,7 +207,7 @@ class RobotDriver:
             return int(self._root.lambda_trunc_ticks(self.robot_ip))
         except Exception:
             logger.warning("lambda_trunc_ticks(%s) unavailable -- run "
-                           "scripts/deploy_nuc_server.sh for this arm", self.robot_ip)
+                           "operate/deploy_nuc_server.sh for this arm", self.robot_ip)
             return 0
 
     def torque_trips(self) -> int:
@@ -223,7 +223,7 @@ class RobotDriver:
         except Exception as e:
             raise RuntimeError(f"torque_trips({self.robot_ip}) failed: {e} -- if this "
                                f"server predates MODE_TORQUE, run "
-                               f"scripts/deploy_nuc_server.sh for this arm") from e
+                               f"operate/deploy_nuc_server.sh for this arm") from e
 
     def supports_torque_mode(self) -> bool:
         """Preflight: does the deployed server know MODE_TORQUE? Checked before the
@@ -262,7 +262,7 @@ class RobotDriver:
             if "broadcast" in str(e) and n == 2 * NUM_JOINTS:
                 hint = (f" -- the server rejected a {n}-element friction_kc, which means "
                         f"it predates the directional assist. Run "
-                        f"scripts/deploy_nuc_server.sh for this arm.")
+                        f"operate/deploy_nuc_server.sh for this arm.")
             raise RuntimeError(
                 f"set_tuning({self.robot_ip}) failed: {e}{hint}") from e
 

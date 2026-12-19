@@ -107,7 +107,7 @@ class BimanualFranka(Robot):
             else self.active_arms[0]
         )
         self._base_in_world = self._base_in_world_by_arm[self._depth_center_arm]
-        # Read directly by residual_wrapper for its world-frame proprio.
+        # Read directly by rollouts/residual for its world-frame proprio.
         self._r_robot_in_world = self._base_in_world.rotation
         self._t_robot_in_world = self._base_in_world.translation
         # Half-extent of the world-axis-aligned box crop (sim collect convention).

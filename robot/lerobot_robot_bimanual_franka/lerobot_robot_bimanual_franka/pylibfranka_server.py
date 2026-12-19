@@ -49,7 +49,7 @@ Wire-format and lifecycle constraints
   ``AttributeError: ... has no attribute 'getmodule'``.
 
 Launch via ``run_server.sh`` (taskset + chrt -f 80); see
-``scripts/deploy_nuc_server.sh`` on the workstation for the deploy path.
+``operate/deploy_nuc_server.sh`` on the workstation for the deploy path.
 """
 
 from __future__ import annotations

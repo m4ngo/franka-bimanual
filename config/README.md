@@ -4,7 +4,7 @@ The single source of truth for every environment constant in this workspace:
 where the world origin is, where each robot base sits, camera intrinsics and
 extrinsics, control gains, safety limits, and the control rate.
 
-Nothing in this repo (outside `multi-fast/`, which is a reference submodule)
+Nothing in this repo (outside `sysid/multi-fast/`, which is a reference submodule)
 should hardcode any of these values. If you find a duplicate, delete it and
 read from here instead.
 
@@ -18,13 +18,13 @@ read from here instead.
 | `control.yaml` | Every control constant: rates, the `tuning:` trims, the whole `torque:` block (OSC schedule, delta envelope, joint impedance, torque limits, friction, RT loop), worktable floor, RPyC timeouts, homing budget, observation and WSG params |
 | `rig.yaml` | Robot profiles — which arms and cameras each robot config exposes, under which key prefixes, and which leader device drives it |
 | `teleop.yaml` | GELLO and SpaceMouse device ports, scales, sign flips, calibration positions |
-| `policy.yaml` | Residual/policy normalization contract shared by sysid, residual_wrapper and trained checkpoints |
-| `calibration.yaml` | ChArUco board specs (one for the intrinsics images, one for the extrinsics images) and IO layout for `frames/camera/camera_calibration.py` |
+| `policy.yaml` | Residual/policy normalization contract shared by sysid, rollouts/residual and trained checkpoints |
+| `calibration.yaml` | ChArUco board specs (one for the intrinsics images, one for the extrinsics images) and IO layout for `calibration/camera_calibration.py` |
 
 ## Reading it
 
 Python — via the `franka_config` package (installed editable, see
-`scripts/local_module_check.sh`):
+`operate/local_module_check.sh`):
 
 ```python
 import franka_config as fc
@@ -34,13 +34,13 @@ fc.arm("right").robot_ip             # 192.168.201.10
 fc.camera("cam_2").calibration.cam_in_world   # Pose, camera -> world
 fc.robot_base_in_world("left")       # Pose, robot base -> world
 fc.control("torque.osc.default_kp")  # 150.0
-fc.home_q(key="r")                   # from home_poses/<default>.json
+fc.home_q(key="r")                   # from config/home_poses/<default>.json
 ```
 
 Shell — via the same loader, so the two can't drift:
 
 ```bash
-source scripts/_config.sh
+source operate/_config.sh
 FPS=$(cfg control.rates.control_fps)
 eval "$(cfg_arm right)"        # R_SERVER_IP, R_ROBOT_IP, R_PORT, R_SSH, …
 eval "$(cfg_rig bimanual_franka)"
@@ -91,7 +91,7 @@ alternate rig without editing tracked files.
 - **The default single-arm rig is `rig.yaml`'s `default_single_arm_profile`.**
   It is only the default: `SingleArmFrankaConfig` resolves everything from its
   `rig_profile` field, which every single-arm entry point sets from `--rig`.
-  `scripts/single_arm_teleop.sh` reads it for its banner and passes it on as
+  `operate/single_arm_teleop.sh` reads it for its banner and passes it on as
   `--rig`, and both single-arm drivers use it as their argparse default, so the
   rig a script names is always the rig that connects. It used to be restated in
   the wrapper, which printed `single_arm_right` while the left arm's server was
@@ -106,7 +106,7 @@ alternate rig without editing tracked files.
   reads a value from here and then assigns a literal to the same name, the
   literal wins and this file is decoration. Delete the literal.
 - **`torque:` is read on both machines.** The NUC has no `franka_config`, so
-  `scripts/deploy_nuc_server.sh` resolves that block here and ships it as
+  `operate/deploy_nuc_server.sh` resolves that block here and ships it as
   `nuc_control_config.py`; `torque_config.py` is what both sides read it
   through. Derived quantities (the action→gain exponential bases) are computed
   from `torque.osc.*`, never configured separately.
@@ -123,9 +123,9 @@ python -m franka_config cameras
 ```
 
 **Editing `torque:` is not enough on its own** — re-run
-`scripts/deploy_nuc_server.sh <mario|luigi>` or the arm keeps running the gains
+`operate/deploy_nuc_server.sh <mario|luigi>` or the arm keeps running the gains
 from the last deploy.
 
-Recalibrating a camera: run `python frames/camera/camera_calibration.py --cam cam_2`;
+Recalibrating a camera: run `python calibration/camera_calibration.py --cam cam_2`;
 it prints a ready-to-paste `cameras.yaml` calibration block in the calibration
 frame (board-centre origin — no world offset baked in, in any axis).

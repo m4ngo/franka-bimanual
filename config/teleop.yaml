@@ -1,5 +1,5 @@
 # Leader-device hardware parameters. Ports and scales here are authoritative;
-# scripts/*.sh no longer pass them on the CLI.
+# operate/*.sh no longer pass them on the CLI.
 
 version: 2
 

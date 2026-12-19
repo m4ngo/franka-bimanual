@@ -54,7 +54,7 @@ class BimanualFrankaConfig(RobotConfig):
     # Per-joint assist trim, SPLIT BY ROTATION DIRECTION -- 14 numbers. `_pos`
     # applies where the commanded torque on that joint is positive. Breakaway on
     # this arm is directional; measure with
-    # `scripts/measure_joint_friction.py --directional`.
+    # `operate/measure_joint_friction.py --directional`.
     friction_kc_joint_pos: tuple[float, ...] = field(
         default_factory=lambda: tuple(fc.control("tuning.friction_kc_joint_pos"))
     )

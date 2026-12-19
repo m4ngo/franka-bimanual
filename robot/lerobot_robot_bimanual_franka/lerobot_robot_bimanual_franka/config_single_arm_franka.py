@@ -53,7 +53,7 @@ class SingleArmFrankaConfig(RobotConfig):
     # Per-joint assist trim, SPLIT BY ROTATION DIRECTION -- 14 numbers. `_pos`
     # applies where the commanded torque on that joint is positive. Breakaway on
     # this arm is directional; measure with
-    # `scripts/measure_joint_friction.py --directional`.
+    # `operate/measure_joint_friction.py --directional`.
     friction_kc_joint_pos: tuple[float, ...] = field(
         default_factory=lambda: tuple(fc.control("tuning.friction_kc_joint_pos"))
     )
@@ -68,7 +68,7 @@ class SingleArmFrankaConfig(RobotConfig):
     )
     # Orientation stiffness trim: lambda_ori is 0.028/0.031/0.0019 kg m^2 against
     # robosuite's 0.18-0.58, so a sim-gain wrist moment lands under breakaway.
-    # Measure with scripts/osc_check/check_osc_axes.py.
+    # Measure with operate/check_osc_axes.py.
     kp_ori_scale: tuple[float, float, float] = field(
         default_factory=lambda: tuple(fc.control("tuning.kp_ori_scale"))
     )

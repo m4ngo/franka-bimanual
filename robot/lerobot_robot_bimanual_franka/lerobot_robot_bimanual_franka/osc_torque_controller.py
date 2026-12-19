@@ -1,6 +1,6 @@
 """Torque-domain OSC, ported 1:1 from robosuite's OperationalSpaceController.
 
-Source: ``multi-fast/robosuite/robosuite/controllers/osc.py`` in
+Source: ``sysid/multi-fast/robosuite/robosuite/controllers/osc.py`` in
 ``impedance_mode="variable"`` -- the mode the sim policies were trained under
 (``cfg/fast_default.yaml``: kp=150, kp_limits=[0, 1500], damping_ratio=1,
 damping_ratio_limits=[0, 10], ``osc_pose.json``: uncouple_pos_ori=true, no

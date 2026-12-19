@@ -5,7 +5,7 @@ and it runs on the NUC at 500 Hz. This module is what turns one policy step's
 action into the goal pose that controller holds between steps, and it is
 deliberately the *whole* of that job -- pose composition, the delta envelope and
 the latched goal orientation -- so the port can be read against
-``multi-fast/robosuite/robosuite/controllers/osc.py`` in one sitting.
+``sysid/multi-fast/robosuite/robosuite/controllers/osc.py`` in one sitting.
 
 Pure and stateless apart from ``goal_ori``, which osc.py is stateful about too and
 for the same reason: see :meth:`OSCGoalBuilder.from_delta`.

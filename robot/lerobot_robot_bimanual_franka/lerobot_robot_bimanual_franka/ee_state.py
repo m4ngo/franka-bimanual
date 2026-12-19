@@ -1,7 +1,7 @@
 """observation.state as the baselines read it: end-effector pose and gripper.
 
 A recording stores [joint_1 .. joint_7, gripper]. SAIL and B-Spline are trained
-on the O_T_EE pose those joints reach (baselines/common.py, eef_poses_from_qpos),
+on the O_T_EE pose those joints reach (policy/common.py, eef_poses_from_qpos),
 so our diffusion policy reads the same 8 numbers: [x, y, z, qx, qy, qz, qw,
 gripper], position in metres in the robot base frame, quaternion xyzw.
 
