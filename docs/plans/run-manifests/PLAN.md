@@ -15,11 +15,6 @@ get buried as this file grows.
 Ordered by leverage; discussed one at a time. A settled question moves to the Decision
 Log and is deleted from here.
 
-### Q2: Folders already on disk
-- **Context:** This machine has three rollout runs; the workstation has many more of every kind. Readers will look in the new place.
-- **Options:** one-time move command (dry run by default, rewrites pipeline symlinks); leave old folders and have readers read both; leave them and new runs only.
-- **Recommendation:** one-time move command.
-
 ### Q3: Recordings and `--resume`
 - **Context:** Recordings are datasets found by repo id (`lerobot_source.resolve_root`), and `record_data.sh` takes a resume flag that appends to an existing dataset. A dated folder per run conflicts with appending.
 - **Options:** dated folder per recording session, resume continues into the newest one and appends a session to its manifest; or recordings keep a repo-id folder and only gain a manifest listing each session.
@@ -59,6 +54,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 3 | The data root is one `config/` key read through `franka_config` | Repo rule: constants live in `config/` | defaulted |
 | 4 | Build on `rollouts/baselines/run_record.py`; manifest stays stdlib-only | Only existing manifest; baseline venvs import it | defaulted |
 | 5 | Layout is one folder per kind: `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`, kinds `recordings`, `training`, `rollouts`, `sysid`, `eval`; readers change in the same change | Only layout where a path can be guessed | user |
+| 6 | Old folders are moved once by a command: dry run by default, moves on confirm, writes a manifest from what it can recover | Keeps old runs in summaries without readers carrying two layouts | user |
 
 ## Spec
 
@@ -80,6 +76,15 @@ Every run folder is `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`.
 - `<dataset>` is the safe form of the dataset the run is about (the training dataset for training, rollouts and eval; the recorded repo id for recordings), using the existing `_safe_segment`.
 - `<label>` names what ran (for rollouts the method, as today).
 - Today's `outputs/`, `pipeline/`, `policies/`, `analysis/`, `real_reach/`, `real_traj/`, `reach_residual/`, `calib_check/` and `~/sysid/outputs` stop being written. Every reader listed in MAP.md is updated in the same change.
+
+### S2. Moving existing folders
+
+A one-time move command finds run folders in the old locations (S1's list) and moves each to its new path.
+
+- Without a confirm flag it only prints old path -> new path for each folder and what manifest fields it could recover; it moves nothing.
+- With the confirm flag it moves the folders and writes a manifest marked as migrated, filled from what exists (an existing `manifest.json`, `pipeline.json`, sysid `run.json`, HDF5 `meta` attrs, folder timestamps). Fields it cannot recover are recorded as unknown, never guessed.
+- Training-pipeline symlinks that pointed into a moved folder are rewritten to the new path.
+- It never overwrites an existing folder at the target path; such a folder is reported and skipped.
 
 ## Deferred
 
