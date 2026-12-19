@@ -6,7 +6,7 @@ dead axis, a sign, an axis swap) from the controller. Columns are the raw
 pyspacemouse channels, then the base-frame delta BimanualFranka._osc_goal_delta
 would build from the emitted action dict.
 
-    python scripts/check_spacemouse.py --hidraw /dev/hidraw3
+    python operate/check_spacemouse.py --hidraw /dev/hidraw3
 
 Push each axis in turn and check the highlighted column matches what you moved.
 """

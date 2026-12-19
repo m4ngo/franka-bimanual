@@ -41,9 +41,9 @@ reads slightly high, which is the safe direction given friction_kc < 1.
 
 Each joint returns to where it started. Clear the workspace -- this moves the arm.
 
-    python scripts/measure_joint_friction.py --yes
-    python scripts/measure_joint_friction.py --joints 3 4 --speeds 0.05 0.1 0.2
-    python scripts/measure_joint_friction.py --method ramp --directional \
+    python operate/measure_joint_friction.py --yes
+    python operate/measure_joint_friction.py --joints 3 4 --speeds 0.05 0.1 0.2
+    python operate/measure_joint_friction.py --method ramp --directional \
         --gravity-flip-joint 3 --yes
 """
 
@@ -830,7 +830,7 @@ def main() -> None:
     # script and never was: pylibfranka_control applies _friction_feedforward ONLY in
     # MODE_OSC, and every mode here drives MODE_JOINT. Pushing gains via set_tuning
     # and re-measuring therefore changes nothing and reads as noise. To score a
-    # directional gain, use scripts/osc_check/check_osc_axes.py --both-signs, which
+    # directional gain, use operate/check_osc_axes.py --both-signs, which
     # goes through OSC.
     ap.add_argument("--directional", action="store_true",
                     help="report per-direction friction (F+ / F-) and the asymmetry, and "
@@ -902,7 +902,7 @@ def main() -> None:
         mgr.shutdown()
         raise SystemExit(
             "This NUC's server predates MODE_TORQUE, so --method torque cannot run.\n"
-            "  bash scripts/deploy_nuc_server.sh <mario|luigi>\n"
+            "  bash operate/deploy_nuc_server.sh <mario|luigi>\n"
             "The shm goal block grew from 56 to 64 slots for this, so the server and\n"
             "the control child have to be redeployed together -- the deploy script\n"
             "restarts both. Nothing has moved.")

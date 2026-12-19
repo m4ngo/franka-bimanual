@@ -177,7 +177,7 @@ def default_home_pose_name() -> str:
 
 
 def load_home_pose(name: str | None = None) -> dict[str, Any]:
-    """Load home_poses/<name>.json. The JSON files are the only source of home q."""
+    """Load config/home_poses/<name>.json. The JSON files are the only source of home q."""
     import json
 
     name = name or default_home_pose_name()

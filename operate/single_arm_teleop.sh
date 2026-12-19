@@ -12,7 +12,7 @@
 # teleop_device); ports and hidraw paths are in config/teleop.yaml. Which profile
 # runs by default is rig.yaml's `default_single_arm_profile`.
 #
-# This runs scripts/teleop_single_arm.py rather than `lerobot-teleoperate`
+# This runs operate/teleop_single_arm.py rather than `lerobot-teleoperate`
 # because the EE_POS modes need the leader's target seeded from the arm's real
 # pose before the first step, and the CLI has no hook for that. See that file.
 #

@@ -31,8 +31,8 @@ with those factors applied, where the residual should collapse toward zero.
 
 Each joint moves a few mrad past breakaway and is returned. Clear the workspace.
 
-    python scripts/calibrate_joint_friction.py --yes
-    python scripts/calibrate_joint_friction.py --yes --verify
+    python operate/calibrate_joint_friction.py --yes
+    python operate/calibrate_joint_friction.py --yes --verify
 """
 
 from __future__ import annotations

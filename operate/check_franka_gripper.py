@@ -6,10 +6,10 @@ so the arm is never touched. Stop every robot script first. The hand allows one
 connection and a new one cuts off the old; the next command on the cut-off one
 kills the gripper server (SIGPIPE) until deploy_nuc_server.sh restarts it.
 
-    python scripts/check_franka_gripper.py --arm left            # raw pylibfranka calls
-    python scripts/check_franka_gripper.py --arm left --stack    # FrankaGripper.move() at control rate, as send_action calls it
-    python scripts/check_franka_gripper.py --arm left --bench    # fixed timing sequence, no keys
-    python scripts/check_franka_gripper.py --arm left --watch    # also report when the fingers actually moved
+    python operate/check_franka_gripper.py --arm left            # raw pylibfranka calls
+    python operate/check_franka_gripper.py --arm left --stack    # FrankaGripper.move() at control rate, as send_action calls it
+    python operate/check_franka_gripper.py --arm left --bench    # fixed timing sequence, no keys
+    python operate/check_franka_gripper.py --arm left --watch    # also report when the fingers actually moved
 
 Times are measured from the key press. "started" is when the NUC began the
 pylibfranka call; any time before that was spent waiting behind the previous
@@ -588,7 +588,7 @@ def main() -> None:
         pass
     except ConnectionRefusedError:
         sys.exit(f"nothing is listening on {server_ip}:{port}; start the {args.arm} arm's servers with "
-                 f"scripts/deploy_nuc_server.sh {spec.nuc_host}")
+                 f"operate/deploy_nuc_server.sh {spec.nuc_host}")
     except RuntimeError as e:
         sys.exit(str(e))
     finally:

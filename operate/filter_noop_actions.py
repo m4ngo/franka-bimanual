@@ -22,7 +22,7 @@ normalised gripper unit. A frame survives if ANY of the three clears its
 threshold. Episodes with no surviving frame are skipped.
 
 Usage:
-    python scripts/filter_noop_actions.py --source-repo-id <path or repo id> \\
+    python operate/filter_noop_actions.py --source-repo-id <path or repo id> \\
         --target-repo-id <repo id> [--target-root DIR] [--mode auto|delta|ee_pose] \\
         [--translation-threshold M] [--rotation-threshold RAD] [--grip-threshold U] \\
         [--dry-run] [--push-to-hub]
@@ -40,12 +40,9 @@ from __future__ import annotations
 import argparse
 import logging
 import shutil
-import sys
 from pathlib import Path
 
 import numpy as np
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lerobot_robot_bimanual_franka.lerobot_source import (  # noqa: E402
     GRIPPER, POS, QUAT, action_space, load_frames, resolve_root,

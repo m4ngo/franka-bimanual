@@ -7,7 +7,7 @@ recomputed at the end so the new dataset is ready for training.
 
 Usage
 -----
-    python scripts/strip_depth.py <repo_id> <new_repo_id> \\
+    python operate/strip_depth.py <repo_id> <new_repo_id> \\
         --root ~/franka_data/<src_dir> \\
         --new-root ~/franka_data/<dst_dir> \\
         [--push-to-hub]
