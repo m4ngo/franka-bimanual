@@ -1,5 +1,7 @@
 # Map: scripts/ inventory
 
+> **Stale paths (noted 2026-12-19, plan test-suite):** this map was checked against `37f9fb0`, before the directory-layout restructure. It says `scripts/`, `baselines/`, `residual_wrapper/`, `frames/`, `multi-fast/` where the code now has `operate/`, `calibration/`, `policy/`, `rollouts/`, `viz/`, `sysid/`, `sysid/multi-fast/`. Treat file names as history; for tests and offline checks use `docs/maps/tests-and-checks.md`, for the new layout `docs/plans/directory-layout/COMPLETION.md`. Not re-verified.
+
 Checked against: `37f9fb0` (origin/main, 2026-12-18). Covers: `scripts/**` (75 tracked files: 67 directly in `scripts/`, 3 in `osc_check/`, 5 in `training/`).
 
 How "live" was decided: a grep (whole repo, minus the `multi-fast`, `baselines/sail`, `baselines/bspline_policy` submodules) for the file name or an import/`-m` of it, from any file other than itself. **Unreferenced** means no other tracked file names it. It does not mean dead: many are user-run CLIs documented only in their own docstring. The submodules are empty gitlinks in this worktree, so nothing inside them was checked (see "Not checked").
