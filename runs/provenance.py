@@ -183,7 +183,7 @@ def config_files(cdir: Path | None = None) -> list[Path]:
 
 
 def config_hashes(cdir: Path | None = None) -> dict[str, str]:
-    """`{relative path: sha256}` for every `config/*.yaml` and `home_poses/*.json`."""
+    """`{relative path: sha256}` for every `config/*.yaml` and `config/home_poses/*.json`."""
     cdir = Path(cdir) if cdir else config_dir()
     return {f.relative_to(cdir).as_posix(): sha256(f) for f in config_files(cdir)}
 
