@@ -10,8 +10,8 @@ scaling, the gains remap, the goal-orientation rule) as well as run_controller.
 mujoco is stubbed: Controller.update() is overridden to inject the real robot
 state, so no simulator is ever touched.
 
-    python scripts/check_osc_e2e.py            # synthetic states
-    python scripts/check_osc_e2e.py --live     # pull one state off the arm
+    python tests/check_osc_e2e.py            # synthetic states
+    python tests/check_osc_e2e.py --live     # pull one state off the arm
 """
 
 from __future__ import annotations
@@ -24,7 +24,9 @@ import types
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_RS = "/home/franka/franka_ws/multi-fast/robosuite/robosuite"
+from sysid.multifast import MULTIFAST_DIR
+
+_RS = str(MULTIFAST_DIR / "robosuite" / "robosuite")
 
 
 def _load_robosuite():
@@ -57,7 +59,7 @@ def _load_robosuite():
 
 osc_mod = _load_robosuite()
 
-from lerobot_robot_bimanual_franka.osc_torque_controller import (  # noqa: E402
+from lerobot_robot_bimanual_franka.osc_torque_controller import (
     DELTA_POS_MAX, DELTA_ROT_MAX, OSCTorqueController, clip_delta, resolve_gains,
 )
 

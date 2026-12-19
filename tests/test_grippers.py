@@ -16,13 +16,9 @@ Run standalone (no pytest needed):
 from __future__ import annotations
 
 import socket
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lerobot_robot_bimanual_franka.franka_gripper import FrankaGripper
 from lerobot_robot_bimanual_franka.wsg import WSG

@@ -11,26 +11,20 @@ equivalent normalized action.
 
 from __future__ import annotations
 
-import sys
 import types
-from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 # Reuse the controller suite's robosuite loader, pylibfranka stub and fixtures.
-from test_osc_stack import (  # noqa: E402
+from test_osc_stack import (
     DAMPING_RATIO_LIMITS, DEFAULT_DAMPING_RATIO, DEFAULT_KP, DELTA_POS_MAX, DELTA_ROT_MAX,
     KP_LIMITS, ControlMode, RefOSC, make_case, make_robot,
     make_session, our_torque, ref_torque, _rel,
 )
 
-from lerobot_teleoperator_spacemouse import SpaceMouse, SpaceMouseConfig  # noqa: E402
-from lerobot_teleoperator_spacemouse.lerobot_teleoperator_spacemouse.spacemouse import (  # noqa: E402
+from lerobot_teleoperator_spacemouse import SpaceMouse, SpaceMouseConfig
+from lerobot_teleoperator_spacemouse.spacemouse import (
     ANGULAR_DEVICE_TO_BASE, LINEAR_DEVICE_TO_BASE, _apply_deadzone,
 )
 

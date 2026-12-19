@@ -10,7 +10,7 @@ and the robot shim ReachObservationWrapper reads.
 What it cannot tell you: whether the arm tracks. That is what phase 2 on
 hardware is for.
 
-  python scripts/check_real_reach_offline.py -n 20
+  python tests/check_real_reach_offline.py -n 20
 """
 
 import argparse
@@ -20,22 +20,22 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
-sys.path.insert(0, str(_ROOT / "multi-fast"))
+import franka_config as fc
+from sysid.multifast import add_to_path
 
-import franka_config as fc  # noqa: E402
-from lerobot_robot_bimanual_franka.ee_goals import OSCGoalBuilder  # noqa: E402
-from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # noqa: E402
-from lerobot_robot_bimanual_franka.safety import ActionSafetyScreen  # noqa: E402
-from lerobot_robot_bimanual_franka.reach_record import ReachEpisodeRecorder  # noqa: E402
-from lerobot_robot_bimanual_franka.real_reach import RealReach  # noqa: E402
-from lerobot_robot_bimanual_franka.real_reach_geometry import (  # noqa: E402
+add_to_path()
+
+from lerobot_robot_bimanual_franka.ee_goals import OSCGoalBuilder
+from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos
+from lerobot_robot_bimanual_franka.safety import ActionSafetyScreen
+from lerobot_robot_bimanual_franka.reach_record import ReachEpisodeRecorder
+from lerobot_robot_bimanual_franka.real_reach import RealReach
+from lerobot_robot_bimanual_franka.real_reach_geometry import (
 	base_to_world, keep_out_sphere, reach_home_q, safety_z_floor_world,
 )
-from real_reach_rollout import flush, run_metadata  # noqa: E402
-from utils.base_policy_utils import ReachBaseWrapper  # noqa: E402
-from utils.sysid import episode_hdf5  # noqa: E402
+from rollouts.real_reach_rollout import flush, run_metadata
+from utils.base_policy_utils import ReachBaseWrapper
+from utils.sysid import episode_hdf5
 
 
 class FakeArm:
@@ -229,7 +229,7 @@ def main() -> int:
 	if args.out:
 		out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
 		meta = {**run_metadata(args.arm, args.seed), "fake_arm": True}
-		path = flush(out, results, meta, "scripts/check_real_reach_offline.py")
+		path = flush(out, results, meta, "tests/check_real_reach_offline.py")
 		print(f"\nwrote {len(results)} episodes -> {path}")
 
 	ok = (clipped == 0 and n_success == args.episodes and min(floor_clear) >= 0

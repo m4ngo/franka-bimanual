@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Exercise both baseline rollout loops with no hardware and no conda env.
 
-    python scripts/check_baseline_rollout_offline.py
-    python scripts/check_baseline_rollout_offline.py --only sail
+    python tests/check_baseline_rollout_offline.py
+    python tests/check_baseline_rollout_offline.py --only sail
 
 Two fakes stand in for the two halves that are not available here:
 
@@ -34,20 +34,18 @@ import numpy as np
 import zmq
 from scipy.spatial.transform import Rotation
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
+import franka_config as fc
+from rollouts.baselines import bspline_rollout as bsp_rollout
+from rollouts.baselines import rollout_common as rc
+from rollouts.baselines import run_record as rr
+from rollouts.baselines import sail_rollout
+from rollouts.baselines.policy_math import apply_lead
+from rollouts.baselines.sail_schedule import ScheduledPlan
+from lerobot_robot_bimanual_franka import ControlMode
+from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos
+from lerobot_robot_bimanual_franka.franka_jacobian import zero_jacobian
 
-import franka_config as fc  # noqa: E402
-
-from baselines import rollout_common as rc  # noqa: E402
-from baselines import run_record as rr  # noqa: E402
-from baselines.bspline_bridge import rollout as bsp_rollout  # noqa: E402
-from baselines.policy_math import apply_lead  # noqa: E402
-from baselines.sail_bridge import rollout as sail_rollout  # noqa: E402
-from baselines.sail_bridge.schedule import ScheduledPlan  # noqa: E402
-from lerobot_robot_bimanual_franka import ControlMode  # noqa: E402
-from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # noqa: E402
-from lerobot_robot_bimanual_franka.franka_jacobian import zero_jacobian  # noqa: E402
+_ROOT = fc.repo_root()
 
 ALPHA = 0.3          # first-order tracking, matching reach's chunk_alpha
 # The rig's real frame size (observation.image_height/width), deliberately NOT
@@ -402,7 +400,7 @@ def _open_run(args, method):
 
 
 def _client(port):
-    from baselines.zmq_client import PolicyClient
+    from rollouts.baselines.zmq_client import PolicyClient
     return PolicyClient(port, 5000)
 
 
@@ -427,7 +425,7 @@ def check_pure(res: Results) -> None:
     print("\n[pure] ported helpers and unit conversion")
 
     # slowdown_mode against upstream's own source, exec'd standalone.
-    src = (_ROOT / "baselines/sail/robomimic/SAIL/utils/dev_utils.py").read_text()
+    src = (_ROOT / "policy/sail/robomimic/SAIL/utils/dev_utils.py").read_text()
     ns = {"np": np}
     exec(src[src.index("def get_slowdown_mode_from_model"):
              src.index("def get_slowdown_mode_from_gripper")], ns)
@@ -783,7 +781,7 @@ def check_home(res: Results) -> None:
 
 def check_timing(res: Results) -> None:
     print("\n[timing] spline wall clock and origin_time_scale")
-    from baselines.bspline_bridge.spline_plan import SplinePlanner
+    from rollouts.baselines.bspline_spline_plan import SplinePlanner
 
     class Direct:
         def __init__(self, srv): self.srv = srv
@@ -948,7 +946,7 @@ def check_sail(res: Results, port: int) -> None:
               f"held the last row {ep['notes']['plan_exhausted_s']:.3f} s of {ep['wall_time_s']:.2f} s")
 
     # --- the recorded run renders, each chunk drawn from the row it took over at
-    from baselines import rollout_viz
+    from viz import rollout_viz
     import pandas as pd
     args = _args(speed=2.0, episode_time_s=2.0, no_record=False, train_dataset="Offline/sail-viz")
     _, _, s, run_dir, ep = _run_sail(port + 2, args, lead=False)
@@ -1199,8 +1197,8 @@ def check_servers(res: Results) -> None:
     saved = {k: sys.modules.get(k) for k in stubs}
     sys.modules.update(stubs)
     try:
-        sys.modules.pop("baselines.sail_bridge.policy_server", None)
-        srv_mod = importlib.import_module("baselines.sail_bridge.policy_server")
+        sys.modules.pop("policy.sail_bridge.policy_server", None)
+        srv_mod = importlib.import_module("policy.sail_bridge.policy_server")
     finally:
         for k, v in saved.items():
             if v is None:
@@ -1283,7 +1281,7 @@ def check_servers(res: Results) -> None:
 
     # B-Spline server: the checkpoint's cfg is the authority for the dataset
     # path (relative to the checkpoint's ancestors) and for n_obs_steps.
-    from baselines.bspline_bridge import policy_server as bsp_srv
+    from policy.bspline_bridge import policy_server as bsp_srv
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
