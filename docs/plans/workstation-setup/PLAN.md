@@ -37,6 +37,7 @@ the north star this plan serves. Goal and Constraints live there, not here.
 | 3 | The command is `operate/setup_workstation.sh`; `operate/local_module_check.sh` is removed and its uninstall and multi-fast `.pth` notes move into the new script's header comments. | `operate/` holds rig bring-up; one place for setup. | defaulted |
 | 4 | Re-running is safe: an existing venv is reused, installs are repeated (uv makes them cheap). No `--force` rebuild flag beyond deleting the venv. | Simplest idempotent behaviour. | defaulted |
 | 5 | System libraries (Aravis/GObject introspection, needed for PyGObject and the ARV camera) are checked and warned about, never installed (no sudo). | Script runs as the normal user. | defaulted |
+| 7 | `.gitignore` gains `/.venv*/`; today neither `.venv` nor `.venv-sail`/`.venv-bspline` is ignored (`git check-ignore` finds nothing). | IDEA.md constraint: never commit environments. | defaulted |
 | 6 | No overlap with other live threads: the test-suite and output-folder threads do not touch setup or the venv. | `session leads` look at PLAN.md creation. | defaulted |
 
 ## Spec
