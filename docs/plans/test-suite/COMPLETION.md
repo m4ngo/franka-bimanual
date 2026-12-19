@@ -2,7 +2,13 @@
 slug: test-suite
 date: 2026-12-19
 implemented-by: "standard lane (claude sonnet-5-5) for T1, T2, T3; sub-lead claude sonnet-5-5"
-verified-by: []
+verified-by:
+  - round: 1
+    lane: claude verifier (top tier)
+    checks: claude standard (FAIL: 1 gap, fixed in Remediation 1)
+  - round: 2
+    lane: claude verifier (top tier)
+    checks: claude standard (PASS at 1c8ab66)
 ---
 
 # Completion Report — One test suite for every layer
@@ -65,4 +71,9 @@ $ git log --follow tests/control_tests/test_osc_stack.py | tail -1  -> 4ff80d0 p
 
 ## Remediation rounds
 
-None yet.
+### Remediation 1 (verification attempt 1 gap)
+Gap: `pyspacemouse` missing from the needs of `check_baseline_rollout_offline` and `check_residual_executor_offline`. Fix: `tests/run_all.py:85-90` now lists it on both. Worker traced every entry's module-top imports; no other missing need; `dynamixel_sdk` is imported lazily in lerobot v0.5.1 (read from upstream source, lerobot not installed here), so not listed.
+```
+$ python3 tests/run_all.py   -> 6 passed, 0 failed, 15 skipped (exit 0)
+$ python3 tests/repo_tests/check_layout.py -> check_layout: ok (309 tracked files)
+```
