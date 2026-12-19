@@ -345,7 +345,7 @@ Filled by Stage 3. One row per worker brief.
 | T2 | e2e torque check pins and negative trial (S2) | tests/control_tests/check_osc_e2e.py | standard / claude-sonnet-5-5 | | V2 | in_progress |
 | T3 | tricky: runner: exit 77, --strict, --jobs, serial, stable_baselines3 need, libero_config need, move setup check, README/CLAUDE.md flags (S3 runner, S4-S8, S10) | tests/run_all.py, tests/README.md, tests/repo_tests/check_setup_workstation.py, CLAUDE.md Tests flags line | standard / claude-sonnet-5-5 | | V4-V7, V9 | in_progress |
 | T4 | test_osc_stack skip counting, exit 77 (S3) | tests/control_tests/test_osc_stack.py | standard / claude-sonnet-5-5 | | V3 | in_progress |
-| T5 | baseline rollout check without a GPU encoder (new, found in S0 baseline run) | tests/rollouts_tests/check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | | check exits 0 | in_progress |
+| T5 | baseline rollout check without a GPU encoder (new, found in S0 baseline run) | tests/rollouts_tests/check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | | check exits 0 | done |
 | T6 | New coverage tests (S9) and their registration and README listing; after T3 | five new test files, REGISTRY rows in tests/run_all.py, README listing | standard / claude-sonnet-5-5 | | V8 | pending |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
@@ -360,3 +360,5 @@ anything a future session needs that fits nowhere above.
 - 2026-12-19 - S0 done: submodules sysid/multi-fast (robosuite, stable-baselines3, LIBERO), policy/sail, policy/bspline_policy checked out; setup_workstation.sh --no-baselines ok (PyGObject skipped, system libs absent; FRAMOS and ARV skipped). plotly is in no requirements file and was missing, so the venv got `uv pip install plotly` (7.2.0); noted for the lead. Baseline run: 16 passed, 3 failed (spacemouse, e2e, check_baseline_rollout_offline), 2 skipped. The third failure is new: lerobot picks h264_nvenc with no libcuda here; added as T5. T6 added for S9.
 - 2026-12-19 - T1 accepted (band: scout): scout read; I restored the axis/sign pin (dp[0]==ts, dr[0]==rs) the worker had loosened to norm/abs.
 - 2026-12-19 - Choice: T1, test_full_deflection: worker used norm/abs instead of per-axis (reverted by me); run-away test asserts only the translation bound; reword uses 'one configured step'.
+- 2026-12-19 - T5 accepted (band: scout, 10 lines).
+- 2026-12-19 - Choice: T5, check_baseline_rollout_offline: also reads the dataset back with video_backend=pyav because torchcodec cannot load FFmpeg libs here.
