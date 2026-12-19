@@ -15,11 +15,6 @@ get buried as this file grows.
 Ordered by leverage; discussed one at a time. A settled question moves to the Decision
 Log and is deleted from here.
 
-### Q1: How should the run-everything command work?
-- **Context:** pytest is not installed or declared anywhere. Today every check is a standalone script with its own `main()`, PASS/FAIL print and exit code; some take flags, `check_osc_parity.py` runs at import, and `check_reach_compare_offline` needs another check's output folder. pytest would collect the three `test_*.py` files but not the scripts without wrapping them.
-- **Options:** (a) a small runner, `python tests/run_all.py`, that runs each check as its own process from a list naming what it needs, and skips with a reason when a need is missing; no new dependency. (b) pytest: add it as a dependency, wrap each script check in a test function, use pytest's skip markers.
-- **Recommendation:** (a).
-
 ### Q2: Overlap with 61c92d39f78a (One-command workstation setup): it adds tests/check_setup_workstation.py and removes operate/local_module_check.sh
 - **Context:** Its lead says: if our regrouping lands first it puts the file where our layout says; if theirs lands first, we move it with the rest. Nothing else of theirs touches tests/. Their setup runs no tests, adds no pytest and touches no requirements; they also edit CLAUDE.md lines 20, 172, 497 and README lines 65, 193 (venv path, setup command), not test paths, so a merge may need a small text conflict resolved. Their new check is stdlib only and runs the setup script's --dry-run.
 - **Options:** keep the plan as it is (whoever merges second places the file in the layout); or change it: if theirs is merged first, also add its check to the runner under `config_tests`/a setup layer.
@@ -48,12 +43,16 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 3 | The sysid `--selftest` functions get thin test files under `sysid_tests/` that call them; the `--selftest` flags stay | Keeps existing usage working, brings them into the suite | defaulted |
 | 4 | Checks needing hardware, a running policy server or a GPU checkpoint (`calibration/check_camera_calibration.py`, `operate/check_*`, `rollouts/residual/check_ee_vel.py`, `policy/check_policy_server.py`, `policy/check_rtc_sampler.py`) stay where they are and are not in the suite | They are bring-up tools; IDEA.md Not doing | defaulted |
 | 5 | This first part adds at least one small test per layer that has none (config, calibration, sysid, visualization; policy and rollouts get one each for pure functions if they have none); more per-layer coverage goes to Deferred | Two-part mode: the first part makes every layer covered, the follow-up deepens it | defaulted |
+| 6 | The run-everything command is a small runner script, `python tests/run_all.py`, running each check as its own process and skipping with a reason when a need is missing; no pytest | User picked it over pytest (no new dependency, checks stay as they are) | user |
 
 ## Spec
 
 A plan with visible work lists its agreed mockups under “Mockups” (path, screen/state, size) instead of describing the look in prose.
 
-The settled design, grown as decisions land. Bar: a fresh agent with no conversation
+The settled design, grown as decisions land.
+
+- Runner (draft): `python tests/run_all.py` runs every check in the suite, each as its own process, from a list that names each check's needs; a check whose need is missing is reported skipped with the reason; ends with a passed / failed / skipped summary and a non-zero exit on any failure.
+ Bar: a fresh agent with no conversation
 history can implement from this section alone — behavior, boundaries, edge cases,
 non-goals, and concrete validation commands.
 
