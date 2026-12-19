@@ -45,7 +45,8 @@ re-renders on its own.
 | `rollouts/real_reach_rollout.py` | analytic reach base policy only, seeded curve | `~/franka_data/rollouts/<rig>/<ts>-real_reach/episodes.hdf5` + HTML | the run `replay_goals_in_sim.py` replays |
 | `sysid/excite_panda.py [--kp/--kd] [--gain-amp]` | panda_control excitation trajectories, fixed or oscillating gains | `~/franka_data/sysid/<rig>/<ts>-<tag>/{ee_pose,ee_delta}/excitation.hdf5` | the sysid recording; `--dry-run` off-hardware |
 | `sysid/run_sysid.py --mode track\|replay` | sine/circle/hold specs, or a sim sweep file | `~/franka_data/sysid/<rig>/<ts>-<tag>/` | the older bulk collector |
-| `sysid/delta_sweep.py --backend real`, `joint_id.py --backend real`, `identify_payload.py`, `identify_bias.py`, `measure_joint_friction.py`, `measure_vibration.py` | fixed probes | `~/franka_data/sysid/<rig>/<ts>-<tool>/` | the sysid ladder (SYSID.md); each has a `--backend sim` or sim twin except the last three |
+| `sysid/delta_sweep.py --backend real`, `joint_id.py --backend real`, `identify_payload.py`, `identify_bias.py` | fixed probes | `~/franka_data/sysid/<rig>/<ts>-<tool>/` | the sysid ladder (SYSID.md); each has a `--backend sim` or sim twin except the last two |
+| `operate/measure_joint_friction.py`, `sysid/measure_vibration.py` | per-joint friction, and vibration against `friction_kc` | stdout; no run folder | not sysid run writers: they command the arm, print, and leave `config/` to you |
 | `operate/check_osc_axes.py` | one OSC axis at a time | stdout | commanded vs measured per axis |
 
 ## Replaying on the real arm
@@ -80,7 +81,7 @@ model `regenerate_libero_dataset.py` recorded the demonstrations under.
 | script | does | output |
 |---|---|---|
 | `rollouts/libero_sim/dataset.py <demo.hdf5\|suite dir> --out-dir <dir>` | a regenerated LIBERO file to `task_<i>/{sail,bspline}.hdf5`, `<i>` its index in the suite | training data, one pair per task |
-| `rollouts/libero_sim/train.py <prep dir> --tasks-file ... --steps N` | the unchanged trainers, one policy per task per backend, one after another; `--resume` continues an unfinished one from its newest checkpoint | `~/franka_data/training/<suite>/<ts>-<backend>/` (task folders inside) + `.trained.json` |
+| `rollouts/libero_sim/train.py <prep dir> --tasks-file ... --steps N` | the unchanged trainers, one policy per task per backend, one after another; `--resume` continues an unfinished one from its newest checkpoint | `~/franka_data/training/<suite>__task_<i>/<ts>-<backend>/` per task and backend (the trainer's own folders inside) + `.trained.json` |
 | `policy/tillicum/submit_libero_train.sh <suite> --tasks "3 4" --steps N --apply` | on Tillicum: the same trainings as a Slurm array, one GPU each, all at once, in the image `policy/tillicum/Dockerfile` builds | the same layout under `/gpfs/scrubbed/$USER/franka_home/franka_data/`, synced back by rsync |
 | `rollouts/libero_sim/libero_rollout.sh --backend sail\|bspline --start-server --ckpt <C> --task <i>` | one task: policy server in its own venv, LIBERO env in multi-fast's, absolute pose targets inverted to OSC deltas. SAIL runs its own OSC gains (`baselines.sail.sim_osc`); `--osc-kp` and `--osc-damping-ratio` override them | a run dir under `~/franka_data/rollouts/<suite>/`, with each episode's wrist force in `force_profiles.npz` |
 | `rollouts/libero_sim/libero_rollout.sh --backend pi05 --task <i>` | multi-fast's base policy (pi0.5) on the same env, init states and clock; loads in-process, no server | a run dir filed as `pi05` |

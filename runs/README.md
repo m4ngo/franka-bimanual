@@ -47,8 +47,9 @@ recordings have a `sessions` list (one entry per start or resume, with episode c
 python -m runs list [--kind K] [--dataset D] [--since YYYY-MM-DD] [--status S] [--limit N]
 python -m runs show <run folder>
 python -m runs rerun <run folder> [--yes]
-python -m runs migrate [--confirm]
-python -m runs begin|end ...        # for shell wrappers
+python -m runs migrate [--confirm] [--sysid-root DIR] [--add PATH --kind recordings --dataset ID]
+python -m runs begin --kind K --dataset D --label L [--moves-arm] [--resume]   # prints the run folder
+python -m runs end <run folder> --status-from-exit CODE
 ```
 
 - `list` prints one line per run, newest first. A run still `running` whose process is gone shows `interrupted?`.
@@ -59,4 +60,9 @@ python -m runs begin|end ...        # for shell wrappers
   It uses today's code and config, never the old ones.
 - `migrate` moves folders from the old layout (`outputs/`, `pipeline/`, `policies/`, `~/sysid/outputs` and the rest) to the new one.
   Without `--confirm` it only prints what it would move. It never overwrites.
+  `--sysid-root` names the old sysid folder (default `~/sysid/outputs`); `--add PATH` moves one
+  loose recording folder, with `--kind recordings` and its `--dataset` repo id.
+- `begin` and `end` are for shell wrappers: `begin` creates the run (or, with `--resume`, a new
+  session in the newest `*-record` run) and prints its folder; `end` sets `status` from the wrapper's
+  exit code (0 `done`, 130 `interrupted`, else `failed`).
 - `--root` on any command overrides the data root.

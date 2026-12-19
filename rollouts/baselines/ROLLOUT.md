@@ -165,7 +165,7 @@ demonstrations, every method that learned from them, side by side.
     20260912_160200-multifast/
 ```
 
-Nothing is written into the repo. `--outputs-root` moves the tree, `--no-record`
+Nothing is written into the repo. `--outputs-root` files runs under another rollouts folder, `--no-record`
 skips the LeRobotDataset (the manifest and episode log are always written), and
 two runs of one method in the same second are refused rather than merged.
 
@@ -277,8 +277,8 @@ To read the newest real run's first episode:
 ```bash
 python - <<'EOF'
 import numpy as np
-from pathlib import Path
-real = [p for p in (Path.home() / "franka_data" / "rollouts").rglob("force_profiles.npz")
+import runs
+real = [p for p in (runs.data_root() / "rollouts").rglob("force_profiles.npz")
         if "time_000" in np.load(p).files]
 npz = max(real, key=lambda p: p.stat().st_mtime)
 z = np.load(npz)

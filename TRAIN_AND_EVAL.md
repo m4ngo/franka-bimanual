@@ -36,8 +36,9 @@ REPO=HuskyMango/filter-$NAME         # the filtered recording all three methods 
   recordings/HuskyMango__<name>/<timestamp>-record/dataset/        the raw recording (a LeRobot dataset)
   recordings/HuskyMango__filter-<name>/<timestamp>-filter/dataset/ the filtered recording
   training/HuskyMango__filter-<name>/
-    <timestamp>-prep/                      SAIL's and B-Spline's training data: sail.hdf5, bspline.hdf5, plus train_logs/ fetched from Tillicum
-    <timestamp>-tillicum/                  trained policies, fetched from Tillicum
+    <timestamp>-prep/                      SAIL's and B-Spline's training data: sail.hdf5, bspline.hdf5
+    <timestamp>-tillicum/                  trained policies, fetched from Tillicum, with manifest.json
+      cluster_logs/                          train_logs/ and slurm_logs/ from Tillicum
       diffusion/recipe-200k/                 ZAP's base diffusion policy
       sail/<timestamp>/                      SAIL
       bspline/<timestamp>/                   B-Spline
@@ -75,7 +76,7 @@ To add to an interrupted recording, change `false` after the task to `true`; it 
 python operate/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO --dry-run
 python operate/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO
 python policy/prepare_baseline_datasets.py --source-repo-id $REPO --skip sysid
-PREP=$(ls -dt ~/franka_data/training/${REPO//\//__}/*-prep | head -1)   # the folder the line above created
+PREP=$(python -m runs list --kind training --dataset $REPO | awk '$5=="prep"{print $NF; exit}')   # the folder the line above created
 python -m policy.sail_bridge.gripper_labels $PREP/sail.hdf5
 ```
 
@@ -160,7 +161,7 @@ First choose the checkpoints. These lines take the newest of each. To evaluate a
 different checkpoint, set that variable to its path.
 
 ```bash
-P=$(ls -dt ~/franka_data/training/${REPO//\//__}/*-tillicum | head -1)
+P=$(python -m runs list --kind training --dataset $REPO | awk '$5=="tillicum"{print $NF; exit}')
 BASE=$(ls -td $P/diffusion/*/checkpoints/last | head -1)/pretrained_model   # ZAP's base diffusion policy
 SAIL=$(ls -t $P/sail/*/models/model_epoch_*.pth | head -1)
 BSP=$(ls -t $P/bspline/*/checkpoints/latest.ckpt | head -1)
