@@ -40,7 +40,17 @@ from rollouts.libero_sim.rollout import Stepper
 from rollouts.libero_sim.train import task_dirs
 
 DEFAULT_SOURCE = Path.home() / "libero_data"
-DEFAULT_PREP = Path.home() / "franka_data" / "baseline_prep"
+
+
+def default_prep(suite: str) -> Path:
+    """The newest `<data root>/training/<suite>/<ts>-prep` folder, else where one would go.
+    Worked out when asked, so importing this file never needs the data root."""
+    import runs
+    base = runs.data_root() / "training" / runs.dataset_segment(suite)
+    found = sorted(base.glob("*-prep"))
+    return found[-1] if found else base / "<timestamp>-prep"
+
+
 SAIL_KEY = "absolute_actions_with_precision"
 
 # Low-dim only: the point is the action path, and rendering 256px frames for
@@ -83,7 +93,8 @@ def main() -> int:
     p.add_argument("--source-dir", type=Path, default=None,
                    help=f"regenerated LIBERO demos; default {DEFAULT_SOURCE}/<suite>")
     p.add_argument("--prep-dir", type=Path, default=None,
-                   help=f"--targets reached: converted tasks; default {DEFAULT_PREP}/<suite>")
+                   help="--targets reached: converted tasks; default the newest "
+                        "<data root>/training/<suite>/<timestamp>-prep")
     p.add_argument("--demos", type=int, default=5, help="how many demos to replay")
     p.add_argument("--slack", type=float, default=1.5,
                    help="step budget as a multiple of the demo's own length")
@@ -103,7 +114,7 @@ def main() -> int:
     labelled = None
     fast_fps = float(args.fast_fps or fc.policy("baselines.exec.fast_fps"))
     if args.targets == "reached":
-        d, = task_dirs(args.prep_dir or (DEFAULT_PREP / args.suite), [str(args.task)])
+        d, = task_dirs(args.prep_dir or default_prep(args.suite), [str(args.task)])
         labelled = d / "sail.hdf5"
 
     osc = {"kp": args.osc_kp, "damping_ratio": args.osc_damping_ratio}

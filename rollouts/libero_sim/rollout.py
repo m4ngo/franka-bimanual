@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -455,6 +456,19 @@ def write_video(path: Path, frames: list[np.ndarray], fps: float) -> None:
     writer.release()
 
 
+def _output_args(argv: list[str], flag: str) -> list[str]:
+    """`--output-root X` / `--output-root=X` from argv, for `command.output_args`
+    (rerun drops them to get a fresh folder). Kept here: this file runs in the sim
+    venv, which cannot import rollout_common."""
+    found: list[str] = []
+    for i, tok in enumerate(argv):
+        if tok == flag and i + 1 < len(argv):
+            found += [tok, argv[i + 1]]
+        elif tok.startswith(flag + "="):
+            found.append(tok)
+    return found
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -475,7 +489,8 @@ def main() -> int:
                    help="tags this run as part of a sweep; evaluate.py sets it so "
                         "every rollout of one invocation can be summarised together")
     p.add_argument("--output-root", type=Path, default=None,
-                   help=f"default {rr.DEFAULT_ROOT}")
+                   help="the rollouts folder to file the run under "
+                        "(default: <data root>/rollouts)")
     p.add_argument("--plant", default=None,
                    help="the plant to run, `default` (robosuite's own, with its own gripper) "
                         "or a multi-fast cfg/plant fit; default the one the policy's demos "
@@ -573,13 +588,22 @@ def main() -> int:
     budget = int(args.max_steps or task.max_steps)
     report = sim_env.osc_report(task.controller)
 
-    run_dir = rr.RunDir(train_dataset["repo_id"], args.backend,
-                        root=args.output_root or rr.DEFAULT_ROOT)
-    record = rr.RunRecord(run_dir, args.backend, train_dataset, sweep=args.sweep_id)
-    served = args.backend in SERVED
+    # Checked before the run folder exists, so a refusal leaves no `running` run.
     if trained_in is not None and trained_in != task.identity:
         p.error(f"the policy's demos were recorded in {trained_in}, but this rollout runs in "
                 f"{task.identity}")
+    # A simulator run: nothing here commands the real arm.
+    run_dir = rr.RunDir(train_dataset["repo_id"], args.backend, root=args.output_root,
+                        moves_arm=False)
+    if args.output_root:
+        run_dir.run.manifest["command"]["output_args"] = _output_args(sys.argv, "--output-root")
+    if args.ckpt and Path(args.ckpt).expanduser().exists():
+        run_dir.run.add_input("policy_checkpoint", args.ckpt, "checkpoint")
+    local = train_dataset.get("local") or {}
+    if local.get("exists") and local.get("path"):
+        run_dir.run.add_input("train_dataset", local["path"], "dataset")
+    record = rr.RunRecord(run_dir, args.backend, train_dataset, sweep=args.sweep_id)
+    served = args.backend in SERVED
     record.set("policy",
                checkpoint=rr.file_provenance(args.ckpt),
                server=({"host": args.host, "port": port, **{k: v for k, v in meta.items()}}

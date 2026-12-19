@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Roll every trained LIBERO baseline out in sim and record its success rate.
 
-    python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+    python -m rollouts.libero_sim.evaluate <data root>/training/libero_90/<timestamp>-prep \
         --tasks-file rollouts/libero_sim/teacher_tasks.txt --num-episodes 20
 
 A loop over `rollouts/libero_sim/libero_rollout.sh`, which is what owns a policy server's
@@ -18,7 +18,6 @@ and multi-fast's for the env. Read the results afterwards with
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import shutil
 import subprocess
@@ -32,7 +31,8 @@ from rollouts.libero_sim.train import (  # noqa: E402
     BACKENDS, checkpoint_for, finished_steps, prep_suite, task_dirs,
 )
 from rollouts.libero_sim.sim_env import tag_index  # noqa: E402
-from rollouts.baselines.run_record import DEFAULT_ROOT, read_source_repo_id  # noqa: E402
+from rollouts.baselines.run_record import default_root, read_source_repo_id  # noqa: E402
+import runs  # noqa: E402
 
 logger = logging.getLogger("baselines.libero.evaluate")
 
@@ -47,12 +47,14 @@ PRETRAINED = ("pi05",)
 
 def sweep_runs(root: Path, sweep_id: str, suite: str, task_dir: Path,
                backend: str) -> list[tuple[Path, str | None]]:
-    """(run dir, status) of every run of this task and backend tagged `sweep_id`."""
+    """(run dir, status) of every run of this task and backend tagged `sweep_id`.
+    `status` is the manifest's own (`done`, `failed`, `interrupted`, `running`); a
+    schema-1 manifest is read through `runs.read_manifest` and gives the same."""
     index = tag_index(task_dir.name)
     found = []
     for manifest in root.rglob("manifest.json"):
         try:
-            m = json.loads(manifest.read_text())
+            m = runs.read_manifest(manifest)
         except (OSError, ValueError):
             continue
         run, env = m.get("run") or {}, m.get("environment") or {}
@@ -60,7 +62,7 @@ def sweep_runs(root: Path, sweep_id: str, suite: str, task_dir: Path,
                      else env.get("task") == task_dir.name)
         if (run.get("sweep") == sweep_id and run.get("method") == backend
                 and env.get("suite") == suite and same_task):
-            found.append((manifest.parent, run.get("status")))
+            found.append((manifest.parent, m.get("status")))
     return found
 
 
@@ -130,19 +132,19 @@ def main() -> int:
 
     extra = list(args.extra)
     out_root = (Path(extra[extra.index("--output-root") + 1]).expanduser()
-                if "--output-root" in extra[:-1] else DEFAULT_ROOT)
+                if "--output-root" in extra[:-1] else default_root())
 
     failed, missing, ran = [], 0, 0
     for i, (task_dir, backend) in enumerate(jobs, 1):
         label = f"{task_dir.name}/{backend}"
         if args.resume:
-            runs = sweep_runs(out_root, sweep_id, suite, task_dir, backend)
-            done_run = next((d for d, status in runs if status == "completed"), None)
+            earlier = sweep_runs(out_root, sweep_id, suite, task_dir, backend)
+            done_run = next((d for d, status in earlier if status == "done"), None)
             if done_run is not None:
                 logger.info("[%d/%d] %s: %s already completed this sweep, skipping",
                             i, len(jobs), label, done_run.name)
                 continue
-            for d, status in runs:
+            for d, status in earlier:
                 dest = out_root.parent / f"{out_root.name}_unfinished" / d.relative_to(out_root)
                 logger.warning("[%d/%d] %s: moving %s run %s to %s", i, len(jobs), label,
                                status, d.name, dest)
