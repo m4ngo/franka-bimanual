@@ -232,8 +232,12 @@ Building librealsense2, installing apt packages, setting up the NUCs, building
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | Implement S1-S5 whole: setup script, test, .gitignore, doc edits, remove local_module_check.sh (tricky) | operate/setup_workstation.sh, operate/local_module_check.sh, operate/bringup.sh, tests/check_setup_workstation.py, .gitignore, CLAUDE.md, README.md, config/README.md | standard | pending | Spec Validation list | pending |
+| T1 | Implement S1-S5 whole: setup script, test, .gitignore, doc edits, remove local_module_check.sh (tricky) | operate/setup_workstation.sh, operate/local_module_check.sh, operate/bringup.sh, tests/check_setup_workstation.py, .gitignore, CLAUDE.md, README.md, config/README.md | standard (claude sonnet) | wc-61c92d39f78a-worker | Spec Validation list | done |
 
 ## Log
 
 - 2026-12-19: overlap look before review. "One test suite for every layer" (8d23c868b98b) regroups `tests/`; this plan only adds one new file there (`tests/check_setup_workstation.py`), so whichever merges second moves or keeps it. Told that lead; not an overlap for the user.
+- 2026-12-19 — T1 accepted (band: bigger-scout): validation re-run by me; check_doc_refs.py fails with 34 problems on the base commit too (empty sysid/multi-fast submodule), unrelated.
+- 2026-12-19 — Choice: T1, setup_workstation.sh: dry-run summary says "done" for printed steps, config check says "not run (dry run)".
+- 2026-12-19 — Choice: T1, setup_workstation.sh: missing git outside dry run is fatal; steps 1-8 failures call fatal (summary then exit 1); `-h` accepted; unused `pipinstall` helper left in.
+- 2026-12-19 — Choice: T1, bringup.sh: REPO_ROOT defined after config sourcing; CLAUDE.md setup paragraph before "Robot stack", unlinked.
