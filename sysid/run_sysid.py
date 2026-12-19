@@ -1,16 +1,16 @@
-"""System-ID collection: drive the robot and record its response (SYSID_UPDATE.md in multi-fast).
+"""System-ID collection: drive the robot and record its response (SYSID_UPDATE.md in sysid/multi-fast).
 
 Two modes
 ---------
 replay (default): open-loop delta replay of a sim-generated sweep file.
-    python sysid/sysid.py <traj.hdf5> [--fps 20] [--kp 0] [--kd 0]
+    python sysid/run_sysid.py <traj.hdf5> [--fps 20] [--kp 0] [--kd 0]
 
 track: closed-loop reference tracking — a pose-space reference path is
     anchored at the measured start pose and each tick commands
     ``delta = (ref[t] - measured) / fudge`` so the pursued goal lands exactly
     on the reference. Both sim (multi-fast absolute replay) and real then
     track the same exogenous goal stream — the well-posed sysid input.
-    python sysid/sysid.py --mode track --track-spec spec.json [--hold-s 5]
+    python sysid/run_sysid.py --mode track --track-spec spec.json [--hold-s 5]
 
     spec.json: {"init_qpos": [7], "ramp_s": 2.0,
                 "tracks": [{"kind": "sine", "axes": 1, "amp": 0.03,
@@ -97,12 +97,9 @@ import h5py
 import numpy as np
 from tqdm import tqdm
 
-_HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(_HERE.parent / "residual_wrapper"))
-
 from types import SimpleNamespace  # noqa: E402
 
-from _viz import (  # noqa: E402
+from viz.sysid_plot_common import (  # noqa: E402
     compute_trajectory_errors,
     ee_path_from_qpos,
     save_aggregate_html,
@@ -123,7 +120,7 @@ def _robot_stack(allow_missing: bool = False) -> SimpleNamespace | None:
     if _ROBOT_STACK is not None:
         return _ROBOT_STACK
     try:
-        from env_wrapper import start_controller
+        from rollouts.residual.env_wrapper import start_controller
         from lerobot_robot_bimanual_franka import SingleArmFranka  # noqa: F401
         from lerobot_robot_bimanual_franka import SingleArmFrankaConfig as cfg
         from lerobot_robot_bimanual_franka import (
@@ -216,7 +213,7 @@ class LeRobotTrajSource:
 
     The reference "eef_pos"/"eef_quat" come from an EE feature when the dataset
     carries one and from FK of the reference qpos otherwise -- see
-    _viz.ee_path_from_qpos for the frame.
+    viz.sysid_plot_common.ee_path_from_qpos for the frame.
     """
 
     def __init__(self, repo_id: str, root: str | None, episodes: list[int] | None,

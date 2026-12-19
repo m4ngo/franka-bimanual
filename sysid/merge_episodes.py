@@ -22,7 +22,9 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "multi-fast"))
+from sysid.multifast import add_to_path  # noqa: E402
+
+add_to_path()
 
 from utils.sysid import episode_hdf5  # noqa: E402
 

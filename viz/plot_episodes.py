@@ -2,7 +2,7 @@
 """Animated Plotly HTML for a real episode -- a reach rollout or a dataset
 trajectory -- optionally overlaid with its sim replay.
 
-Same shape as sysid/_viz.py's comparison plot -- one 3D scene animated against
+Same shape as viz/sysid_plot_common.py's comparison plot -- one 3D scene animated against
 stacked time-series panels, driven by a Play button and a step slider -- with
 the reach task's own references in place of the sim trajectory: the commanded
 curve, the safety floor, and the keep-out sphere.
@@ -11,8 +11,8 @@ Everything drawn is WORLD frame, because that is the frame the floor and the
 keep-out sphere are defined in. The episode files (EPISODE_HDF5.md) are base
 frame; `base_to_world` maps every array out on load, and is never inverted.
 
-  python scripts/plot_episodes.py ~/franka_data/real_reach/<timestamp>
-  python scripts/plot_episodes.py <run_dir>/episodes.hdf5 --episode 2
+  python viz/plot_episodes.py ~/franka_data/real_reach/<timestamp>
+  python viz/plot_episodes.py <run_dir>/episodes.hdf5 --episode 2
 
 real_reach_rollout.py calls save_run_html itself, so a live run writes its
 HTML next to episodes.hdf5; this is for re-rendering an existing run. A
@@ -22,7 +22,6 @@ episode by episode and the per-episode error summary goes to errors.json.
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -30,10 +29,10 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy.spatial.transform import Rotation
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
 # The error-by-gain table lives sim-side so both replay paths print the same one.
-sys.path.insert(0, str(_ROOT / "multi-fast"))
+from sysid.multifast import add_to_path  # noqa: E402
+
+add_to_path()
 
 import franka_config as fc  # noqa: E402
 from utils.sysid import episode_hdf5  # noqa: E402
@@ -46,7 +45,7 @@ from lerobot_robot_bimanual_franka.real_reach_geometry import (  # noqa: E402
 	sim_ee_to_robot_ee,
 )
 
-# Axis colours for the EE triad, matching sysid/_viz.py's replayed triad so the
+# Axis colours for the EE triad, matching viz/sysid_plot_common.py's replayed triad so the
 # two visualizations read the same way.
 _AXIS_LENGTH = 0.05
 _TRIAD_COLORS = (
@@ -59,7 +58,7 @@ _SIM_TRIAD_COLORS = (
 	"rgba(95, 180, 70, 0.75)",
 	"rgba(55, 120, 220, 0.75)",
 )
-# Shared with multi-fast/scripts/utils/compare_real_sim.py so the figures in this
+# Shared with sysid/multi-fast/scripts/utils/compare_real_sim.py so the figures in this
 # workspace read the same way.
 _C_SIM = "#1baf7a"
 _JOINT_COLORS = ["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00", "#a65628", "#f781bf"]
@@ -234,7 +233,7 @@ def compute_reach_errors(d: dict, s: dict, ep: dict, sim: dict) -> dict:
 	  delta         -- step to step, invariant to accumulated drift; this is
 	                   where a friction/stiction signature shows up
 
-	Deliberately NOT sysid/_viz.py's `compute_trajectory_errors`: that one calls
+	Deliberately NOT viz/sysid_plot_common.py's `compute_trajectory_errors`: that one calls
 	`resolve_world_frame_offset` unconditionally and would subtract a second
 	offset from an already-base-frame sim record, silently shifting sim by the
 	very convention residual reported below. It also binds its base pose to one

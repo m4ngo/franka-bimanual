@@ -4,13 +4,13 @@
 The positional argument is any path PREFIX under ~/franka_data/outputs, so the
 same command narrows to a suite, a task or one single run:
 
-    python scripts/rollout_summary.py --all                     # every run
-    python scripts/rollout_summary.py libero_90                 # one suite
-    python scripts/rollout_summary.py libero_10/task_2          # one task
-    python scripts/rollout_summary.py libero_90/KITCHEN_SCENE9_turn_on_the_stove/20260924_170208-bspline
-    python scripts/rollout_summary.py HuskyMango/pickup-bowl --json
+    python viz/rollout_summary.py --all                     # every run
+    python viz/rollout_summary.py libero_90                 # one suite
+    python viz/rollout_summary.py libero_10/task_2          # one task
+    python viz/rollout_summary.py libero_90/KITCHEN_SCENE9_turn_on_the_stove/20260924_170208-bspline
+    python viz/rollout_summary.py HuskyMango/pickup-bowl --json
 
-Reads the manifests written by the three rollout entrypoints (baselines/ROLLOUT.md)
+Reads the manifests written by the three rollout entrypoints (rollouts/baselines/ROLLOUT.md)
 and prints one row per run. It only reads; nothing here touches the robot.
 
 Success rate and time-to-success are the two numbers the comparison exists for,
@@ -27,10 +27,8 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from baselines.libero_bridge.sim_env import tag_index  # noqa: E402
-from baselines.run_record import DEFAULT_ROOT, force_summary, osc_text  # noqa: E402
+from rollouts.baselines.run_record import DEFAULT_ROOT, force_summary, osc_text
+from rollouts.libero_sim.sim_env import tag_index
 
 FORCE_HEAD = "|F| N avg/p95/max"
 
@@ -224,7 +222,7 @@ def main() -> int:
         sweep = resolve_sweep(root, args.sweep)
         if sweep is None:
             print("no sweep-tagged runs on disk; only rollouts started through "
-                  "baselines.libero_bridge.evaluate carry a sweep id")
+                  "rollouts.libero_sim.evaluate carry a sweep id")
             return 1
         runs = only_sweep(runs, sweep)
         if not runs:

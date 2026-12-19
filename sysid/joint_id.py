@@ -2,7 +2,7 @@
 """Per-joint plant identification, run identically in sim and on the arm.
 
     python sysid/joint_id.py --backend real --yes            # anchors at the arm's current q
-    PYTHONPATH=franka_config multi-fast/.venv/bin/python \
+    PYTHONPATH=franka_config sysid/multi-fast/.venv/bin/python \
         sysid/joint_id.py --backend sim --q <the 7 numbers the real run printed>
     python sysid/joint_id.py --compare ~/sysid/outputs/<sim>/ ~/sysid/outputs/<real>/
 
@@ -54,6 +54,7 @@ from pathlib import Path
 import numpy as np
 
 import franka_config as fc
+from sysid.multifast import add_to_path
 
 NUM_JOINTS = 7
 OUT_ROOT = Path("~/sysid/outputs").expanduser()
@@ -338,6 +339,7 @@ class SimBackend:
     name = "sim"
 
     def __init__(self, env_name="Lift"):
+        add_to_path()
         import robosuite
         from robosuite.controllers import load_controller_config
         cc = load_controller_config(default_controller="OSC_POSE")
@@ -448,7 +450,7 @@ class RealBackend:
             self.mgr.shutdown()
             raise SystemExit(
                 "This NUC's server predates MODE_TORQUE. Run\n"
-                "  bash scripts/deploy_nuc_server.sh <mario|luigi>\n"
+                "  bash operate/deploy_nuc_server.sh <mario|luigi>\n"
                 "Nothing has moved.")
 
     def reference(self) -> dict:
@@ -571,7 +573,7 @@ def main():
     ap.add_argument("--compare", nargs=2, metavar=("SIM_DIR", "REAL_DIR"))
     ap.add_argument("--joints", type=int, nargs="+", default=list(range(1, 8)),
                     help="1-indexed")
-    ap.add_argument("--pose", default=None, help="home_poses/<name>.json; default = current q")
+    ap.add_argument("--pose", default=None, help="config/home_poses/<name>.json; default = current q")
     ap.add_argument("--q", type=float, nargs=7, default=None,
                     help="anchor joints directly, overriding --pose. Use this to point "
                          "the sim backend at whatever q the real run actually used.")
@@ -634,7 +636,7 @@ def main():
                 backend.mgr.shutdown()
                 raise SystemExit(
                     f"arm is {np.degrees(gap):.1f} deg from '{args.pose}' -- home it first:\n"
-                    f"  python scripts/home_pose.py apply {args.pose} --single-arm\n"
+                    f"  python operate/home_pose.py apply {args.pose} --single-arm\n"
                     "Nothing has moved.")
             q0 = target
         backend.hold(q0, 1.0)

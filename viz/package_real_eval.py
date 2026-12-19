@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Bundle one task's real-arm evaluation into one folder and one zip.
 
-    python scripts/package_real_eval.py HuskyMango/filter-10-6-bowl-plate
-    python scripts/package_real_eval.py HuskyMango/<dataset> --since 20261020
-    python scripts/package_real_eval.py HuskyMango/<dataset> --runs <run dir>="bsp 1x" ...
+    python viz/package_real_eval.py HuskyMango/filter-10-6-bowl-plate
+    python viz/package_real_eval.py HuskyMango/<dataset> --since 20261020
+    python viz/package_real_eval.py HuskyMango/<dataset> --runs <run dir>="bsp 1x" ...
 
 Picks one run per condition from ~/franka_data/outputs/<dataset>/: the newest
 with at least --episodes episodes. The conditions are B-Spline at 1x, 2x and 4x,
@@ -42,13 +42,8 @@ from pathlib import Path
 
 import numpy as np
 
-_REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO))
-sys.path.insert(0, str(_REPO / "scripts"))
-
-import rollout_report  # noqa: E402
-import rollout_summary  # noqa: E402
-from baselines.run_record import DEFAULT_ROOT  # noqa: E402
+from rollouts.baselines.run_record import DEFAULT_ROOT
+from viz import rollout_report, rollout_summary
 
 ANALYSIS_ROOT = Path.home() / "franka_data" / "analysis"
 BSP_SPEEDS = (1.0, 2.0, 4.0)
@@ -236,7 +231,7 @@ def export_videos(run: Path, label: str, out: Path) -> int:
 def viz_pages(run: Path, method: str) -> list[Path]:
     pages = sorted(run.glob("episode_*.html"))
     if not pages and method in ("bspline", "sail"):
-        from baselines.rollout_viz import render_run
+        from viz.rollout_viz import render_run
 
         render_run(run)
         pages = sorted(run.glob("episode_*.html"))

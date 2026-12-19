@@ -9,7 +9,7 @@ Utilisation u_j = |tau_j + g_j| / torque.limits.joint_torque_nm[j], peak over ea
 policy step. u > 1 is a clamp trip on that joint. A wrench-cap tick is attributed to
 the joint the uncapped law would have loaded hardest against its clamp.
 
-    python scripts/plot_joint_saturation.py ~/franka_data/outputs/<ds>/<run>
+    python viz/plot_joint_saturation.py ~/franka_data/outputs/<ds>/<run>
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lerobot_robot_bimanual_franka"))
 from lerobot_robot_bimanual_franka.franka_jacobian import fk_chain  # noqa: E402
 
 J = 7

@@ -33,8 +33,8 @@ controller sees at the start of the step in both cases. Rotation is compared as
 an angle, which is the same in every frame and tool convention.
 
 Usage:
-    python scripts/compare_real_libero_demos.py
-    python scripts/compare_real_libero_demos.py --repo-id HuskyMango/<ds> \\
+    python viz/compare_real_libero_demos.py
+    python viz/compare_real_libero_demos.py --repo-id HuskyMango/<ds> \\
         --sim-hdf5 ~/libero_data/libero_90/<task>_demo.hdf5 --out-dir <dir>
 """
 import argparse

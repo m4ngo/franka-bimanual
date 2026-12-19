@@ -6,7 +6,7 @@
 
 Writes one multi-episode episode file (EPISODE_HDF5.md; `action_format =
 absolute_pose_quat`, base frame), which is what
-`multi-fast/scripts/sysid/fit_sim_controller.py` loads through `fit.real_dir`.
+`sysid/multi-fast/scripts/sysid/fit_sim_controller.py` loads through `fit.real_dir`.
 
 The file lands in an `ee_pose/` subdirectory for excite_panda's reason:
 `load_trajectories` globs `*.hdf5` non-recursively and applies whichever action
@@ -24,7 +24,7 @@ here:
                 never stored measured dq. `fit.loss.w_dq` therefore scores a
                 differentiated 20 Hz signal; set it to 0.0 to fit on qpos and the
                 EE alone.
-  eef_pos/quat  franka_fk of qpos: the FK scripts/replay_dataset.py relabels
+  eef_pos/quat  franka_fk of qpos: the FK rollouts/replay_dataset.py relabels
                 through, pinned against the control loop's own chain by
                 test_osc_stack's round-trip test.
   action        the recorded EE_POS action after `ActionSafetyScreen`, i.e. the
@@ -71,14 +71,15 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "multi-fast"))
+
+from sysid.multifast import add_to_path  # noqa: E402
+
+add_to_path()
 
 import franka_config as fc  # noqa: E402
 from lerobot_robot_bimanual_franka.ee_kinematics import (  # noqa: E402

@@ -68,7 +68,7 @@ The anchor
 ----------
 `_kinematic_state` reuses get_observation's snapshot only if `_cached_kin_ts` is
 within observation.kin_cache_max_age_s, and that timestamp is written ONLY by
-get_observation. sysid.py and tune.py set `_cached_kin_state` without it, so the
+get_observation. run_sysid.py and tune.py set `_cached_kin_state` without it, so the
 cache never hits and send_action re-reads -- meaning the pose they log is not the
 anchor the controller used. This script sets both and asserts `_kin_cache_stale`
 never increments, because the dual labelling is only exact if the anchor is known.
@@ -91,12 +91,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "multi-fast"))
+from sysid.multifast import add_to_path  # noqa: E402
+
+add_to_path()
 
 import franka_config as fc  # noqa: E402
-import panda_traj  # noqa: E402
-from sysid import (  # noqa: E402
+from sysid import panda_traj  # noqa: E402
+from sysid.run_sysid import (  # noqa: E402
     _aa_to_quat,
     _control_stack_hashes,
     _METADATA_CONSTANT_NAMES,
@@ -114,7 +115,7 @@ _PROFILE = "single_arm_franka"
 _ARM_KEY = fc.profile(_PROFILE).depth_center_arm
 _SPEC_DIR = Path(__file__).resolve().parent / "specs"
 
-#: Fields buffered per step. Mirrors sysid.py's set plus eef_goal_lin_vel (the
+#: Fields buffered per step. Mirrors run_sysid.py's set plus eef_goal_lin_vel (the
 #: generators' analytic dx_des -- the OSC goal interface has no feedforward
 #: velocity channel, so it is a reference diagnostic, not a command) and the
 #: per-step gain record: gain_action is the normalised [a_kp, a_kd] sent, kp/kd
@@ -262,7 +263,7 @@ def _reference(spec: dict, fps: float, s_pos: float, s_rot: float,
 
 
 # ---------------------------------------------------------------------------
-# Keyboard early stop (same pattern as sysid.py)
+# Keyboard early stop (same pattern as run_sysid.py)
 # ---------------------------------------------------------------------------
 
 def _key_pressed() -> bool:

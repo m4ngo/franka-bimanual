@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Combine multiple sysid aggregate_sim_format.hdf5 files into one.
 
-Each input aggregate has the sim layout produced by sysid.py's
+Each input aggregate has the sim layout produced by run_sysid.py's
 save_sim_format_hdf5(): f[group_key][episode_key][field] -> (T, D), with
 per-episode attrs (mode, reference_episode, stop_reason, etc.) and an
 optional top-level `aggregate_sim_format_group_key` run.json field recording

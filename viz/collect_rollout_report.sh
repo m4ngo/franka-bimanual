@@ -3,7 +3,7 @@
 # Gather the PNG summary sheets and the rollout videos for a set of sweeps into
 # one directory, so a run can be handed over as a single folder.
 #
-#   ./scripts/collect_rollout_report.sh <out-dir> <sweep-id> [<sweep-id> ...]
+#   ./viz/collect_rollout_report.sh <out-dir> <sweep-id> [<sweep-id> ...]
 #
 # Videos are copied as <sweep>/<task>/<original name>; the sheets and each
 # sweep's rollout_summary.py table (<sweep>.summary.txt) land at the top level
@@ -16,16 +16,15 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$1"; shift
 mkdir -p "$OUT"
 
-python "$REPO_ROOT/scripts/rollout_report.py" --sweep "$@" --out-dir "$OUT"
+python "$REPO_ROOT/viz/rollout_report.py" --sweep "$@" --out-dir "$OUT"
 for sweep in "$@"; do
-    python "$REPO_ROOT/scripts/rollout_summary.py" --sweep "$sweep" > "$OUT/$sweep.summary.txt"
+    python "$REPO_ROOT/viz/rollout_summary.py" --sweep "$sweep" > "$OUT/$sweep.summary.txt"
 done
 
 python - "$REPO_ROOT" "$OUT" "$@" <<'PY'
 import json, shutil, sys
 from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from baselines.run_record import osc_settings
+from rollouts.baselines.run_record import osc_settings
 out, sweeps = Path(sys.argv[2]), sys.argv[3:]
 root = Path.home() / "franka_data" / "outputs"
 index, total = [], 0

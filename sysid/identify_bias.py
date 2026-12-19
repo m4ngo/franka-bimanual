@@ -57,7 +57,7 @@ from pathlib import Path
 import numpy as np
 
 import franka_config as fc
-from identify_payload import (NUM_JOINTS, G, measure, pose_of, ramp_to, regressor)
+from sysid.identify_payload import (NUM_JOINTS, G, measure, pose_of, ramp_to, regressor)
 
 OUT_ROOT = Path("~/sysid/outputs").expanduser()
 
