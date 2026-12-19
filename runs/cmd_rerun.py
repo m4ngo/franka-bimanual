@@ -12,5 +12,5 @@ def register(subparsers) -> None:
 
 
 def _run(args) -> int:
-    from .rerun import rerun
+    from .rerun_plan import rerun
     return rerun(args.run, yes=args.yes)
