@@ -16,6 +16,7 @@ Ordered by leverage; discussed one at a time. A settled question moves to the De
 Log and is deleted from here.
 
 ### Overlap with 8d23c868b98b (One test suite for every layer): it moves the offline checks in `tests/` into per-layer folders and adds one run-everything command; this plan adds `tests/check_runs_offline.py` and edits `tests/check_layout.py`, and S12 names `tests/check_*.py` paths that may move.
+  - Peer lead (2026-12-19): their plan is approved and building. Checks move with `git mv` to `tests/<layer>_tests/` (`repo_tests` has check_layout/check_doc_refs, `rollouts_tests` the rollout checks); a new `tests/run_all.py` registry fails on any unregistered `check_*`/`test_*` file there. A runs check would go in `tests/runs_tests/` plus one registry entry. Whichever merges second rebases paths.
 
 ## Watch List
 
