@@ -629,7 +629,7 @@ def resolve_home(args, train_dataset: dict) -> dict:
     its first plans drag the arm toward the demonstrations' start and disagree
     with each other, which on the arm is a lurch and then a shaking, bouncing
     rollout. Without --home-pose-name / --home-q, picks the saved pose
-    (home_poses/*.json) whose EE is nearest that start; either way, refuses a
+    (config/home_poses/*.json) whose EE is nearest that start; either way, refuses a
     home further than baselines.exec.home_tolerance_{m,rad} from it unless
     --allow-home-mismatch.
     """
@@ -889,7 +889,7 @@ def add_common_args(p, *, policy_name: str) -> None:
     add_output_args(p)
 
     p.add_argument("--home-pose-name", default=None,
-                   help="home_poses/<name>.json; default: the saved pose nearest where "
+                   help="config/home_poses/<name>.json; default: the saved pose nearest where "
                         "the training demonstrations started")
     p.add_argument("--home-q", nargs=NUM_JOINTS, type=float, default=None)
     p.add_argument("--allow-home-mismatch", action="store_true",
