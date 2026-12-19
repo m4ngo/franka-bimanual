@@ -28,6 +28,17 @@ created: 2026-12-19
   or the build verifies what it can here and you run the full suite on the workstation.
 - **Recommendation:** set up here.
 
+### Q3: Overlap with a368325c7f97 (Dated, reproducible output folders): shared test files
+- **Context:** that thread is building now (wc/a368325c7f97). It edits
+  `check_libero_sim_rollout.py` (its `~/franka_data` path moves to `runs.data_root()`),
+  `sysid/lerobot_to_hdf5.py` (default output folder), maybe `check_baseline_rollout_offline.py`
+  and `check_layout.py`, and adds `tests/check_runs_offline.py` that `run_all.py` must register.
+  It was written against the old `tests/` layout. `FRANKA_DATA_ROOT` lets a check send all
+  output to a temp dir.
+- **Options:** keep the plan, whichever merges second reconciles; or leave the LIBERO check
+  edit out of this plan.
+- **Recommendation:** keep; the edits are in different parts of those files.
+
 ## Watch List
 
 | # | Noticed | What needs looking into | Raised to user? | Outcome |
