@@ -2,7 +2,7 @@
 
 Wraps lerobot's `record_loop` with a `BimanualFranka.home(...)` call inserted
 at the start of every episode, so each episode begins from a fixed home pose
-with grippers open. Joint targets in `home_poses/*.json` are driven in joint
+with grippers open. Joint targets in `config/home_poses/*.json` are driven in joint
 velocity mode (JOINT_POS) or Cartesian velocity (EE_POS / EE_DELTA).
 Supports both teleop recording (`--policy` unset) and policy rollout
 (`--policy <hf_repo>`).
@@ -10,8 +10,8 @@ Supports both teleop recording (`--policy` unset) and policy rollout
 Rig IPs/ports are hardcoded to match the existing shell wrappers — this is
 not a general-purpose tool, it's the workstation's specific recipe.
 
-Usage examples are in `scripts/record_data_homed.sh` and
-`scripts/rollout_policy_homed.sh`.
+Usage examples are in `operate/record_data_homed.sh` and
+`operate/rollout_policy_homed.sh`.
 """
 
 from __future__ import annotations

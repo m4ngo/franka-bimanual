@@ -9,9 +9,9 @@ The curve lies in the arm's base frame, centred on the EE pose measured after ho
 Each sweep runs s from one end to the other on a cosine time profile: speed is zero
 at both ends and peaks at --speed at the apex (s = 0).
 
-    python scripts/ee_speed_test.py --speed 0.1
-    python scripts/ee_speed_test.py --speed 0.3 --kp 300 --damping-ratio 0.7 --sweeps 4
-    python scripts/ee_speed_test.py --speed 0.5 --save ~/franka_data/speed_test/v05.npz
+    python operate/ee_speed_test.py --speed 0.1
+    python operate/ee_speed_test.py --speed 0.3 --kp 300 --damping-ratio 0.7 --sweeps 4
+    python operate/ee_speed_test.py --speed 0.5 --save ~/franka_data/speed_test/v05.npz
 
 The OSC damps absolute EE velocity, so it trails a moving goal by about
 2 * zeta * v / sqrt(kp). Once that passes ee_pos_lead.max_m the lead clamp, not the
@@ -125,7 +125,7 @@ def summarize(i: int, n: int, s0: float, s1: float, log, sweeper: Sweeper, fault
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rig", default="single_arm_right", choices=single_arm_profiles())
-    ap.add_argument("--home", default=fc.default_home_pose_name(), help="home_poses/<name>.json")
+    ap.add_argument("--home", default=fc.default_home_pose_name(), help="config/home_poses/<name>.json")
     ap.add_argument("--speed", type=float, default=0.1, help="peak EE speed at the apex, m/s")
     ap.add_argument("--kp", type=float, default=fc.control("torque.osc.default_kp"),
                     help="OSC stiffness, N/m (and Nm/rad for orientation)")

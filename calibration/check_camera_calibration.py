@@ -9,9 +9,9 @@ from different cameras overlap. The board-height residual printed per camera
 is the same check as a number.
 
 Usage:
-    python scripts/check_camera_calibration.py                    # depth cameras of the default rig
-    python scripts/check_camera_calibration.py --cameras cam_7 cam_2
-    python scripts/check_camera_calibration.py --arm              # also draw each arm from its joint state
+    python calibration/check_camera_calibration.py                    # depth cameras of the default rig
+    python calibration/check_camera_calibration.py --cameras cam_7 cam_2
+    python calibration/check_camera_calibration.py --arm              # also draw each arm from its joint state
 
 `--arm` connects to the NUC servers, which starts torque control holding the
 arm where it is. Leave it off to check the cameras alone.

@@ -1,7 +1,7 @@
 """Save / apply a named Franka home pose.
 
 Poses live in the directory named by `arms.home_poses.dir` in config/arms.yaml
-(default `~/franka_ws/home_poses/<name>.json`). The format is trivial:
+(default `~/franka_ws/config/home_poses/<name>.json`). The format is trivial:
 
     Bimanual:
         {
@@ -19,11 +19,11 @@ Poses live in the directory named by `arms.home_poses.dir` in config/arms.yaml
 Subcommands:
 
     save NAME    Connect, read the current joint state, write to
-                             home_poses/NAME.json. Use after guiding the arm(s) by hand in
+                             config/home_poses/NAME.json. Use after guiding the arm(s) by hand in
                              Program mode (then switch back to Execution + re-enable FCI
                              before running, otherwise the connect call will hang).
 
-    apply NAME   Load home_poses/NAME.json and drive the arm(s) there via
+    apply NAME   Load config/home_poses/NAME.json and drive the arm(s) there via
                              `BimanualFranka.home()` or `SingleArmFranka.home()`.
                              Useful for sanity-checking a saved pose before committing to
                              a record/rollout run with it.
@@ -33,10 +33,10 @@ Subcommands:
 Usage:
 
 Saving new home pose (i.e. after guiding arms in Program mode):
-$ python scripts/home_pose.py save <home_pose_name>
+$ python operate/home_pose.py save <home_pose_name>
 
 Applying saved home pose (i.e. testing/resetting):
-$ python scripts/home_pose.py apply <home_pose_name>
+$ python operate/home_pose.py apply <home_pose_name>
 """
 
 from __future__ import annotations
@@ -146,7 +146,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp_save = sub.add_parser("save", help="Read and save the current joint pose")
-    sp_save.add_argument("name", help="Pose name (stored as home_poses/NAME.json)")
+    sp_save.add_argument("name", help="Pose name (stored as config/home_poses/NAME.json)")
     sp_save.add_argument("--single-arm", action="store_true",
                          help="Save a right-arm-only pose format (r_q + gripper).")
     sp_save.add_argument("--gripper", type=float, default=fc.control("homing.gripper_norm"),

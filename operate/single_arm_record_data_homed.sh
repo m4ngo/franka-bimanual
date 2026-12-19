@@ -18,7 +18,7 @@
 #                     the key prefix)
 #
 # The control mode is NOT passed here: it follows from the leader, and the one
-# table that pairs them lives in scripts/teleop_single_arm.py. A copy of that
+# table that pairs them lives in operate/teleop_single_arm.py. A copy of that
 # mapping used to sit in this file, which is how a leader could be recorded
 # against a control mode it does not speak.
 

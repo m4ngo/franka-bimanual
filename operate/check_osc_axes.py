@@ -23,10 +23,10 @@ Nothing here resolves a small imbalance in ONE pass -- the axes worth arguing
 about scatter by more than they differ. --repeat pools passes into mean +/- sd and
 withholds a DIRECTIONAL verdict until the gap clears 2 sd.
 
-    python scripts/osc_check/check_osc_axes.py                  # wherever it stands
-    python scripts/osc_check/check_osc_axes.py --poses sim      # homed, repeatable
-    python scripts/osc_check/check_osc_axes.py --poses all      # sweep the workspace
-    python scripts/osc_check/check_osc_axes.py --both-signs --repeat 4   # +/- gap
+    python operate/check_osc_axes.py                  # wherever it stands
+    python operate/check_osc_axes.py --poses sim      # homed, repeatable
+    python operate/check_osc_axes.py --poses all      # sweep the workspace
+    python operate/check_osc_axes.py --both-signs --repeat 4   # +/- gap
 
 Clear the workspace first -- this moves the arm, and --poses/--home-q may move it
 a long way to reach the reference configuration.

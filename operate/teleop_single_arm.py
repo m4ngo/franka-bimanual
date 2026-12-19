@@ -17,17 +17,13 @@ Which physical arm the rig drives and which leader the operator holds are
 SEPARATE settings, both on the rig profile in config/rig.yaml (arms /
 teleop_device); ports and hidraw paths are in config/teleop.yaml. The profile
 used when --rig is omitted is rig.yaml's `default_single_arm_profile`, which is
-also what scripts/single_arm_teleop.sh passes through -- neither side restates it.
+also what operate/single_arm_teleop.sh passes through -- neither side restates it.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import franka_config as fc  # noqa: E402
 import numpy as np  # noqa: E402

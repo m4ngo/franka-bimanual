@@ -4,7 +4,7 @@ This is the right-arm-only counterpart to ``lerobot_record_homed.py``.
 It preserves the same record-loop behavior, but builds the single-arm robot
 wrapper and only homes/drives the right arm.
 
-The saved pose format is still compatible with ``home_poses/home_pose.json``;
+The saved pose format is still compatible with ``config/home_poses/home_pose.json``;
 only ``r_q`` and ``gripper`` are used.
 """
 
@@ -56,7 +56,7 @@ from lerobot_robot_bimanual_franka.config_single_arm_franka import ARM_KEY
 
 # The mode -> (control mode, leader units) table, shared with the teleop driver so
 # a recording cannot pair a leader with a control mode it does not speak.
-from teleop_single_arm import MODES, build_leader, seed_leader
+from operate.teleop_single_arm import MODES, build_leader, seed_leader
 
 logger = logging.getLogger(__name__)
 
