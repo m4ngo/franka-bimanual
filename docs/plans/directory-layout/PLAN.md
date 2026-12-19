@@ -365,15 +365,20 @@ Clean round: no blocking or major finding upheld.
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | robot, config, calibration, operate paths, imports, install recipe, editor settings (S2, S3) | `robot/**`, `config/**`, `calibration/**`, `operate/**`, `.vscode/`, `.gitignore` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker | py_compile, bash -n, V4 | in_progress |
-| T2 | policy, tillicum, containers (S2, S3) | `policy/**` except the two submodules, root `Dockerfile`, `requirements.txt`, `docker_instruct.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-2 | py_compile, bash -n, leftover grep | in_progress |
-| T3 | rollouts (S2, S3) | `rollouts/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-3 | py_compile, bash -n, leftover grep | in_progress |
-| T4 | viz and sysid, new `sysid/multifast.py` (S2.4) | `viz/**`, `sysid/**` except `multi-fast` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-4 | py_compile, bash -n, add_to_path check | in_progress |
-| T5 | tests fix-up and new `tests/check_layout.py` (S4) | `tests/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-5 | py_compile, check_layout, check_doc_refs | in_progress |
-| T6 | top-level docs and "After updating deepblue" (S3) | top-level `*.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-6 | path-exists script, leftover grep | in_progress |
+| T1 | robot, config, calibration, operate paths, imports, install recipe, editor settings (S2, S3) | `robot/**`, `config/**`, `calibration/**`, `operate/**`, `.vscode/`, `.gitignore` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-7 (T1b) | py_compile, bash -n, V4 | in_progress |
+| T2 | policy, tillicum, containers (S2, S3) | `policy/**` except the two submodules, root `Dockerfile`, `requirements.txt`, `docker_instruct.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-8 (T2b) | py_compile, bash -n, leftover grep | in_progress |
+| T3 | rollouts (S2, S3) | `rollouts/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-9 (T3b) | py_compile, bash -n, leftover grep | in_progress |
+| T4 | viz and sysid, new `sysid/multifast.py` (S2.4) | `viz/**`, `sysid/**` except `multi-fast` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-4 | py_compile, bash -n, add_to_path check | done |
+| T5 | tests fix-up and new `tests/check_layout.py` (S4) | `tests/**` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-10 (T5b) | py_compile, check_layout, check_doc_refs | in_progress |
+| T6 | top-level docs and "After updating deepblue" (S3) | top-level `*.md` | standard (claude-sonnet-5-5) | wc-5a7bb31fa919-worker-6 (done); T6b wc-5a7bb31fa919-worker-11 | path-exists script, leftover grep | done |
 
 ## Log
 
 - Ready check 2026-12-18: hub and machine service answer; Claude CLI installed and signed in; Codex not used. Ready.
 - 2026-12-18 - Baseline taken at comparison commit d5321e9 before any move: V5 (`scripts/check_doc_refs.py`, submodules empty) 34 problems; V6 all three suites fail at import (missing lerobot/robosuite sources under empty `multi-fast/`). Saved in /tmp/wc-1000/dl-base/.
 - 2026-12-18 - Serial move batch done as `git mv` (commits f38ce43, 9665bb2): `scripts/osc_check/check_osc_{parity,e2e}.py` went flat to `tests/check_osc_{parity,e2e}.py` (S1.9 does not give a sub-folder). The three submodules were checked out (`git submodule update --init`) after the move so the gitlink commit could be made; they stay checked out locally. `__init__.py` markers and root `pyproject.toml` build config committed by the sub-lead (S2.1).
+- 2026-12-18 - Sub-lead restarted (usage limit ended the first sub-lead and all workers). T4 accepted (band: bigger-scout, scout read clean) and T6 accepted (band: bigger-scout, scout read clean). Partial T1, T2, T3, T5 commits merged as a base (areas are disjoint; trial merge compiled, bash -n clean, V4 passed); each area is finished by a follow-up task on a fresh branch from the merged tip: T1b (T1), T2b (T2), T3b (T3), T5b (T5), T6b (T6 leftovers plus sysid/viz leftovers).
+- 2026-12-18 - Choice: T4, `sysid/multifast.py` add_to_path takes optional sub-folder names, each inserted once after MULTIFAST_DIR; no-argument behaviour unchanged (lead decision).
+- 2026-12-18 - Choice: T4, add_to_path() also called before robosuite imports in sysid/joint_id.py and sysid/delta_sweep.py (inside SimBackend.__init__); franka_fk.py in viz/sysid_plot_common.py found via fc.repo_root(); usage strings stay `python viz/<name>.py`.
+- 2026-12-18 - Choice: T6, CLAUDE.md scripts table first column holds full repo-relative paths (dropped `../`); README lists `operate/deploy_nuc_server.sh mario` and `luigi` separately; README still names policy/pipelines/example.yaml (file absent before and after); cluster-side `/gpfs/.../multi-fast` paths left.
+
