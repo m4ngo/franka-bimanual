@@ -39,16 +39,16 @@ not take and the other arm is about to move.
 
 ```bash
 ./rollouts/baselines/sail_rollout.sh --start-server \
-    --ckpt ~/franka_data/policies/HuskyMango/9-16-libero-90-9/sail/20261001185958/models/model_epoch_400.pth \
+    --ckpt ~/franka_data/training/HuskyMango__9-16-libero-90-9/<ts>-sail/.../models/model_epoch_400.pth \
     --rig=single_arm_right --speed 1 --num-episodes 20
 
 ./rollouts/baselines/bspline_rollout.sh --start-server \
-    --ckpt ~/franka_data/policies/HuskyMango/9-16-libero-90-9/bspline/20261001_185323/checkpoints/latest.ckpt \
+    --ckpt ~/franka_data/training/HuskyMango__9-16-libero-90-9/<ts>-bspline/.../checkpoints/latest.ckpt \
     --rig=single_arm_right --speed 1 --num-episodes 20
 
 python rollouts/residual/run_residual.py \
-    --base-policy ~/franka_data/policies/pickup-bowl/multifast/pretrained_model \
-    --residual-policy ~/franka_data/policies/pickup-bowl/multifast/best.pt \
+    --base-policy ~/franka_data/training/pickup-bowl/<ts>-multifast/pretrained_model \
+    --residual-policy ~/franka_data/training/pickup-bowl/<ts>-multifast/best.pt \
     --rig=single_arm_right --num-episodes 10
 ```
 
@@ -82,8 +82,8 @@ the base first:
 
 ```bash
 python policy/check_rtc_sampler.py \
-    --ckpt ~/franka_data/policies/HuskyMango/filter-10-26-bowl-plate/diffusion/recipe-200k/checkpoints/200000/pretrained_model \
-    --dataset ~/franka_data/outputs/HuskyMango/filter-10-26-bowl-plate/20261027_145835-multifast/dataset
+    --ckpt ~/franka_data/training/HuskyMango__filter-10-26-bowl-plate/<ts>-tillicum/diffusion/recipe-200k/checkpoints/200000/pretrained_model \
+    --dataset ~/franka_data/rollouts/HuskyMango__filter-10-26-bowl-plate/20261027_145835-multifast/dataset
 ```
 
 It prints the `--rtc-delay` that fits and whether RTC's guidance (`--rtc-beta`) is
@@ -150,10 +150,10 @@ Every run is one self-contained directory, grouped by the dataset the policy was
 demonstrations, every method that learned from them, side by side.
 
 ```
-~/franka_data/outputs/
-  HuskyMango/pickup-bowl/
+~/franka_data/rollouts/
+  HuskyMango__pickup-bowl/
     20260912_143000-sail/
-      manifest.json      everything known about the run
+      manifest.json      everything known about the run (schema 2, runs/README.md)
       episodes.jsonl     one line per episode, appended as it finishes
       dataset/           the LeRobotDataset recorded during the run
       videos/            one time-aligned mp4 per camera (--save-videos)
@@ -278,7 +278,7 @@ To read the newest real run's first episode:
 python - <<'EOF'
 import numpy as np
 from pathlib import Path
-real = [p for p in (Path.home() / "franka_data" / "outputs").rglob("force_profiles.npz")
+real = [p for p in (Path.home() / "franka_data" / "rollouts").rglob("force_profiles.npz")
         if "time_000" in np.load(p).files]
 npz = max(real, key=lambda p: p.stat().st_mtime)
 z = np.load(npz)
@@ -575,8 +575,8 @@ Operator on the e-stop. Preflight per `RIGHT_ARM_RIG_HANDOFF.md` (want
 then walk up:
 
 ```bash
-SAIL=~/franka_data/policies/HuskyMango/filter-10-6-bowl-plate/sail/20261008012044/models/model_epoch_400.pth
-BSP=~/franka_data/policies/HuskyMango/filter-10-6-bowl-plate/bspline/20261008_011303/checkpoints/latest.ckpt
+SAIL=~/franka_data/training/HuskyMango__filter-10-6-bowl-plate/<ts>-tillicum/sail/20261008012044/models/model_epoch_400.pth
+BSP=~/franka_data/training/HuskyMango__filter-10-6-bowl-plate/<ts>-tillicum/bspline/20261008_011303/checkpoints/latest.ckpt
 
 # 1. handshake and homing only, no motion
 ./rollouts/baselines/sail_rollout.sh --start-server --ckpt "$SAIL" --rig=single_arm_right --dry-run --num-episodes 1

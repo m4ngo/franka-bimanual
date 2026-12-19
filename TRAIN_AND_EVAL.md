@@ -32,17 +32,18 @@ REPO=HuskyMango/filter-$NAME         # the filtered recording all three methods 
 ## Workstation folder structure
 
 ```
-~/franka_data/
-  <name>/                                  the raw recording (a LeRobot dataset)
-  baseline_prep/real/task_filter-<name>/   SAIL's and B-Spline's training data: sail.hdf5, bspline.hdf5
-  baseline_prep/real/train_logs/           SAIL and B-Spline training logs, fetched from Tillicum
-  policies/HuskyMango/filter-<name>/       trained policies, fetched from Tillicum
-    diffusion/recipe-200k/                   ZAP's base diffusion policy
-    sail/<timestamp>/                        SAIL
-    bspline/<timestamp>/                     B-Spline
-  outputs/HuskyMango/filter-<name>/        one folder per evaluation run, <timestamp>-<method>:
+~/franka_data/        every run is <kind>/<dataset>/<timestamp>-<label>/ with a manifest.json (runs/README.md)
+  recordings/HuskyMango__<name>/<timestamp>-record/dataset/        the raw recording (a LeRobot dataset)
+  recordings/HuskyMango__filter-<name>/<timestamp>-filter/dataset/ the filtered recording
+  training/HuskyMango__filter-<name>/
+    <timestamp>-prep/                      SAIL's and B-Spline's training data: sail.hdf5, bspline.hdf5, plus train_logs/ fetched from Tillicum
+    <timestamp>-tillicum/                  trained policies, fetched from Tillicum
+      diffusion/recipe-200k/                 ZAP's base diffusion policy
+      sail/<timestamp>/                      SAIL
+      bspline/<timestamp>/                   B-Spline
+  rollouts/HuskyMango__filter-<name>/      one folder per evaluation run, <timestamp>-<method>:
                                            sail, bspline, or multifast (base dp, with or without ZAP)
-  analysis/filter-<name>_real_eval_<date>/ the report and .zip
+  eval/HuskyMango__filter-<name>/<timestamp>-real_eval/   the report and .zip
 ~/.cache/huggingface/lerobot/HuskyMango/filter-<name>/   the filtered recording
 ~/checkpoints/<id>/checkpoint/best.pt                    ZAP residuals (trained in sim, multi-fast)
 
@@ -54,7 +55,7 @@ Tillicum, /gpfs/scrubbed/<user>/
 ## 1. Record
 
 ```bash
-./operate/single_arm_record_data_homed.sh HuskyMango/$NAME 30 "$TASK" ~/franka_data/$NAME false \
+./operate/single_arm_record_data_homed.sh HuskyMango/$NAME 30 "$TASK" false \
     $HOME_POSE spacemouse_ee false single_arm_right
 ```
 
@@ -65,16 +66,17 @@ Each episode starts from `$HOME_POSE`.
 - **Esc** stops.
 - Between episodes, reset the scene and press **Enter** to initiate next episode.
 
-To add to an interrupted recording, change `false` after the output folder to `true`.
+The dataset is filed under `~/franka_data/recordings/HuskyMango__$NAME/<timestamp>-record/dataset/`.
+To add to an interrupted recording, change `false` after the task to `true`; it continues the newest recording of that dataset.
 
 ## 2. Filter and convert
 
 ```bash
 python operate/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO --dry-run
 python operate/filter_noop_actions.py --source-repo-id HuskyMango/$NAME --target-repo-id $REPO
-python policy/prepare_baseline_datasets.py --source-repo-id $REPO --skip sysid \
-    --out-dir ~/franka_data/baseline_prep/real/task_filter-$NAME
-python -m policy.sail_bridge.gripper_labels ~/franka_data/baseline_prep/real/task_filter-$NAME/sail.hdf5
+python policy/prepare_baseline_datasets.py --source-repo-id $REPO --skip sysid
+PREP=$(ls -dt ~/franka_data/training/${REPO//\//__}/*-prep | head -1)   # the folder the line above created
+python -m policy.sail_bridge.gripper_labels $PREP/sail.hdf5
 ```
 
 1. **Dry run.** Prints how many frames each episode keeps.
@@ -88,7 +90,7 @@ python -m policy.sail_bridge.gripper_labels ~/franka_data/baseline_prep/real/tas
 ## 3. Send to Tillicum
 
 ```bash
-bash policy/tillicum/send_datasets.sh $TUSER ~/franka_data/baseline_prep/real/task_filter-$NAME
+bash policy/tillicum/send_datasets.sh $TUSER $PREP
 ```
 
 Sends four things to `/gpfs/scrubbed/$TUSER`: `sail.hdf5`, `bspline.hdf5`,
@@ -148,7 +150,7 @@ Once `progress.sh` says `finished` for all three, run this on the workstation:
 bash policy/tillicum/fetch_policies.sh $TUSER $REPO
 ```
 
-It copies the policies and their logs into `~/franka_data/policies/$REPO/` and
+It copies the policies and their logs into `~/franka_data/training/${REPO//\//__}/<timestamp>-tillicum/` and
 prints the newest checkpoint of each. It's helpful to note down what directory
 each policy was copied to, since theres a lot of them and may get lost easily.
 
@@ -158,7 +160,7 @@ First choose the checkpoints. These lines take the newest of each. To evaluate a
 different checkpoint, set that variable to its path.
 
 ```bash
-P=~/franka_data/policies/$REPO
+P=$(ls -dt ~/franka_data/training/${REPO//\//__}/*-tillicum | head -1)
 BASE=$(ls -td $P/diffusion/*/checkpoints/last | head -1)/pretrained_model   # ZAP's base diffusion policy
 SAIL=$(ls -t $P/sail/*/models/model_epoch_*.pth | head -1)
 BSP=$(ls -t $P/bspline/*/checkpoints/latest.ckpt | head -1)
@@ -216,7 +218,7 @@ python rollouts/residual/run_residual.py --base-policy "$BASE" --no-residual \
     --rig=single_arm_right --home-pose-name $HOME_POSE --num-episodes 20 --episode-time-s 30
 ```
 
-Each run writes its own folder, `~/franka_data/outputs/$REPO/<timestamp>-<method>/`.
+Each run writes its own folder, `~/franka_data/rollouts/${REPO//\//__}/<timestamp>-<method>/`.
 A run that stops early does not resume, so start it again.
 
 ## 7. Report and download
@@ -228,7 +230,7 @@ python viz/package_real_eval.py $REPO
 The script does four things:
 - Picks the newest run with at least 20 episodes for each of the six conditions.
 - Prints which run it took for each, with its checkpoints.
-- Writes the report folder `~/franka_data/analysis/filter-<name>_real_eval_<date>/`.
+- Writes the report folder `~/franka_data/eval/HuskyMango__filter-<name>/<timestamp>-real_eval/`.
 - Zips that folder.
 
 | in the zip | what it is |
@@ -246,7 +248,7 @@ For bowl-plate's six 20-episode runs, the script took about a minute and the zip
 was 424 MB. The last line it prints is the download command to run on your PC:
 
 ```bash
-scp franka@deepblue:/home/franka/franka_data/analysis/filter-<name>_real_eval_<date>.zip .
+scp franka@deepblue:/home/franka/franka_data/eval/HuskyMango__filter-<name>/<timestamp>-real_eval.zip .
 ```
 
 ## When something fails

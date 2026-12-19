@@ -15,11 +15,11 @@ with ours. Follow the steps in order.
         |                 -> sysid.hdf5   sail.hdf5   bspline.hdf5
    2. train        python -m policy.sail_bridge.train     sail.hdf5
                    python -m policy.bspline_bridge.train  bspline.hdf5
-        |                 -> ~/franka_data/policies/<dataset>/{sail,bspline}/<run>/
+        |                 -> ~/franka_data/training/<dataset>/<timestamp>-{sail,bspline}/
    3. roll out     ./rollouts/baselines/sail_rollout.sh      --start-server --ckpt ...
                    ./rollouts/baselines/bspline_rollout.sh   --start-server --ckpt ...
                    python rollouts/residual/run_residual.py ...   (ours)
-        |                 -> ~/franka_data/outputs/<dataset>/<timestamp>-<method>/
+        |                 -> ~/franka_data/rollouts/<dataset>/<timestamp>-<method>/
    4. compare      python viz/rollout_summary.py <dataset>
 ```
 
@@ -57,13 +57,11 @@ Record the demonstrations in **EE_POS** with the normal single-arm tooling --
 absolute poses, and a delta recording cannot be turned into one after the fact.
 
 ```bash
-python policy/prepare_baseline_datasets.py \
-    --source-repo-id pickup-bowl \
-    --out-dir ~/franka_data/baseline_prep/pickup-bowl
+python policy/prepare_baseline_datasets.py --source-repo-id pickup-bowl
 ```
 
 This reads the recording (never the arm) and writes `sysid.hdf5`, `sail.hdf5`
-and `bspline.hdf5`. The dataset id is stamped onto each file so everything
+and `bspline.hdf5` into a new run folder `~/franka_data/training/pickup-bowl/<timestamp>-prep/` (`--out-dir` picks another place). The dataset id is stamped onto each file so everything
 downstream -- checkpoints, servers, rollouts -- knows which task it belongs to
 without you retyping it.
 
@@ -98,8 +96,9 @@ lerobot-train has no EMA. `--steps` gives all three the same number of gradient
 steps, B-Spline's to within one epoch.
 
 ```bash
-python -m policy.sail_bridge.train    ~/franka_data/baseline_prep/pickup-bowl/sail.hdf5
-python -m policy.bspline_bridge.train ~/franka_data/baseline_prep/pickup-bowl/bspline.hdf5
+PREP=~/franka_data/training/pickup-bowl/<timestamp>-prep
+python -m policy.sail_bridge.train    $PREP/sail.hdf5
+python -m policy.bspline_bridge.train $PREP/bspline.hdf5
 ```
 
 SAIL's trainer first runs its two labelling passes on the file (AWE waypoints,
@@ -107,13 +106,14 @@ then precision labels; skipped when already present, `--relabel` redoes them)
 and prints the fraction of steps labelled precise per demo -- if that is near
 0% or 100%, tune `--err-threshold` before spending a training run.
 
-Checkpoints land under `~/franka_data/policies/<dataset>/` (or under the run
-directory when launched through `train_pipeline.py`):
+Each trainer makes its own run folder, `~/franka_data/training/<dataset>/<timestamp>-sail/` or `-bspline/` (or uses the run
+directory when launched through `train_pipeline.py`); the upstream trainer's own
+folders sit inside it:
 
 ```
-policies/pickup-bowl/
-  sail/<timestamp>/models/model_epoch_N.pth
-  bspline/<timestamp>/checkpoints/latest.ckpt
+training/pickup-bowl/
+  <timestamp>-sail/    manifest.json  ...  models/model_epoch_N.pth
+  <timestamp>-bspline/ manifest.json  ...  checkpoints/latest.ckpt
 ```
 
 Both trainers print the checkpoint path and the rollout command when they
@@ -163,8 +163,8 @@ finished it, resumed from its last checkpoint if not -- unless `start --retrain
 <stage>` is passed. One run is one directory:
 
 ```
-~/franka_data/pipeline/<dataset>/<timestamp>-<name>/
-  config.yaml  pipeline.json  links.md  summary.png
+~/franka_data/training/<dataset>/<timestamp>-<name>/
+  manifest.json  config.yaml  pipeline.json  links.md  summary.png
   datasets/{sysid,sail,bspline}.hdf5
   diffusion/checkpoints/last/pretrained_model      run_residual.py --base-policy
   bspline/<ts>/checkpoints/latest.ckpt             bspline_rollout.sh --ckpt
@@ -195,11 +195,11 @@ The wrapper starts both and stops the server when it exits:
 
 ```bash
 ./rollouts/baselines/sail_rollout.sh --start-server --rig=single_arm_right --num-episodes 10 --speed 1 \
-    --ckpt ~/franka_data/policies/pickup-bowl/sail/<ts>/models/model_epoch_1000.pth \
+    --ckpt ~/franka_data/training/pickup-bowl/<ts>-sail/.../models/model_epoch_1000.pth \
     --guide-config policy/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json
 
 ./rollouts/baselines/bspline_rollout.sh --start-server --rig=single_arm_right --num-episodes 10 --speed 1 \
-    --ckpt ~/franka_data/policies/pickup-bowl/bspline/<ts>/checkpoints/latest.ckpt
+    --ckpt ~/franka_data/training/pickup-bowl/<ts>-bspline/.../checkpoints/latest.ckpt
 ```
 
 `--speed 2` / `--speed 3` are the faster settings; ROLLOUT.md, "How each method
@@ -221,12 +221,12 @@ one slow episode, then the speed features one at a time.
 During an episode **right arrow = success, left arrow = failure**, timeout is a
 failure, Ctrl-C aborts the run. That verdict is the measurement.
 
-Every run writes one directory under `~/franka_data/outputs/`, grouped by the
+Every run writes one directory under `~/franka_data/rollouts/`, grouped by the
 dataset the policy was **trained** on, so all three methods for one task sit
 side by side:
 
 ```
-outputs/pickup-bowl/
+rollouts/pickup-bowl/
   20260912_143000-sail/        manifest.json  episodes.jsonl  dataset/  videos/
   20260912_151500-bspline/
   20260912_160200-multifast/
@@ -264,15 +264,15 @@ parts are that way. The short version:
 
 ```bash
 # LIBERO demos -> one SAIL file and one B-Spline file per task
-python -m rollouts.libero_sim.dataset ~/libero_data/libero_90 \
-    --out-dir ~/franka_data/baseline_prep/libero_90
+python -m rollouts.libero_sim.dataset ~/libero_data/libero_90
+PREP=~/franka_data/training/libero_90/<timestamp>-prep   # the folder it printed
 
 # one policy per task per baseline, with the unchanged trainers
-python -m rollouts.libero_sim.train ~/franka_data/baseline_prep/libero_90 \
+python -m rollouts.libero_sim.train $PREP \
     --tasks-file rollouts/libero_sim/teacher_tasks.txt --steps 100000
 
 # roll them out in sim; the sweep prints its own pooled table at the end
-python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+python -m rollouts.libero_sim.evaluate $PREP \
     --tasks-file rollouts/libero_sim/teacher_tasks.txt --num-episodes 20 \
     --save-video
 
@@ -285,7 +285,7 @@ pooled rows stay separate:
 
 ```bash
 for s in 1 2 4 8; do
-    python -m rollouts.libero_sim.evaluate ~/franka_data/baseline_prep/libero_90 \
+    python -m rollouts.libero_sim.evaluate $PREP \
         --tasks-file rollouts/libero_sim/teacher_tasks.txt --num-episodes 20 \
         --backend bspline --sweep-id "bsp_${s}x" --extra --speed-up-times "$s"
 done
@@ -354,11 +354,12 @@ succeeds.
 
 | What | Where |
 |---|---|
-| Recordings | `~/franka_data/<dataset>/` |
-| Converted HDF5s | `~/franka_data/baseline_prep/<dataset>/` |
-| Trained policies | `~/franka_data/policies/<dataset>/<method>/<run>/` |
-| A `train_pipeline.py` run (datasets, all three policies, logs, links) | `~/franka_data/pipeline/<dataset>/<timestamp>-<name>/` |
-| Rollouts | `~/franka_data/outputs/<dataset>/<timestamp>-<method>/` |
+| Recordings | `~/franka_data/recordings/<dataset>/<timestamp>-record/dataset/` |
+| Converted HDF5s | `~/franka_data/training/<dataset>/<timestamp>-prep/` |
+| Trained policies | `~/franka_data/training/<dataset>/<timestamp>-<method>/` |
+| A `train_pipeline.py` run (datasets, all three policies, logs, links) | `~/franka_data/training/<dataset>/<timestamp>-<name>/` |
+| Rollouts | `~/franka_data/rollouts/<dataset>/<timestamp>-<method>/` |
+| Any run, listed | `python -m runs list` (`runs/README.md`) |
 | Baseline venvs | `~/franka_ws/.venv-sail`, `~/franka_ws/.venv-bspline` |
 | The knobs | `config/policy.yaml`, `baselines:` block |
 
