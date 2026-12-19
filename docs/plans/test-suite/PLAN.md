@@ -1,6 +1,6 @@
 ---
 slug: test-suite
-status: approved   # planning | ready-for-review | approved | implementing | verifying | done
+status: implementing   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
