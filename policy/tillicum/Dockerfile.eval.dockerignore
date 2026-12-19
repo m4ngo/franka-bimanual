@@ -1,0 +1,17 @@
+*
+!config
+!operate
+!policy
+!rollouts
+!sysid
+**/.git
+**/__pycache__
+**/*.egg-info
+**/*.sif
+policy/sail/docs
+sysid/multi-fast/.venv
+sysid/multi-fast/data
+sysid/multi-fast/logs
+sysid/multi-fast/hydra_logs
+sysid/multi-fast/wandb
+sysid/multi-fast/outputs

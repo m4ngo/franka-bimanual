@@ -3,7 +3,7 @@
 # the key.
 #
 # Extrinsics are stored in the CALIBRATION frame — origin at the ChArUco board
-# CENTRE, on the table — verbatim as frames/camera/camera_calibration.py prints
+# CENTRE, on the table — verbatim as calibration/camera_calibration.py prints
 # them. The loader composes them with world.calib_origin_in_world to get
 # camera-in-world; that transform is the single place the board-to-world offset
 # lives, so moving the world origin never invalidates these numbers.
@@ -61,7 +61,7 @@ cameras:
     mount: world
     depth: true
     calibration:
-      source: frames/camera/cam_2_matrices.txt
+      source: calibration/cam_2_matrices.txt
       rms_reprojection_px: 0.4503
       intrinsic_matrix:
         - [953.00372061, 0.00000000, 644.18322926]
@@ -106,7 +106,7 @@ cameras:
     mount: world
     depth: true
     calibration:
-      source: frames/camera/cam_6_matrices.txt
+      source: calibration/cam_6_matrices.txt
       # +0.10 m in x vs that printout: see the note on cam_2.
       rms_reprojection_px: 0.1278
       intrinsic_matrix:
@@ -130,7 +130,7 @@ cameras:
     mount: world
     depth: true
     calibration:
-      source: frames/camera/cam_7_matrices.txt
+      source: calibration/cam_7_matrices.txt
       rms_reprojection_px: 0.2038
       intrinsic_matrix:
         - [900.40296036, 0.00000000, 631.03552031]

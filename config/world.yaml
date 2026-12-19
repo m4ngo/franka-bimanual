@@ -6,7 +6,7 @@
 #
 # Every extrinsic, point cloud, and EE pose in this codebase resolves to THIS
 # frame. Camera extrinsics stay in the calibration frame exactly as
-# frames/camera/camera_calibration.py emits them; the loader lifts them into
+# calibration/camera_calibration.py emits them; the loader lifts them into
 # world with calib_origin_in_world. That replaces the `+ 0.908` literal that
 # used to be baked into t_cam_in_world.
 #

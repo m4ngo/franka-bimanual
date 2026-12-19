@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Convert a multi-fast task-rollout file into an episode file (EPISODE_HDF5.md).
 
-    python sysid/collect_to_episodes.py multi-fast/logs/sysid_task/<run>/data.hdf5 <out.hdf5>
+    python sysid/collect_to_episodes.py sysid/multi-fast/logs/sysid_task/<run>/data.hdf5 <out.hdf5>
     python sysid/collect_to_episodes.py <run>/data.hdf5 <out.hdf5> --kind lifted
 
-`multi-fast/scripts/sysid/collect_task_rollouts.py` writes the older collect
+`sysid/multi-fast/scripts/sysid/collect_task_rollouts.py` writes the older collect
 layout: groups `traj_libero_*` (the policy acting in the LIBERO scene) and
 `traj_lifted_*` (the same action sequence replayed from `lifted_init_qpos` in
 a bare env), a normalised 7-dim OSC delta as `action`, a `skeleton` dataset,
@@ -34,12 +34,13 @@ Episodes are named `<suite>_t<task>[_lifted]_r<NN>`.
 """
 
 import argparse
-import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "multi-fast"))
+from sysid.multifast import add_to_path  # noqa: E402
+
+add_to_path()
 
 from utils.sysid import episode_hdf5  # noqa: E402
 

@@ -44,7 +44,7 @@ arms:
     default_key: r
 
 home_poses:
-  # Names resolve to home_poses/<name>.json — the single source of truth for
+  # Names resolve to config/home_poses/<name>.json — the single source of truth for
   # home configurations. No home q vectors live in Python any more.
-  dir: home_poses
+  dir: config/home_poses
   default: home_pose

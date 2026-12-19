@@ -1,0 +1,7 @@
+*
+!policy
+!rollouts
+**/.git
+**/__pycache__
+**/*.egg-info
+policy/sail/docs

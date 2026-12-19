@@ -23,8 +23,8 @@ are staged, all four conflicts resolved. `git merge --abort` returns to
 **`franka_ws` commit `a5d0d90` is mislabelled.** Its message reads
 "multi-fast: merge master into sysid-testing", but it records the multi-fast
 pointer at `21945f2` — the *pre-merge* commit — because the submodule merge was
-never committed. It also swept in `.gitmodules` and the `baselines/bspline_policy`
-/ `baselines/sail` submodules that were staged before the session. Once the
+never committed. It also swept in `.gitmodules` and the `policy/bspline_policy`
+/ `policy/sail` submodules that were staged before the session. Once the
 multi-fast merge is committed, `franka_ws` needs a *second* pointer commit; the
 message on `a5d0d90` will still be wrong about what it contained.
 
@@ -32,14 +32,14 @@ Commit order that works (the staged `reach.py` is the merge result with samplers
 still inline, so the merge commits cleanly on its own before the split):
 
 ```
-cd ~/franka_ws/multi-fast
+cd ~/franka_ws/sysid/multi-fast
 git commit                      # the merge alone, 83 files
 git add utils/envs/reach_sampling.py utils/envs/reach.py
 git commit -m "reach: split pure-numpy sampling out for the real-robot port"
 cd ~/franka_ws
-git add config/reach.yaml franka_config/ lerobot_robot_bimanual_franka/ scripts/
+git add config/reach.yaml config/franka_config/ robot/lerobot_robot_bimanual_franka/ operate/
 git commit -m "real reach: workspace geometry, RealReach env, offline harness"
-git add multi-fast && git commit -m "multi-fast: record the merged sysid-testing"
+git add sysid/multi-fast && git commit -m "multi-fast: record the merged sysid-testing"
 git submodule update --init --recursive openpi stable-baselines3
 ```
 
@@ -51,16 +51,16 @@ Uncommitted for the reach port (`franka_ws`, all new except `_loader.py`):
 
 ```
 config/reach.yaml
-franka_config/franka_config/_loader.py          (+"reach" in _SECTIONS)
-lerobot_robot_bimanual_franka/.../real_reach.py
-lerobot_robot_bimanual_franka/.../real_reach_geometry.py
-scripts/check_reach_workspace.py
-scripts/check_real_reach_offline.py
-scripts/real_reach_rollout.py
+config/franka_config/franka_config/_loader.py          (+"reach" in _SECTIONS)
+robot/lerobot_robot_bimanual_franka/.../real_reach.py
+robot/lerobot_robot_bimanual_franka/.../real_reach_geometry.py
+tests/check_reach_workspace.py
+tests/check_real_reach_offline.py
+rollouts/real_reach_rollout.py
 ```
 
 Unrelated pre-existing dirt, left alone: `config/rig.yaml`, `ee_goals.py`,
-`teleop_single_arm.py`, `sysid/lerobot_to_hdf5.py`, `baselines/*`, and in
+`teleop_single_arm.py`, `sysid/lerobot_to_hdf5.py`, `policy/*`, and in
 multi-fast `cfg/sysid/fit_controller.yaml` (population 1024 -> 512).
 
 ---
@@ -76,7 +76,7 @@ parameters nothing can apply.
 
 | file | resolution |
 |---|---|
-| `scripts/sysid/collect_task_rollouts.py` | took ours; master's two hunks are a subset |
+| `sysid/multi-fast/scripts/sysid/collect_task_rollouts.py` | took ours; master's two hunks are a subset |
 | `cfg/plant/default.yaml` | union, 18 keys |
 | `cfg/fast_default.yaml` | union of 3 hunks: kept `gain_exp_base` + `law_armature`, added master's 8 absolute-schema interpolations |
 | `utils/envs/plant_overrides.py` | took master's restructure, ported `law_armature` back |
@@ -101,7 +101,7 @@ fixed. `utils/envs/libero.py` auto-merged correctly and keeps the pinned
 Verified: all 5 plant presets compose against both `libero/fast_libero_object`
 and `reach/fast_reach`; 6/6 stub tests for the `law_armature` port.
 
-**Not verified:** `scripts/sysid/test_plant_fit.py` and `test_plant_libero.py`
+**Not verified:** `sysid/multi-fast/scripts/sysid/test_plant_fit.py` and `test_plant_libero.py`
 could not run — `robosuite` is not importable on this workstation at all
 (`robosuite.__file__` is `None`; even `robosuite.utils` is missing). Sim runs on
 the cluster. Run both there before trusting the merge.
@@ -137,7 +137,7 @@ plant.
 
 ### Files
 
-- `multi-fast/utils/envs/reach_sampling.py` — the samplers, importable without
+- `sysid/multi-fast/utils/envs/reach_sampling.py` — the samplers, importable without
   robosuite. `reach.py` re-exports every name (1566 -> 1259 lines); an AST
   comparison confirmed no top-level name was lost. The two `transform_utils`
   functions are vendored verbatim, `float32` return included, and match
@@ -147,21 +147,21 @@ plant.
   `base_policy`.
 - `real_reach_geometry.py` — bounds, derived floor, `sample_episode`.
 - `real_reach.py` — `RealReach` + `_RobotView`.
-- `scripts/check_reach_workspace.py` — offline sampler validation.
-- `scripts/check_real_reach_offline.py` — real base policy vs fake arm.
-- `scripts/real_reach_rollout.py` — the hardware driver (`--dry-run` available).
-- `scripts/plot_episodes.py` — animated HTML per episode, written by the
+- `tests/check_reach_workspace.py` — offline sampler validation.
+- `tests/check_real_reach_offline.py` — real base policy vs fake arm.
+- `rollouts/real_reach_rollout.py` — the hardware driver (`--dry-run` available).
+- `viz/plot_episodes.py` — animated HTML per episode, written by the
   rollout and re-renderable offline from a run's `episodes.hdf5`. Modelled on
-  `sysid/_viz.py`: 3D scene plus time-series panels on one slider. A
+  `viz/sysid_plot_common.py`: 3D scene plus time-series panels on one slider. A
   `sim_replay.hdf5` in the run directory is overlaid and the per-episode
   summary written to `errors.json`.
-- `lerobot_robot_bimanual_franka/reach_record.py` — the episode record, shared by
+- `robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/reach_record.py` — the episode record, shared by
   the rollout and the offline harness so both emit the same artifact (the
   episode HDF5 layout, see `EPISODE_HDF5.md`).
-- `scripts/check_reach_compare_offline.py` — the sim/real comparison against a
+- `tests/check_reach_compare_offline.py` — the sim/real comparison against a
   synthesised sim record; no robot, no robosuite.
-- `multi-fast/scripts/reach/replay_goals_in_sim.py` — the sim side. Runs in
-  `multi-fast/.venv`.
+- `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` — the sim side. Runs in
+  `sysid/multi-fast/.venv`.
 
 ---
 
@@ -285,7 +285,7 @@ but every goal `send_action` would compose, driven by the real
    verified left arm on same-table reasoning. `world.yaml` notes the old
    calibration would imply 1.028, which is *higher* and so errs safe. What is
    genuinely unverified is where in the room the arm reaches — i.e. item 2.
-4. **Dry run** — `python scripts/real_reach_rollout.py --episodes 1 --dry-run`.
+4. **Dry run** — `python rollouts/real_reach_rollout.py --episodes 1 --dry-run`.
    Connects, homes, samples, prints goals in both frames, sends nothing.
 5. **First hardware run** — `--episodes 5`, operator at the e-stop. Watch that
    the trace tracks the curve and that no `!! EE under floor` line prints.
@@ -294,7 +294,7 @@ but every goal `send_action` would compose, driven by the real
    against the commanded curve, the commanded-vs-reached gap, and the floor
    clearance over time. The file is base frame (`EPISODE_HDF5.md`); the figure
    maps it to world. Runs recorded as `results.json` are translated with
-   `scripts/results_json_to_hdf5.py`.
+   `rollouts/results_json_to_hdf5.py`.
 6. Multi-segment (section 4), then phase 3 orientation, then phase 4 trace diff.
 
 For phase 4, turn `torque.osc.cross_coupling_compensation` **off** — it is a
@@ -316,14 +316,14 @@ was actually *dispatched* (post `clip_delta`, post fudge, post
 `ActionSafetyScreen`) as `eef_goal_*` plus the raw normalised `policy_action`.
 
 ```
-python scripts/real_reach_rollout.py --episodes 5
-cd multi-fast && ./scripts/reach/replay_goals_in_sim.sh \
+python rollouts/real_reach_rollout.py --episodes 5
+cd sysid/multi-fast && ~/franka_ws/sysid/multi-fast/scripts/reach/replay_goals_in_sim.sh \
     ~/franka_data/real_reach/<ts> --episode 0 [--plant sysid_2026_08_28]
 # the comparison is rendered at the end; plot_episodes.py <run> re-renders it
 ```
 
-A residual run (`residual_wrapper/run_residual.py --residual-policy <FAST .zip> --seed S`)
-gets the closed-loop twin instead: `multi-fast/scripts/reach/rerun_policy_in_sim.py <run>`
+A residual run (`rollouts/residual/run_residual.py --residual-policy <FAST .zip> --seed S`)
+gets the closed-loop twin instead: `sysid/multi-fast/scripts/reach/rerun_policy_in_sim.py <run>`
 loads the checkpoint named in the run's `meta`, puts sim at the real start joints on
 the real curve, and runs the same policy deterministically through the sim's own
 eval wrappers. Same attempted rollout on both sides; the plant is what differs.
@@ -331,7 +331,7 @@ eval wrappers. Same attempted rollout on both sides; the plant is what differs.
 What is replayed is the **absolute OSC goal pose**, not the normalised delta.
 Both sides run EE target-pose control, so re-issuing the goal makes the
 controller input identical every step and cannot compound — the open-loop
-warning in `scripts/utils/replay_real_demo_in_sim.py` is about replaying
+warning in `sysid/multi-fast/scripts/utils/replay_real_demo_in_sim.py` is about replaying
 *deltas*. `control_delta: False` puts the commanded pose into
 `controller.goal_pos` verbatim (verified bit-exact, and the figure prints
 `REPLAY NOT FAITHFUL` if it ever is not).
@@ -389,7 +389,7 @@ above; the pre-realignment numbers were flattering by a step):
 | `sysid_2026_08_28` | **10.1 mm** | **1.80°** | step 42 (real: 41) |
 | `sysid_2026_09_02` | ~13 mm | ~3.3° | between |
 
-**Any LeRobot episode works as the real side too.** `scripts/real_trajectory_rollout.py`
+**Any LeRobot episode works as the real side too.** `rollouts/real_trajectory_rollout.py`
 converts the episode's actions offline into the absolute OSC goals they
 produced (through `replay_dataset.py::episode_goals`, i.e. the robot's own
 goal builder and screen: EE_DELTA rows are anchored on the recorded joints,
@@ -417,13 +417,13 @@ every shipped plant leaves unlimited.
 ## 8. Reproduce the checks
 
 ```
-python scripts/check_reach_workspace.py --arm right -n 20000
-python scripts/check_real_reach_offline.py -n 50
+python tests/check_reach_workspace.py --arm right -n 20000
+python tests/check_real_reach_offline.py -n 50
 python -m franka_config dump world
 ```
 
 Neither needs hardware or robosuite. The sim-side plant tests
-(`multi-fast/scripts/sysid/test_plant_fit.py`, `test_plant_libero.py`) need the
+(`sysid/multi-fast/scripts/sysid/test_plant_fit.py`, `test_plant_libero.py`) need the
 cluster.
 
 A rendered version of this plan is at `~/franka_data/real-reach-port.html` --

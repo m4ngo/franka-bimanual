@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "franka-ws"
 version = "0.1.0"
@@ -180,3 +184,8 @@ dependencies = [
 [tool.uv.sources]
 openpi-client = { path = "../openpi/packages/openpi-client", editable = true }
 lerobot = { git = "https://github.com/huggingface/lerobot.git", rev = "v0.5.1" }
+
+[tool.setuptools.packages.find]
+namespaces = false
+include = ["operate*", "calibration*", "policy*", "rollouts*", "sysid*", "viz*"]
+exclude = ["policy.sail*", "policy.bspline_policy*", "sysid.multi-fast*"]

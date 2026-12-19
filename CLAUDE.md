@@ -37,7 +37,7 @@ to **CPUs 0-1**. The server is only an RPyC → shared-memory proxy; it spawns o
 core takes the fewest device interrupts. That child owns the **1 kHz torque
 control loop** (libfranka `readOnce`/`writeOnce`) and the OSC law; the
 workstation pushes goals at policy rate over RPyC. Deploy with
-`scripts/deploy_nuc_server.sh <mario|luigi>`. The franky/net_franky
+`operate/deploy_nuc_server.sh <mario|luigi>`. The franky/net_franky
 `start_control.sh` is superseded — franky has no torque interface.
 
 **Three placement rules keep the loop real-time**, all found the hard way by
@@ -71,7 +71,7 @@ which way a joint turns, so each joint carries two gains (14 numbers) selected b
 the sign of the *commanded torque* — not of `dq`, which would cancel the friction
 holding a still arm. Both vectors equal is exactly the old symmetric behaviour;
 measure the split with
-`scripts/measure_joint_friction.py --directional --gravity-flip-joint 3`. Each is a
+`operate/measure_joint_friction.py --directional --gravity-flip-joint 3`. Each is a
 no-op at its sim-parity value, and both robot configs read them through
 `default_factory`, so the yaml is the only place any of them is written down.
 Everything under `torque:` is the *control law*, defined by the sim; do not
@@ -89,10 +89,10 @@ fc.arm("right").robot_ip
 fc.robot_base_in_world("left")      # Pose: p_world = R @ p_base + t
 fc.camera("cam_2").calibration.cam_in_world
 fc.control("torque.osc.default_kp")
-fc.home_q(key="r")                  # from home_poses/<default>.json
+fc.home_q(key="r")                  # from config/home_poses/<default>.json
 ```
 
-Shell scripts use the same loader via `scripts/_config.sh` (`cfg`, `cfg_arm`,
+Shell scripts use the same loader via `operate/_config.sh` (`cfg`, `cfg_arm`,
 `cfg_rig`, `cfg_cameras`) so the two can never drift.
 
 Hard rules:
@@ -108,7 +108,7 @@ Hard rules:
   are stored in the calibration frame — origin at the board **centre** — and
   lifted by `world.calib_origin_in_world`, which is the single place the
   board-to-world offset lives. Never bake an offset into an extrinsic.
-- **Home configurations live only in `home_poses/*.json`.** No home `q` vector
+- **Home configurations live only in `config/home_poses/*.json`.** No home `q` vector
   belongs in Python.
 - Robot/teleop/camera dataclass fields get their defaults from YAML via
   `default_factory`, so every existing `--robot.*` / `--teleop.*` CLI override
@@ -123,10 +123,10 @@ Hard rules:
 
 The NUC env is numpy + pylibfranka only — `franka_config` is not installed
 there, and a YAML parse plus a directory search has no business in the process
-that owns the 1 kHz loop. So `scripts/deploy_nuc_server.sh` resolves
+that owns the 1 kHz loop. So `operate/deploy_nuc_server.sh` resolves
 `control.yaml`'s `torque:` block on the workstation and writes it next to the
 server as `nuc_control_config.py`.
-[torque_config.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/torque_config.py)
+[torque_config.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/torque_config.py)
 is what both sides read it through: `franka_config` when importable, that
 generated file otherwise, and a hard error if neither — never a baked-in
 default, because a silently stale gain is the failure this indirection exists
@@ -137,25 +137,30 @@ script.** The workstation copy is not what runs the loop.
 
 ## Package layout
 
-The repo is **six editable packages** in a flat layout plus a `scripts/`
-directory:
+The repo is **six editable packages** (`franka_config` plus the five `lerobot_*`
+projects under `robot/`) and the repo root, which is installed too so
+`rollouts`, `policy`, `viz`, `sysid` and the rest import as packages. Everything
+else is grouped by purpose:
 
 ```
 franka_ws/
 ├── config/                           # YAML: the environment's single source of truth
-├── franka_config/                    # loader + typed accessors for config/ (import this)
-├── lerobot_robot_bimanual_franka/    # follower: two FR3 arms + grippers + 6 cameras
-├── lerobot_teleoperator_gello/       # leader: joint-mode and EE-mode GELLOs
-├── lerobot_teleoperator_spacemouse/  # leader: 3Dconnexion SpaceMice (EE only)
-├── lerobot_camera_arv/               # Aravis GigE cameras (Basler BFS)
-├── lerobot_camera_framos/            # FRAMOS D415e via FRAMOS librealsense2
-├── scripts/                          # bash wrappers around lerobot-* CLIs
-├── tests/                            # full-stack equivalence tests vs robosuite
-├── sysid/                            # gain/friction identification against sim references
-├── residual_wrapper/                 # residual policy runner on top of the follower
-├── baselines/                        # SAIL / B-Spline comparison: converters, trainers, rollout bridges
-├── home_poses/                       # named home configurations (JSON)
-└── frames/                           # per-camera reference snapshots + calibration
+│   ├── franka_config/                # loader + typed accessors for config/ (import this)
+│   └── home_poses                    # config/home_poses/*.json: named home configurations
+├── robot/
+│   ├── lerobot_robot_bimanual_franka/    # follower: two FR3 arms + grippers + 6 cameras
+│   ├── lerobot_teleoperator_gello/       # leader: joint-mode and EE-mode GELLOs
+│   ├── lerobot_teleoperator_spacemouse/  # leader: 3Dconnexion SpaceMice (EE only)
+│   ├── lerobot_camera_arv/               # Aravis GigE cameras (Basler BFS)
+│   └── lerobot_camera_framos/            # FRAMOS D415e via FRAMOS librealsense2
+├── operate/                          # rig operation: teleop, record, replay, bring-up, NUC deploy
+├── calibration/                      # camera calibration code and per-camera matrices
+├── policy/                           # shared diffusion recipe, SAIL / B-Spline training and serving, and policy/pipelines/*.yaml run recipes
+├── rollouts/                         # real rollouts: rollouts/baselines/, rollouts/residual/, rollouts/libero_sim/, replay
+├── sysid/                            # gain/friction identification; sysid/multi-fast is the sim (submodule)
+├── viz/                              # plots, reports, episode and rollout viewers
+├── tests/                            # full-stack equivalence tests vs robosuite, offline checks
+└── docs/
 ```
 
 Each package self-registers with LeRobot's config registries via
@@ -164,15 +169,15 @@ Each package self-registers with LeRobot's config registries via
 `--robot.type=bimanual_franka` / `--teleop.type=bimanual_gello` strings on the
 CLI resolve to classes here.
 
-Setup commands live in [scripts/local_module_check.sh](scripts/local_module_check.sh)
+Setup commands live in [operate/local_module_check.sh](operate/local_module_check.sh)
 — it installs the six packages with `uv pip install --no-deps -e ... -C
-editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-built
+editable_mode=compat` (`config/franka_config` first, then the repo root) plus the non-PyPI deps (FRAMOS-built
 `pyrealsense2` from `~/librealsense2/wrappers/python/`, `net_franky`,
 `PyGObject<3.52`, `pyspacemouse`, `dynamixel-sdk`).
 
 ## Robot stack — `lerobot_robot_bimanual_franka`
 
-- [bimanual_franka.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py)
+- [bimanual_franka.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py)
   — the `Robot` subclass. Holds a `MultiRobotWrapper`, two grippers, six
   cameras, and an `ActionSafetyScreen`. `get_observation()` reads cameras in a
   thread pool while batch-querying both arms' kinematic state in parallel;
@@ -189,19 +194,19 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
   step: a delta computed against one pose and applied to a re-read one moves the
   goal by however far the arm travelled in between, cutting effective damping to
   `kd - kp·Δt`.
-- [franka_process.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py)
+- [franka_process.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py)
   — the RPyC client. Ships *goals*, not per-tick commands: `send_osc_goal`,
   `send_joint_goal` and `send_joint_velocity` are non-blocking pushes, and
   `get_kinematic_state` is a non-blocking read of whatever the server last
   published. **Tuples, not lists** on the wire — brine encodes immutable values;
   lists cross as netrefs that cost a round-trip per element and spam
   `AttributeError` when numpy probes `__array__`.
-- [pylibfranka_server.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py)
+- [pylibfranka_server.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py)
   — runs **on the NUC**, not here. The RPyC face of the stack: it owns no robot
   connection, only the shm channel and the control child's lifetime. The service
   **must** keep its `SlaveService` base or `FrankaGripper`'s
   `rpyc.classic.connect` breaks.
-- [pylibfranka_control.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py)
+- [pylibfranka_control.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py)
   — runs **on the NUC**, one process per arm. **Read the docstring before
   editing.** Owns the `ActiveControlBase` and the RT loop, recomputing tau from
   the held goal. Constraints encoded there: libfranka matrices are column-major
@@ -213,35 +218,35 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
   anywhere in the stack, so nothing else may be added to that path; and
   recoverable errors (reflex, `communication_constraints_violation`, UDP timeout)
   re-arm torque control holding the pose the arm actually ended up in.
-- [pylibfranka_shm.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py)
+- [pylibfranka_shm.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py)
   — the goal/state block the two share, with a seqlock so neither ever blocks the
   other. Only the creator may unlink it: Python's `resource_tracker` otherwise
   destroys the segment when *any* attached process exits, so a restarting control
   child would take the server's channel down with it.
-- [osc_torque_controller.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py)
+- [osc_torque_controller.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py)
   — robosuite's `OperationalSpaceController` ported 1:1 in
   `impedance_mode="variable"`. Deployed to the NUC alongside the server, so it
   stays numpy-only with no *unguarded* package-relative imports — the one import
   it has (`torque_config`) uses the same relative/flat try-except the other NUC
-  modules use. Verify changes with `scripts/osc_check/check_osc_parity.py`, which diffs it
+  modules use. Verify changes with `tests/check_osc_parity.py`, which diffs it
   against robosuite's real modules. `lambda_rcond` is pinned at 0.0 there and in
   `tests/test_osc_stack.py`'s `make_session`, for the same reason
   `_SIM_PARITY_KNOBS` exists — robosuite has no conditioning term, so a nonzero
   default would report it as a controller regression on every case.
-- [ee_goals.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/ee_goals.py)
+- [ee_goals.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/ee_goals.py)
   — the **workstation** half of osc.py: `set_goal`. `OSCGoalBuilder` composes each
   arm's goal pose and holds the latched `goal_ori`; `osc_torque_controller` is the
   NUC half. Split out so the port can be diffed against osc.py in one sitting
   rather than read out of the middle of `bimanual_franka`.
-- [homing.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/homing.py)
+- [homing.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/homing.py)
   — `home()`'s per-joint speed budget and the ramp that respects it. The budget is
   a closed-form result about the joint-impedance gains
   (`tau_fraction · tau_limit / (kd · (1 + lead_margin))`), and it is **read**, not
   re-derived, by the test that asserts it. Joints 5–7 bind at 0.35 rad/s.
-- [torque_config.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/torque_config.py)
+- [torque_config.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/torque_config.py)
   — resolves `control.yaml`'s `torque:` block on either side of the RPyC link.
   See "Getting config onto the NUC" above.
-- [rig_config.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/rig_config.py)
+- [rig_config.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/rig_config.py)
   — the bridge from `config/rig.yaml` profiles to concrete camera configs and
   per-arm connection fields. Keeps `franka_config` free of LeRobot imports.
 - `BimanualFranka._last_osc_goal` / `_last_osc_anchor` are **read-only
@@ -252,8 +257,8 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
   in the control path reads them back. `last_ee_wrench` is the same kind of
   diagnostic: libfranka's `O_F_ext_hat_K` per arm from the latest state read,
   which the real rollouts record as the end-effector force
-  (`baselines/ROLLOUT.md`, "End-effector force").
-- [safety.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/safety.py)
+  (`rollouts/baselines/ROLLOUT.md`, "End-effector force").
+- [safety.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/safety.py)
   — `ActionSafetyScreen.clamp_lead` (EE_POS only) pulls an absolute goal back to
   within `ee_pos_lead` of the measured pose; then `shape_goal`
   raises an OSC goal along world-up until the EE collision sphere's lowest point
@@ -274,7 +279,7 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
     with an operator present.
   - Bimanual arm-repel is **not yet implemented** (noted in the module
     docstring).
-- [wsg.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/wsg.py)
+- [wsg.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/wsg.py)
   — Schunk WSG (GCL protocol) gripper driver. One socket, two threads
   (reader + sender) coordinated by a `Condition`. Designed so `move()` only
   hits the wire when the target actually changes (coalesced by
@@ -282,7 +287,7 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
   motion plans from carpet-bombing the gripper, which is what makes it feel
   laggy. Blocking ops (`HOME`/`GRIP`/`RELEASE`) use a token-matched
   `_Waiter` queue. `bye()` is called on `close()` to avoid latching FAST STOP.
-- [franka_gripper.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_gripper.py)
+- [franka_gripper.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_gripper.py)
   — the native Franka Hand, over its own RPyC port. Selected automatically when
   an arm's gripper IP equals its robot IP.
 
@@ -302,7 +307,7 @@ editable_mode=compat` (`franka_config` first) plus the non-PyPI deps (FRAMOS-bui
   Clip **then** fudge: the other order lets `clip_delta` eat the fudge.
 
 Goal composition — the whole of the `set_goal` half — is in
-[ee_goals.py](lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/ee_goals.py),
+[ee_goals.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/ee_goals.py),
 so it can be read against osc.py without the camera plumbing in between.
 `OSCGoalBuilder` holds the one piece of state osc.py is also stateful about:
 `goal_ori`, latched across steps and rewritten **only** when the commanded
@@ -310,7 +315,7 @@ rotation delta is nonzero. That asymmetry with `goal_pos` (rebuilt every step) i
 what holds the EE's orientation while it translates.
 
 The `kp`/`kd` action entries use the sim's exponential remap, matching
-`multi-fast/utils/envs/libero.py`: `kp = default_kp·base^a_kp` clipped to
+`sysid/multi-fast/utils/envs/libero.py`: `kp = default_kp·base^a_kp` clipped to
 `kp_limits`, `damping_ratio = default·base^a_kd` clipped to
 `damping_ratio_limits`, `kd = 2√kp·ratio`.
 
@@ -358,21 +363,21 @@ expects. The convention: every bimanual teleop is a thin shell over two
 single-arm instances; per-arm calibrations live in `{id}_left.json` /
 `{id}_right.json` under the `calibration_dir`.
 
-- **Joint-mode GELLO** ([gello.py](lerobot_teleoperator_gello/lerobot_teleoperator_gello/gello.py))
+- **Joint-mode GELLO** ([gello.py](robot/lerobot_teleoperator_gello/lerobot_teleoperator_gello/gello.py))
   reads 8 Dynamixel motors per arm (7 joints + gripper) over `DynamixelMotorsBus`
   at 57.6 kbps. `_process_action` normalises raw counts to radians using the
   calibration offsets, then to `[0, 1]` for the gripper. An async reader
   thread keeps `latest_action` fresh with EMA smoothing (alpha defaults 0.99).
   Joint signs and `calibration_position` live in `GelloLeaderFields` —
   hardware-specific defaults from `config/teleop.yaml`.
-- **EE-mode GELLO** ([gello_ee.py](lerobot_teleoperator_gello/lerobot_teleoperator_gello/gello_ee.py))
+- **EE-mode GELLO** ([gello_ee.py](robot/lerobot_teleoperator_gello/lerobot_teleoperator_gello/gello_ee.py))
   subclasses `Gello` and runs the joint reading through
-  [franka_fk.py](lerobot_teleoperator_gello/lerobot_teleoperator_gello/franka_fk.py)
+  [franka_fk.py](robot/lerobot_teleoperator_gello/lerobot_teleoperator_gello/franka_fk.py)
   (modified-DH Craig convention) to emit absolute EE poses. Output keys are
   `{x, y, z, qx, qy, qz, qw, gripper}`. `BimanualGelloEE.seed_from_robot()`
   is a bring-up helper that logs the FK output against the robot's actual EE
   state for sanity-checking before teleop starts.
-- **SpaceMouse** ([spacemouse.py](lerobot_teleoperator_spacemouse/lerobot_teleoperator_spacemouse/spacemouse.py))
+- **SpaceMouse** ([spacemouse.py](robot/lerobot_teleoperator_spacemouse/lerobot_teleoperator_spacemouse/spacemouse.py))
   integrates twist into an absolute EE pose; the device output is read in a
   drain-loop because pyspacemouse processes one HID report per `read()` and
   the device emits separate reports per channel at ~100 Hz — without draining,
@@ -396,7 +401,7 @@ single-arm instances; per-arm calibrations live in `{id}_left.json` /
 
 ## Camera stack
 
-- **ARV** ([arv.py](lerobot_camera_arv/lerobot_camera_arv/arv.py)) — Aravis GigE
+- **ARV** ([arv.py](robot/lerobot_camera_arv/lerobot_camera_arv/arv.py)) — Aravis GigE
   for Basler BFS. Captures at 8× the configured output resolution
   (`DOWNSCALE_FACTOR = 8`) and software-downsamples with `INTER_AREA` to avoid
   on-camera ROI cropping. **Frame-drain pattern**: Aravis buffers form a FIFO,
@@ -404,7 +409,7 @@ single-arm instances; per-arm calibrations live in `{id}_left.json` /
   (recycling the older one back to the camera) so we always decode the freshest
   image. The same pattern is needed for FRAMOS — RealSense's
   `wait_for_frames()` does the equivalent internally.
-- **FRAMOS** ([framos.py](lerobot_camera_framos/lerobot_camera_framos/framos.py))
+- **FRAMOS** ([framos.py](robot/lerobot_camera_framos/lerobot_camera_framos/framos.py))
   — D415e (RealSense over GigE) via the FRAMOS-built `pyrealsense2`. RGB+depth
   share one IP on different GVSP channels. The D415e only supports stream
   FPS in `{6, 15, 30, 60, 90}`; `_snap_stream_fps` rounds whatever LeRobot
@@ -430,69 +435,69 @@ Both camera modules guard the heavy import with `try/except` in `__init__.py`
 so config-only consumers can import the configs without pulling in Aravis or
 librealsense2. **That guard also swallows a genuine syntax error in
 `framos.py`** and leaves a stale `.pyc` importable — if the FRAMOS camera
-silently stops existing, run `python -m compileall lerobot_camera_framos`
+silently stops existing, run `python -m compileall robot/lerobot_camera_framos`
 before believing the import.
 
 ## Scripts
 
 Bash wrappers around the LeRobot CLIs. All scripts assume the venv is active and
-read hosts/ports/rates from `config/` via `scripts/_config.sh`. `ENTRYPOINTS.md`
+read hosts/ports/rates from `config/` via `operate/_config.sh`. `ENTRYPOINTS.md`
 groups every real/sim record, replay and compare entry point by purpose.
 
 | Script | What it does | Mode |
 |---|---|---|
-| `teleop.sh` | Bimanual GELLO joint-mode teleop | `JOINT_POS` |
-| `gello_ee_teleop.sh` | Bimanual GELLO EE-mode teleop (FR3 FK on leader) | `EE_POS` |
-| `spacemouse_teleop.sh` | Bimanual SpaceMouse EE-mode teleop | `EE_POS` |
-| `single_arm_teleop.sh <mode>` | Single-arm teleop, all four leader/mode pairings | per mode |
-| `teleop_single_arm.py <mode>` | The driver behind it; owns the `MODES` table | per mode |
-| `record_data.sh <repo_id> <n_eps> <task> <out_dir> <resume>` | Record GELLO joint teleop dataset → HuggingFace | joint |
-| `ee_record_data.sh <repo_id> <n_eps> <task> <out_dir> <resume>` | Record GELLO EE teleop dataset | EE |
-| `replay.sh <repo_id> <episode>` | Replay one episode of a recorded dataset | joint |
-| `replay_dataset.py --mode delta\|ee_pose` | Re-record a whole dataset on the arm; `ee_pose` relabels EE_DELTA actions to the absolute OSC goals they produce (an EE_POS source is screened and replayed as is), `delta` replays deltas as recorded (optionally magnitude-bounded) and refuses an EE_POS source | EE |
-| `filter_noop_actions.py --source-repo-id <ds> --target-repo-id <id>` | Copy a recording without its no-op frames; `delta` drops a frame whose delta is below threshold, `ee_pose` one whose target pose did not change from the previous frame (mode classified by reach, `--dry-run` reports counts without decoding video) | — |
-| `train.sh <repo_id> <policy_repo> <bs> <steps> <policy_type> <resume> <config>` | Train a policy with wandb logging, upload to HF | — |
-| `training/lerobot_train_recipe.py <lerobot-train flags>` | lerobot-train for the diffusion base policy on the recipe SAIL and B-Spline share (`baselines/diffusion_recipe.py`): the recipe's flags ahead of the caller's, the crop from the image size, B-Spline's EMA, whose weights are what `pretrained_model/` holds, and the baselines' robot state: `observation.state` becomes EE pose + gripper through a saved preprocessor step (`ee_state.JointStateToEEPose`), so rollouts convert the same way. `training/train_diffusion*.sh`, `train_pipeline.py` and the tillicum job all run it | — |
-| `rollout_policy.sh <repo_id> <n_eps> <policy_repo> <out_dir>` | Roll out a policy and log trajectories | EE |
-| `home_pose.py` | Save / drive named home configurations (`home_poses/*.json`) | joint |
-| `openpi_client_franka.py` | Single-arm OpenPI inference client; DROID-style joint-velocity observations to a remote websocket policy | joint |
-| `deploy_nuc_server.sh <mario\|luigi>` | Resolve `torque:` config, copy the torque server + controller to a NUC, restart under `chrt -f 80` | — |
-| `real_reach_rollout.py` | Run the reach task on one arm under the analytic base policy; writes `episodes.hdf5` (see `EPISODE_HDF5.md`) + per-episode HTML | EE_DELTA |
-| `real_trajectory_rollout.py --repo-id <ds> --episode N\|--all` | One LeRobot episode, or every episode into one `episodes.hdf5`, as the real side of a sim diff or a fit input; EE_DELTA and EE_POS recordings alike (classified by reach); `--source dataset` (no arm, the recording itself) or `--source arm` (re-run today, EE_POS) | EE_POS |
-| `plot_episodes.py` | Animated HTML for a reach run or a dataset trajectory; a `sim_replay.hdf5` beside it is overlaid and `errors.json` written | — |
-| `plot_dataset_coverage.py <file.hdf5>` | Coverage figure for one episode file: every EE path and orientation overlaid, each joint's span against the FR3 range, and joint angles over time | — |
-| `results_json_to_hdf5.py` | Translate a legacy `results.json` / `sim_episode_*.json` run into `episodes.hdf5` / `sim_replay.hdf5` | — |
-| `../multi-fast/utils/sysid/episode_hdf5.py <file>` | Describe and validate an episode HDF5 (the one layout every trajectory is stored in) | — |
-| `check_reach_compare_offline.py` | The sim/real comparison against a synthesised sim record; no robot, no robosuite | — |
-| `../multi-fast/scripts/reach/replay_goals_in_sim.py` | Replay a recorded real episode in robosuite into `sim_replay.hdf5`: the real goals re-issued open loop (runs in `multi-fast/.venv`) | — |
-| `../multi-fast/scripts/reach/rerun_policy_in_sim.py` | Re-run a `run_residual.py` reach episode in sim with the same FAST checkpoint, start joints and curve, closed loop, into `sim_replay.hdf5`; `plot_episodes.py` then compares | — |
-| `osc_check/check_osc_parity.py` | Diff `osc_torque_controller` against robosuite's real `osc.py` / `control_utils.py` | — |
-| `osc_check/check_osc_e2e.py` | Same, but through the whole `send_action` → server path | — |
-| `osc_check/check_osc_axes.py` | Move the arm one OSC axis at a time; reports commanded-vs-measured | EE |
-| `../sysid/tune.py` | Match real to a sim reference: sweep gains/fudges/`friction_kc`, scored on per-step task response | EE |
-| `../sysid/lerobot_to_hdf5.py` | Convert a recorded EE_POS LeRobot dataset into the `ee_pose` HDF5 multi-fast's `fit_sim_controller` fits against | — |
-| `../sysid/merge_episodes.py <out> <files...>` | Join episode files into one fit dataset, with renames and the `_train` / `_validate` split | — |
-| `setup_baseline_envs.sh` | Build `.venv-sail` / `.venv-bspline`, the baselines' own interpreters | — |
-| `prepare_baseline_datasets.py` | One EE_POS recording → sysid / SAIL / B-Spline HDF5s | — |
-| `train_pipeline.py start <pipelines/*.yaml>` | Convert a recording and train all three policies (diffusion base, B-Spline, SAIL) on one shared recipe (`baselines/diffusion_recipe.py`) from one yaml, detached, into one run directory; each stage reuses, or resumes from the checkpoint of, an earlier run's same training unless `--retrain <stage>`; `status` (shows a failed stage's error line) / `summary` / `stop` / `retry <stage>` (resumes from the stage's last checkpoint; an OOM beside the other trainings is retried on its own automatically) | — |
-| `../baselines/{sail,bspline}_bridge/train.py` | Train a baseline on its HDF5 in its own venv (`python -m baselines.sail_bridge.train`) | — |
-| `../baselines/tillicum/send_datasets.sh <user> <task_* folder>` | Send one task to Tillicum's scrubbed space: `sail.hdf5`, `bspline.hdf5`, the filtered recording stamped in them, and the diffusion job's code, on one password + Duo. `TRAIN_AND_EVAL.md` is the whole record → train → evaluate loop | — |
-| `../baselines/tillicum/fetch_policies.sh <user> <repo_id>` | Bring the trained ZAP base, SAIL and B-Spline policies and their logs back; prints the newest checkpoint of each | — |
-| `sail_rollout.sh` | Roll a trained SAIL policy out at `--speed N` with the paper's hardware executor (rows due in time, a fitted spline tracked in pose and velocity, EAG); starts its policy server in `.venv-sail`. Both rollouts home to where the training demonstrations started | EE_POS |
-| `bspline_rollout.sh` | Roll a trained B-Spline policy out with upstream's spline loop at `--speed N`; starts its server in `.venv-bspline` | EE_POS |
-| `check_policy_server.py <sail\|bspline>` | Handshake + one synthetic inference against a running policy server; the preflight for a new checkpoint | — |
-| `check_baseline_rollout_offline.py` | Both baseline loops against a fake arm and fake policy servers, plus the servers' request handling under a stubbed robomimic | — |
-| `check_residual_executor_offline.py` | `run_residual.py`'s EE_POS-base executor against `reach_residual.py`'s own functions and a fake arm: chunk-relative targets, FAST's composition, one-step deltas, the delta-checkpoint refusal, `--rtc`'s timing | — |
-| `check_rtc_sampler.py --ckpt <pretrained_model> --dataset <run>/dataset` | A diffusion base's real-time-chunking sampler on its real checkpoint, without the arm: parity with the stock sampler, whether guidance (`--rtc-beta`) pulls a chunk toward the previous one, and the timing that sets `--rtc-delay` | — |
-| `rollout_summary.py <task>` | Compare every method's rollouts recorded under one task | — |
-| `package_real_eval.py <repo_id>` | The real comparison as one folder and zip: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP (any checkpoints), their charts, stats, per-episode 3D pages and labelled clips | — |
-| `check_spacemouse.py` | Print raw SpaceMouse channels and the base-frame delta they become | — |
-| `check_franka_gripper.py --arm <left\|right>` | Open/close one Franka Hand from the terminal and time each command; `--stack` goes through `FrankaGripper.move()` as `send_action` does, `--bench` runs a fixed timing sequence, `--watch` adds when the fingers actually moved | — |
-| `measure_joint_friction.py` | Per-joint Coulomb/viscous friction; sets `torque.friction.coulomb_nm` | joint |
-| `local_module_check.sh` | Editable-install + uninstall recipe for all six packages | — |
+| `operate/teleop.sh` | Bimanual GELLO joint-mode teleop | `JOINT_POS` |
+| `operate/gello_ee_teleop.sh` | Bimanual GELLO EE-mode teleop (FR3 FK on leader) | `EE_POS` |
+| `operate/spacemouse_teleop.sh` | Bimanual SpaceMouse EE-mode teleop | `EE_POS` |
+| `operate/single_arm_teleop.sh <mode>` | Single-arm teleop, all four leader/mode pairings | per mode |
+| `operate/teleop_single_arm.py <mode>` | The driver behind it; owns the `MODES` table | per mode |
+| `operate/record_data.sh <repo_id> <n_eps> <task> <out_dir> <resume>` | Record GELLO joint teleop dataset → HuggingFace | joint |
+| `operate/ee_record_data.sh <repo_id> <n_eps> <task> <out_dir> <resume>` | Record GELLO EE teleop dataset | EE |
+| `operate/replay.sh <repo_id> <episode>` | Replay one episode of a recorded dataset | joint |
+| `rollouts/replay_dataset.py --mode delta\|ee_pose` | Re-record a whole dataset on the arm; `ee_pose` relabels EE_DELTA actions to the absolute OSC goals they produce (an EE_POS source is screened and replayed as is), `delta` replays deltas as recorded (optionally magnitude-bounded) and refuses an EE_POS source | EE |
+| `operate/filter_noop_actions.py --source-repo-id <ds> --target-repo-id <id>` | Copy a recording without its no-op frames; `delta` drops a frame whose delta is below threshold, `ee_pose` one whose target pose did not change from the previous frame (mode classified by reach, `--dry-run` reports counts without decoding video) | — |
+| `policy/training/train.sh <repo_id> <policy_repo> <bs> <steps> <policy_type> <resume> <config>` | Train a policy with wandb logging, upload to HF | — |
+| `policy/training/lerobot_train_recipe.py <lerobot-train flags>` | lerobot-train for the diffusion base policy on the recipe SAIL and B-Spline share (`policy/diffusion_recipe.py`): the recipe's flags ahead of the caller's, the crop from the image size, B-Spline's EMA, whose weights are what `pretrained_model/` holds, and the baselines' robot state: `observation.state` becomes EE pose + gripper through a saved preprocessor step (`ee_state.JointStateToEEPose`), so rollouts convert the same way. `training/train_diffusion*.sh`, `train_pipeline.py` and the tillicum job all run it | — |
+| `operate/rollout_policy.sh <repo_id> <n_eps> <policy_repo> <out_dir>` | Roll out a policy and log trajectories | EE |
+| `operate/home_pose.py` | Save / drive named home configurations (`config/home_poses/*.json`) | joint |
+| `rollouts/openpi_client_franka.py` | Single-arm OpenPI inference client; DROID-style joint-velocity observations to a remote websocket policy | joint |
+| `operate/deploy_nuc_server.sh <mario\|luigi>` | Resolve `torque:` config, copy the torque server + controller to a NUC, restart under `chrt -f 80` | — |
+| `rollouts/real_reach_rollout.py` | Run the reach task on one arm under the analytic base policy; writes `episodes.hdf5` (see `EPISODE_HDF5.md`) + per-episode HTML | EE_DELTA |
+| `rollouts/real_trajectory_rollout.py --repo-id <ds> --episode N\|--all` | One LeRobot episode, or every episode into one `episodes.hdf5`, as the real side of a sim diff or a fit input; EE_DELTA and EE_POS recordings alike (classified by reach); `--source dataset` (no arm, the recording itself) or `--source arm` (re-run today, EE_POS) | EE_POS |
+| `viz/plot_episodes.py` | Animated HTML for a reach run or a dataset trajectory; a `sim_replay.hdf5` beside it is overlaid and `errors.json` written | — |
+| `viz/plot_dataset_coverage.py <file.hdf5>` | Coverage figure for one episode file: every EE path and orientation overlaid, each joint's span against the FR3 range, and joint angles over time | — |
+| `rollouts/results_json_to_hdf5.py` | Translate a legacy `results.json` / `sim_episode_*.json` run into `episodes.hdf5` / `sim_replay.hdf5` | — |
+| `sysid/multi-fast/utils/sysid/episode_hdf5.py <file>` | Describe and validate an episode HDF5 (the one layout every trajectory is stored in) | — |
+| `tests/check_reach_compare_offline.py` | The sim/real comparison against a synthesised sim record; no robot, no robosuite | — |
+| `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` | Replay a recorded real episode in robosuite into `sim_replay.hdf5`: the real goals re-issued open loop (runs in `sysid/multi-fast/.venv`) | — |
+| `sysid/multi-fast/scripts/reach/rerun_policy_in_sim.py` | Re-run a `run_residual.py` reach episode in sim with the same FAST checkpoint, start joints and curve, closed loop, into `sim_replay.hdf5`; `plot_episodes.py` then compares | — |
+| `tests/check_osc_parity.py` | Diff `osc_torque_controller` against robosuite's real `osc.py` / `control_utils.py` | — |
+| `tests/check_osc_e2e.py` | Same, but through the whole `send_action` → server path | — |
+| `operate/check_osc_axes.py` | Move the arm one OSC axis at a time; reports commanded-vs-measured | EE |
+| `sysid/tune.py` | Match real to a sim reference: sweep gains/fudges/`friction_kc`, scored on per-step task response | EE |
+| `sysid/lerobot_to_hdf5.py` | Convert a recorded EE_POS LeRobot dataset into the `ee_pose` HDF5 multi-fast's `fit_sim_controller` fits against | — |
+| `sysid/merge_episodes.py <out> <files...>` | Join episode files into one fit dataset, with renames and the `_train` / `_validate` split | — |
+| `policy/setup_baseline_envs.sh` | Build `.venv-sail` / `.venv-bspline`, the baselines' own interpreters | — |
+| `policy/prepare_baseline_datasets.py` | One EE_POS recording → sysid / SAIL / B-Spline HDF5s | — |
+| `policy/train_pipeline.py start <policy/pipelines/*.yaml>` | Convert a recording and train all three policies (diffusion base, B-Spline, SAIL) on one shared recipe (`policy/diffusion_recipe.py`) from one yaml, detached, into one run directory; each stage reuses, or resumes from the checkpoint of, an earlier run's same training unless `--retrain <stage>`; `status` (shows a failed stage's error line) / `summary` / `stop` / `retry <stage>` (resumes from the stage's last checkpoint; an OOM beside the other trainings is retried on its own automatically) | — |
+| `policy/{sail,bspline}_bridge/train.py` | Train a baseline on its HDF5 in its own venv (`python -m policy.sail_bridge.train`) | — |
+| `policy/tillicum/send_datasets.sh <user> <task_* folder>` | Send one task to Tillicum's scrubbed space: `sail.hdf5`, `bspline.hdf5`, the filtered recording stamped in them, and the diffusion job's code, on one password + Duo. `TRAIN_AND_EVAL.md` is the whole record → train → evaluate loop | — |
+| `policy/tillicum/fetch_policies.sh <user> <repo_id>` | Bring the trained ZAP base, SAIL and B-Spline policies and their logs back; prints the newest checkpoint of each | — |
+| `rollouts/baselines/sail_rollout.sh` | Roll a trained SAIL policy out at `--speed N` with the paper's hardware executor (rows due in time, a fitted spline tracked in pose and velocity, EAG); starts its policy server in `.venv-sail`. Both rollouts home to where the training demonstrations started | EE_POS |
+| `rollouts/baselines/bspline_rollout.sh` | Roll a trained B-Spline policy out with upstream's spline loop at `--speed N`; starts its server in `.venv-bspline` | EE_POS |
+| `policy/check_policy_server.py <sail\|bspline>` | Handshake + one synthetic inference against a running policy server; the preflight for a new checkpoint | — |
+| `tests/check_baseline_rollout_offline.py` | Both baseline loops against a fake arm and fake policy servers, plus the servers' request handling under a stubbed robomimic | — |
+| `tests/check_residual_executor_offline.py` | `run_residual.py`'s EE_POS-base executor against `reach_residual.py`'s own functions and a fake arm: chunk-relative targets, FAST's composition, one-step deltas, the delta-checkpoint refusal, `--rtc`'s timing | — |
+| `policy/check_rtc_sampler.py --ckpt <pretrained_model> --dataset <run>/dataset` | A diffusion base's real-time-chunking sampler on its real checkpoint, without the arm: parity with the stock sampler, whether guidance (`--rtc-beta`) pulls a chunk toward the previous one, and the timing that sets `--rtc-delay` | — |
+| `viz/rollout_summary.py <task>` | Compare every method's rollouts recorded under one task | — |
+| `viz/package_real_eval.py <repo_id>` | The real comparison as one folder and zip: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP (any checkpoints), their charts, stats, per-episode 3D pages and labelled clips | — |
+| `operate/check_spacemouse.py` | Print raw SpaceMouse channels and the base-frame delta they become | — |
+| `operate/check_franka_gripper.py --arm <left\|right>` | Open/close one Franka Hand from the terminal and time each command; `--stack` goes through `FrankaGripper.move()` as `send_action` does, `--bench` runs a fixed timing sequence, `--watch` adds when the fingers actually moved | — |
+| `operate/measure_joint_friction.py` | Per-joint Coulomb/viscous friction; sets `torque.friction.coulomb_nm` | joint |
+| `operate/local_module_check.sh` | Editable-install + uninstall recipe for all six packages | — |
 
 **The leader and the control mode are one decision, not two.**
-`scripts/teleop_single_arm.py`'s `MODES` table is the only place they are paired:
+`operate/teleop_single_arm.py`'s `MODES` table is the only place they are paired:
 
 | mode | leader | robot | action units |
 |---|---|---|---|
@@ -616,20 +621,20 @@ connects cleanly and then does nothing.
   run, and `<method>` is one of `sail`, `bspline`, `multifast`. Grouping by the
   training dataset rather than by method is what makes the comparison readable:
   every method that learned from one task's demonstrations lands side by side,
-  and `scripts/rollout_summary.py <task>` prints them as a table. The id is
+  and `viz/rollout_summary.py <task>` prints them as a table. The id is
   carried end-to-end -- the converters stamp it onto the HDF5
   (`--source-repo-id`), the policy servers report it in the `meta` handshake,
   and the rollout files itself under it -- because LeRobot's own `meta/info.json`
   does not record a repo id and the resolved path drops the org prefix. Trained
   policies mirror it: `~/franka_data/policies/<train-dataset>/<method>/<run>/`.
-  See [baselines/ROLLOUT.md](baselines/ROLLOUT.md). A `scripts/train_pipeline.py`
+  See [rollouts/baselines/ROLLOUT.md](rollouts/baselines/ROLLOUT.md). A `policy/train_pipeline.py`
   run instead keeps its converted datasets, all three policies, logs and wandb
   links together under `~/franka_data/pipeline/<train-dataset>/<timestamp>-<name>/`,
-  driven by a `pipelines/*.yaml`; the rollout scripts take `--ckpt` paths, so
+  driven by a `policy/pipelines/*.yaml`; the rollout scripts take `--ckpt` paths, so
   either layout rolls out the same way.
 - **The baselines run in their own interpreters, never in `.venv`.** SAIL and
-  B-Spline conflict with each other and with lerobot; `scripts/setup_baseline_envs.sh`
-  builds `.venv-sail` / `.venv-bspline` and `baselines/interpreters.py` is the
+  B-Spline conflict with each other and with lerobot; `policy/setup_baseline_envs.sh`
+  builds `.venv-sail` / `.venv-bspline` and `policy/interpreters.py` is the
   one place anything resolves them. The upstream conda recipes are not used:
   both pin a torch with no kernels for the RTX 5090. Nothing is edited inside
   either submodule -- generated training configs live under `~/franka_data`.
@@ -731,13 +736,13 @@ For code-level debugging:
   NUC runs its own copy of `control.yaml`'s `torque:` block.
 - `EE force not recorded` at the start of a real rollout → that NUC's server
   predates the published wrench (it sends a 49-float state bundle, not 55).
-  Re-run `scripts/deploy_nuc_server.sh` for it.
+  Re-run `operate/deploy_nuc_server.sh` for it.
 - `RuntimeError: Cannot resolve the torque block` on the NUC → the deploy did
   not write `nuc_control_config.py`. Re-run the deploy script; it fails the
   import check rather than letting the arm run on a stale gain.
 - **`set_tuning` fails with a numpy broadcast error naming (14,) and (7,)** →
   the NUC predates the directional friction assist. Re-run
-  `scripts/deploy_nuc_server.sh <mario|luigi>`. `set_tuning` **raises** rather
+  `operate/deploy_nuc_server.sh <mario|luigi>`. `set_tuning` **raises** rather
   than warning, unlike every other call in `RobotDriver`: goal pushes are
   per-tick and best-effort, but this one is session configuration, and server
   sessions outlive their client — a swallowed failure leaves the arm on an
@@ -746,7 +751,7 @@ For code-level debugging:
   before touching math: `robot_base_in_world` maps base → world directly.
   `python -m franka_config dump world` shows what the stack actually sees.
 - `ModuleNotFoundError: franka_config` → run
-  `uv pip install --no-deps -e ~/franka_ws/franka_config -C editable_mode=compat`,
+  `uv pip install --no-deps -e ~/franka_ws/config/franka_config -C editable_mode=compat`,
   or set `FRANKA_CONFIG_DIR`.
 - Gripper closes then refuses to open → a MOVE that ends with the axis blocked
   (i.e. any grasp) faults the WSG, which then rejects the next MOVE. `move()` is
@@ -759,4 +764,4 @@ For code-level debugging:
   something opened a second hand connection. The hand allows one, a new one cuts
   off the old, and the next command on the old one kills the gripper server with
   SIGPIPE and nothing in `~/gripper_server.log`. Re-run `deploy_nuc_server.sh`.
-  `scripts/check_franka_gripper.py` opens its own connection, so stop robot scripts first.
+  `operate/check_franka_gripper.py` opens its own connection, so stop robot scripts first.

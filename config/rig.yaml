@@ -42,7 +42,7 @@ profiles:
     control_mode: EE_DELTA
 
   openpi_single_arm:
-    # scripts/openpi_client_franka.py — DROID-style joint-velocity client.
+    # rollouts/openpi_client_franka.py — DROID-style joint-velocity client.
     arms:
       r: left
     cameras: [cam_2, cam_5]

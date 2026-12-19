@@ -13,7 +13,7 @@ base dp's stats → train ZAP on Tillicum → evaluate ZAP → report with chart
 **The same recipe as on the arm.** All three methods train on the same demos with
 the same network, optimizer, learning-rate schedule, EMA (a running average of
 the weights, which is what inference loads) and batch size, all from
-`baselines/diffusion_recipe.py`. Only what each policy reads and predicts
+`policy/diffusion_recipe.py`. Only what each policy reads and predicts
 differs. One thing is not the same: the step budget is 100k steps in sim and 200k
 on the arm. To match the arm, use `--steps 200000 --name recipe-200k` in step 3;
 training then takes twice as long.
@@ -31,10 +31,10 @@ report's charts use the names above. A *task index* is a task's position in its
 suite in LIBERO's own order, 0-9; everything for task 3 of libero_goal is filed
 under `libero_goal_default/task_3`.
 
-How each step works is in [baselines/LIBERO_SIM.md](baselines/LIBERO_SIM.md).
+How each step works is in [rollouts/libero_sim/LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md).
 An earlier version of this comparison re-recorded the demos on the fitted
 `sysid_2026_09_16` plant first; that route is in LIBERO_SIM.md's
-[The matched comparison](baselines/LIBERO_SIM.md#the-matched-comparison).
+[The matched comparison](rollouts/libero_sim/LIBERO_SIM.md#the-matched-comparison).
 
 ## Status (2026-11-03)
 
@@ -71,7 +71,7 @@ cd ~/franka_ws && source .venv/bin/activate
 TUSER=[YOUR TILLICUM USERNAME GOES HERE]   # your Tillicum (UW NetID) username
 export TILLICUM_USER=$TUSER
 SUITES="libero_10 libero_goal libero_spatial"
-PLANT=default                              # multi-fast/cfg/plant/<name>.yaml; names every dataset
+PLANT=default                              # sysid/multi-fast/cfg/plant/<name>.yaml; names every dataset
 RUN=default                                # prefix of this evaluation's sweep ids; pick a new one to evaluate again
 
 # The task indices step 1 converted for a suite.
@@ -80,10 +80,10 @@ tasks_of() { ls -d ~/franka_data/baseline_prep/${1}_$PLANT/task_* | sed 's/.*tas
 base_of() { echo "$(ls -td ~/franka_data/policies/${1}_$PLANT/task_$2/diffusion/*/checkpoints/last | head -1)/pretrained_model"; }
 # Serve one base dp checkpoint on port 5557 and return once it answers. dp_down stops it.
 dp_up() {
-    ~/franka_ws/.venv/bin/python ~/franka_ws/baselines/dp_bridge/policy_server.py --port 5557 \
+    ~/franka_ws/.venv/bin/python ~/franka_ws/policy/dp_bridge/policy_server.py --port 5557 \
         --ckpt-path "$1" > ~/franka_data/dp_server.log 2>&1 &
     DP_PID=$!
-    ~/franka_ws/.venv/bin/python ~/franka_ws/scripts/_wait_policy_server.py dp 5557 300
+    ~/franka_ws/.venv/bin/python ~/franka_ws/policy/_wait_policy_server.py dp 5557 300
 }
 dp_down() { kill $DP_PID; wait $DP_PID 2>/dev/null; }
 ```
@@ -107,28 +107,28 @@ checkpoint, which is why step 6 starts and stops it for each task.
                                                 sail, bspline, dp (base dp) or multifast (base dp + ZAP)
   analysis/libero_default_<run>_<date>/         the report: charts, tables, videos, and its .zip
 ~/.cache/huggingface/lerobot/<suite>_default/task_<i>/   base dp's training data (a LeRobot dataset)
-~/franka_ws/multi-fast/
+~/franka_ws/sysid/multi-fast/
   cfg/base_stats/libero/dp_recipe/default/<suite>/task_<i>.yaml   base dp's success rate and episode length, plus _references.npz
   logs/distill/<student>/                       ZAP students, fetched from Tillicum
 
 Tillicum, /gpfs/scrubbed/<user>/
   tillicum/      the job scripts             franka_src/   the code the diffusion jobs run
   containers/    the images                  franka_home/  mirrors ~ above (franka_data/, .cache/)
-  multi-fast/    ZAP's code: logs/fast/ teachers, data/distill/ their rollouts, logs/distill/ students
+  sysid/multi-fast/    ZAP's code: logs/fast/ teachers, data/distill/ their rollouts, logs/distill/ students
 ```
 
 ## First time only
 
 1. **Images on the workstation.** Rebuild and push the baselines image whenever
-   the training code in `baselines/` has changed since its last push, and build
+   the training code in `policy/` has changed since its last push, and build
    the image that runs base dp inside a Slurm job once:
    ```bash
    cd ~/franka_ws
    TAG=$(git describe --always --dirty)
-   docker build -f baselines/tillicum/Dockerfile -t atsai06/franka-baselines:$TAG .
+   docker build -f policy/tillicum/Dockerfile -t atsai06/franka-baselines:$TAG .
    docker tag atsai06/franka-baselines:$TAG atsai06/franka-baselines:latest
    docker push atsai06/franka-baselines:$TAG && docker push atsai06/franka-baselines:latest
-   docker build -f baselines/tillicum/Dockerfile.dp -t atsai06/lerobot-dp-server:v0.5.1 baselines/tillicum
+   docker build -f policy/tillicum/Dockerfile.dp -t atsai06/lerobot-dp-server:v0.5.1 policy/tillicum
    docker push atsai06/lerobot-dp-server:v0.5.1
    ```
 2. **Pull them on a Tillicum compute node**, not the login node:
@@ -143,9 +143,9 @@ Tillicum, /gpfs/scrubbed/<user>/
    exit
    ```
 3. **multi-fast on Tillicum under your own account**, for step 6. Follow
-   [multi-fast/scripts/cluster/README.md](multi-fast/scripts/cluster/README.md)
+   [sysid/multi-fast/scripts/cluster/README.md](sysid/multi-fast/scripts/cluster/README.md)
    steps 2 and 3 (the container and your folders), with two differences.
-   `bash baselines/tillicum/sync.sh multifast` (on the workstation) replaces its
+   `bash policy/tillicum/sync.sh multifast` (on the workstation) replaces its
    `git clone`. And step 4's `sed` goes over every job script:
    `sed -i "s#/gpfs/scrubbed/ecai0608#/gpfs/scrubbed/$USER#g" scripts/cluster/*_tillicum.slurm`.
 
@@ -156,14 +156,14 @@ for S in $SUITES; do
   python - $S <<'EOF' 2>/dev/null | grep '^[0-9]' |
 import sys
 from pathlib import Path
-from baselines.libero_bridge.sim_env import resolve_task
+from rollouts.libero_sim.sim_env import resolve_task
 for f in sorted(Path.home().glob(f"libero_data/{sys.argv[1]}/{sys.argv[1]}_relabeled/*_demo.hdf5")):
     print(resolve_task(sys.argv[1], f.stem), f)
 EOF
   while read -r I f; do
     out=~/franka_data/baseline_prep/${S}_$PLANT/task_$I
-    python -m baselines.libero_bridge.dataset "$f" --suite $S --out-dir $out --source-repo-id ${S}_$PLANT/task_$I
-    python -m baselines.sail_bridge.gripper_labels $out/sail.hdf5
+    python -m rollouts.libero_sim.dataset "$f" --suite $S --out-dir $out --source-repo-id ${S}_$PLANT/task_$I
+    python -m policy.sail_bridge.gripper_labels $out/sail.hdf5
   done
 done
 ```
@@ -188,11 +188,11 @@ evaluation refuses a base whose environment it cannot confirm.
 ## 2. Send to Tillicum (workstation)
 
 ```bash
-bash baselines/tillicum/sync.sh code
+bash policy/tillicum/sync.sh code
 for S in $SUITES; do
   for I in $(tasks_of $S); do
-    bash baselines/tillicum/sync.sh sim ~/franka_data/baseline_prep/${S}_$PLANT/task_$I
-    bash baselines/tillicum/sync.sh lerobot ${S}_$PLANT/task_$I
+    bash policy/tillicum/sync.sh sim ~/franka_data/baseline_prep/${S}_$PLANT/task_$I
+    bash policy/tillicum/sync.sh lerobot ${S}_$PLANT/task_$I
   done
 done
 ```
@@ -259,7 +259,7 @@ Once `progress.sh` says `finished` for every job:
 
 ```bash
 for S in $SUITES; do
-  for I in $(tasks_of $S); do bash baselines/tillicum/sync.sh fetch ${S}_$PLANT/task_$I; done
+  for I in $(tasks_of $S); do bash policy/tillicum/sync.sh fetch ${S}_$PLANT/task_$I; done
 done
 ```
 
@@ -280,13 +280,13 @@ for S in $SUITES; do
   P=~/franka_data/baseline_prep/${S}_$PLANT; port=5560
   for g in "300 0.5 050" "1000 1.0 100" "2000 0.75 075" "3000 0.5 050"; do
     set -- $g; id=${RUN}_sail_kp$1_d$3
-    python -m baselines.libero_bridge.evaluate $P --backend sail --num-episodes 50 --save-video --resume \
+    python -m rollouts.libero_sim.evaluate $P --backend sail --num-episodes 50 --save-video --resume \
         --sweep-id $id --log-dir $P/rollout_logs_$id \
         --extra --port $((port++)) --osc-kp $1 --osc-damping-ratio $2 > $P/eval_$id.log 2>&1 &
   done
   for x in 1 2 4; do
     id=${RUN}_bsp_${x}x
-    python -m baselines.libero_bridge.evaluate $P --backend bspline --num-episodes 50 --save-video --resume \
+    python -m rollouts.libero_sim.evaluate $P --backend bspline --num-episodes 50 --save-video --resume \
         --sweep-id $id --log-dir $P/rollout_logs_$id \
         --extra --port $((port++)) --speed-up-times $x > $P/eval_$id.log 2>&1 &
   done
@@ -301,7 +301,7 @@ done
 
 ```bash
 for S in $SUITES; do for I in $(tasks_of $S); do
-  ./scripts/libero_rollout.sh --backend dp --start-server --port 5567 --ckpt "$(base_of $S $I)" \
+  ./rollouts/libero_sim/libero_rollout.sh --backend dp --start-server --port 5567 --ckpt "$(base_of $S $I)" \
       --suite $S --task $I --num-episodes 50 --save-video --sweep-id ${RUN}_dp
 done; done
 ```
@@ -319,20 +319,20 @@ stronger gripper (speed 0.05, 40 N).
 and episode length, and 20 of its successful paths as references, for every task.
 
 ```bash
-cd ~/franka_ws/multi-fast
+cd ~/franka_ws/sysid/multi-fast
 for S in $SUITES; do for I in $(tasks_of $S); do
   export DP_BASE_CKPT=$(base_of $S $I)
   dp_up "$DP_BASE_CKPT" || { dp_down; continue; }
   UV_NO_SYNC=1 ARM_FILTER=dp_recipe TASKS=${S}_$I EXTRA_OVERRIDES="plant=$PLANT" \
-      OUT_DIR=logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT bash scripts/libero/eval_action_space_sweep.sh "" 50 10
-  .venv/bin/python scripts/libero/sweep_to_base_stats.py logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT
+      OUT_DIR=logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT bash ~/franka_ws/sysid/multi-fast/scripts/libero/eval_action_space_sweep.sh "" 50 10
+  .venv/bin/python ~/franka_ws/sysid/multi-fast/scripts/libero/sweep_to_base_stats.py logs/action_space_sweep/dp_recipe_${S}_${I}_$PLANT
   [ -f cfg/base_stats/libero/dp_recipe/$PLANT/$S/task_$I.yaml ] && \
-      UV_NO_SYNC=1 MUJOCO_GL=egl bash scripts/utils/precompute_references.sh ${S}_dp libero.task_id=$I plant=$PLANT
+      UV_NO_SYNC=1 MUJOCO_GL=egl bash ~/franka_ws/sysid/multi-fast/scripts/utils/precompute_references.sh ${S}_dp libero.task_id=$I plant=$PLANT
   dp_down
 done; done
 grep -H avg_success_rate cfg/base_stats/libero/dp_recipe/$PLANT/libero_*/task_*.yaml
 cd ~/franka_ws
-bash baselines/tillicum/sync.sh multifast       # the code and these stats, for the Tillicum jobs
+bash policy/tillicum/sync.sh multifast       # the code and these stats, for the Tillicum jobs
 ```
 
 A task where base dp never succeeds gets no stats file and no teacher; ZAP is still
@@ -420,22 +420,22 @@ done
 printed, then evaluate each suite with its newest student:
 
 ```bash
-for id in <the three ids>; do bash baselines/tillicum/sync.sh student $id; done
+for id in <the three ids>; do bash policy/tillicum/sync.sh student $id; done
 declare -A STUDENT
 for S in $SUITES; do
-  STUDENT[$S]=$(grep -l "teacher_set: dp_recipe_${S}_default" multi-fast/logs/distill/*/run_cfg.yaml \
+  STUDENT[$S]=$(grep -l "teacher_set: dp_recipe_${S}_default" sysid/multi-fast/logs/distill/*/run_cfg.yaml \
       | xargs -r ls -t | head -1 | cut -d/ -f4)
   echo "$S: ${STUDENT[$S]}"                      # each suite must print an id
 done
-cd ~/franka_ws/multi-fast
+cd ~/franka_ws/sysid/multi-fast
 for S in $SUITES; do for I in $(tasks_of $S); do
   export DP_BASE_CKPT=$(base_of $S $I)
   dp_up "$DP_BASE_CKPT" || { dp_down; continue; }
-  UV_NO_SYNC=1 MUJOCO_GL=egl bash scripts/distill/eval.sh ${S}_dp libero.task_id=$I plant=$PLANT \
+  UV_NO_SYNC=1 MUJOCO_GL=egl bash ~/franka_ws/sysid/multi-fast/scripts/distill/eval.sh ${S}_dp libero.task_id=$I plant=$PLANT \
       libero.comparison_env=true n_eval=50 env.n_envs=10 student.id=${STUDENT[$S]}
   dp_down
-  (cd ~/franka_ws && python -m baselines.libero_bridge.import_eval_distill \
-      multi-fast/logs/distill/${STUDENT[$S]}/${S}_$I/comparison.json --sweep-id ${RUN}_zap)
+  (cd ~/franka_ws && python -m rollouts.libero_sim.import_eval_distill \
+      sysid/multi-fast/logs/distill/${STUDENT[$S]}/${S}_$I/comparison.json --sweep-id ${RUN}_zap)
 done; done
 cd ~/franka_ws
 ```
@@ -451,8 +451,8 @@ a video of each env's first episode, under the student's folder.
 OUT=~/franka_data/analysis/libero_${PLANT}_${RUN}_$(date +%Y%m%d)
 SWEEPS=$(for g in kp300_d050 kp1000_d100 kp2000_d075 kp3000_d050; do echo ${RUN}_sail_$g; done; \
          echo ${RUN}_bsp_1x ${RUN}_bsp_2x ${RUN}_bsp_4x ${RUN}_dp ${RUN}_zap)
-./scripts/collect_rollout_report.sh $OUT $SWEEPS
-for S in $SUITES; do python scripts/rollout_summary.py ${S}_$PLANT > $OUT/$S.runs.txt; done
+./viz/collect_rollout_report.sh $OUT $SWEEPS
+for S in $SUITES; do python viz/rollout_summary.py ${S}_$PLANT > $OUT/$S.runs.txt; done
 (cd $(dirname $OUT) && zip -qr $(basename $OUT).zip $(basename $OUT))
 echo "scp franka@deepblue:$OUT.zip ."
 ```
@@ -480,15 +480,15 @@ wrist sensor; about 5 N at rest is the gripper's own weight.
 | step 1: `... exists; delete it to convert over it` | that task's LeRobot dataset was converted already. Delete `~/.cache/huggingface/lerobot/<suite>_default/task_<i>` or add `--skip lerobot`, then re-run the gripper labels, since `sail.hdf5` was rewritten |
 | step 3: `expected [7 joints, gripper] states, got width 9` | `--ee-state=as-recorded` is missing from the diffusion job |
 | step 3, submit: `no .../franka_src/...` | step 2's `sync.sh code` has not run |
-| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](baselines/LIBERO_SIM.md#training-on-tillicum) |
+| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md#training-on-tillicum) |
 | `the policy's demos were recorded in ..., but this rollout runs in ...` | `--plant` names a plant other than the one the policy's demos came from |
 | `no reply from the dp policy server`, or `dp_up` returns without `ready` | the server did not start; read `~/franka_data/dp_server.log` |
 | `dp_server.log`: `Address already in use` | a server from an earlier loop is still up: `kill $DP_PID`, or `ss -ltnp \| grep 5557` for its pid |
 | `lerobot_dp base: the server holds ..., not base_policy.checkpoint=...` | `DP_BASE_CKPT` and the server name different checkpoints |
 | `lerobot_dp base: ... recorded in a different environment` | `plant=` names another plant, a gripper override differs from the demos', or the LeRobot dataset was deleted |
 | step 6a writes no stats for a task | base dp never succeeded on it; it gets no teacher. If step 5's base dp succeeds on the same task, see the next row |
-| step 6a scores base dp near 0% with high wrist force, while step 5 scores it well | the run started with LIBERO's half-closed gripper instead of settling with it open, as every demo did. The `_dp` overrides in `multi-fast/scripts/task_config.sh` pass `++settle_steps=10` since 2026-11-06; an older multi-fast on Tillicum needs `sync.sh multifast` |
-| step 6a after retraining base dp prints `[have]` and `have ...` | the earlier base dp's eval and stats are still there. Delete `multi-fast/logs/action_space_sweep/dp_recipe_<suite>_<i>_default/` and add `--force` to `sweep_to_base_stats.py` |
+| step 6a scores base dp near 0% with high wrist force, while step 5 scores it well | the run started with LIBERO's half-closed gripper instead of settling with it open, as every demo did. The `_dp` overrides in `sysid/multi-fast/scripts/task_config.sh` pass `++settle_steps=10` since 2026-11-06; an older multi-fast on Tillicum needs `sync.sh multifast` |
+| step 6a after retraining base dp prints `[have]` and `have ...` | the earlier base dp's eval and stats are still there. Delete `sysid/multi-fast/logs/action_space_sweep/dp_recipe_<suite>_<i>_default/` and add `--force` to `sweep_to_base_stats.py` |
 | `No base stats at cfg/base_stats/libero/dp_recipe/...` | step 6a has not run for this task, or its stats did not reach Tillicum (`sync.sh multifast`) |
 | `traj_deviation_lambda > 0 requires ... references` | step 6a's `precompute_references.sh` |
 | a Slurm job: `no .../lerobot-dp-server.sif` | first-time step 2 |

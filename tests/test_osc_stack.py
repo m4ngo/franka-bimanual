@@ -34,9 +34,10 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_REPO = Path(__file__).resolve().parent.parent
-_RS = str(_REPO / "multi-fast" / "robosuite" / "robosuite")
-sys.path.insert(0, str(_REPO))
+from sysid.multifast import MULTIFAST_DIR
+
+_REPO = Path(__file__).resolve().parents[1]
+_RS = str(MULTIFAST_DIR / "robosuite" / "robosuite")
 
 
 # --------------------------------------------------------------------------
@@ -467,7 +468,7 @@ def _sim_controller_block():
     in the controller block itself.
     """
     import re
-    root = _REPO / "multi-fast" / "cfg"
+    root = MULTIFAST_DIR / "cfg"
     cfg, plant = root / "fast_default.yaml", root / "plant" / "default.yaml"
     if not (cfg.exists() and plant.exists()):
         return None
@@ -1034,7 +1035,7 @@ def test_every_hardware_knob_is_pinned():
 def test_ee_delta_goal_survives_a_round_trip_through_an_ee_pos_action():
     """An EE_DELTA goal, written as an EE_POS action, must command that same goal.
 
-    This is what scripts/replay_dataset.py --mode ee_pose relies on to relabel a
+    This is what rollouts/replay_dataset.py --mode ee_pose relies on to relabel a
     delta dataset without changing what reaches the NUC. Two links have to hold:
     the EE_POS path must pass an absolute pose through untouched (it normalises
     the quaternion and adds a zero residual, both no-ops), and the FK the relabel
@@ -1664,8 +1665,7 @@ def test_directional_friction_estimator_and_its_confound():
     """
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "_mjf", str(Path(__file__).resolve().parent.parent
-                    / "scripts" / "measure_joint_friction.py"))
+        "_mjf", str(_REPO / "operate" / "measure_joint_friction.py"))
     mjf = importlib.util.module_from_spec(spec)
     sys.modules["_mjf"] = mjf
     spec.loader.exec_module(mjf)

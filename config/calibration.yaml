@@ -1,4 +1,4 @@
-# ChArUco board specs and IO layout for frames/camera/camera_calibration.py.
+# ChArUco board specs and IO layout for calibration/camera_calibration.py.
 # Editing the board here is enough; the script reads it at startup and writes
 # results back into cameras.yaml via `--write-config`.
 
@@ -62,7 +62,7 @@ fit:
 
 paths:
   # Relative to the repo root; {cam} is substituted with the camera id.
-  root: frames/camera
+  root: calibration
   intrinsics_glob: "{root}/{cam}/calibrate/*.png"
   extrinsics_glob: "{root}/{cam}/extrinsics/*.png"
   undistort_glob: "{root}/{cam}/chessboard.png"

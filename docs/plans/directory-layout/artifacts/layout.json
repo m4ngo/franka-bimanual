@@ -1,0 +1,10 @@
+{"form":"layers","explanation":"The proposed top level, one band per folder, with what moves into it. The Dockerfile, README, CLAUDE.md, pyproject.toml and the top-level notes stay at the top; the open question is the operate band.","layers":[
+{"label":"robot/","detail":"The five lerobot packages: follower, GELLO, SpaceMouse, ARV and FRAMOS cameras"},
+{"label":"operate/  (the open question)","detail":"Teleop, record, replay, homing, NUC deploy and kill, bring-up, gripper and SpaceMouse checks, friction measurement, _config.sh, the install recipe"},
+{"label":"config/","detail":"The YAML files, home_poses/, and the franka_config package that reads them"},
+{"label":"calibration/","detail":"frames/camera and the camera calibration and capture scripts"},
+{"label":"policy/","detail":"The shared diffusion recipe, training scripts, train_pipeline, dataset prep, baseline venv setup, pipelines/, the SAIL and B-Spline training and policy servers and submodules, the Tillicum cluster files"},
+{"label":"rollouts/","detail":"residual/ (now residual_wrapper), baselines/ (SAIL, B-Spline, LIBERO rollout loops and shared rollout code), real reach and trajectory rollouts, dataset replay"},
+{"label":"sysid/","detail":"The current sysid tools, their outputs and specs, and the multi-fast submodule"},
+{"label":"viz/","detail":"Every plot, report and episode-page script, including the residual, sysid and rollout plotting modules"},
+{"label":"tests/","detail":"The current tests plus the offline checks from scripts/, unchanged (part 3 regroups them)"}]}

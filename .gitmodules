@@ -1,9 +1,9 @@
 [submodule "multi-fast"]
-	path = multi-fast
+	path = sysid/multi-fast
 	url = https://github.com/ecai-uw/multi-fast
 [submodule "baselines/sail"]
-	path = baselines/sail
+	path = policy/sail
 	url = https://github.com/nadunRanawaka1/SAIL
 [submodule "baselines/bspline_policy"]
-	path = baselines/bspline_policy
+	path = policy/bspline_policy
 	url = https://github.com/B-spline-policy/bspline-policy
