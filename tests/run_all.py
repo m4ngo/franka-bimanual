@@ -95,6 +95,9 @@ REGISTRY = [
     Entry("control", "check_osc_e2e.py", SUBMODULE + ROBOT_PKG),
     Entry("calibration", "test_camera_calibration_math.py", mod("cv2", "numpy", "scipy", "yaml")),
     Entry("policy", "test_policy_helpers.py"),
+    Entry("policy", "test_policy_common.py", SUBMODULE + ROBOT_PKG + mod("h5py")),
+    Entry("rollouts", "test_force_log.py", mod("numpy")),
+    Entry("rollouts", "test_sail_schedule.py", mod("numpy", "scipy")),
     Entry("rollouts", "check_reach_workspace.py", ROBOT_PKG, args=["--arm", "right", "-n", "20000"]),
     Entry("rollouts", "check_real_reach_offline.py", SUBMODULE + ROBOT_PKG + mod("h5py"),
           args=["-n", "20", "--out", "{tmp}"]),
@@ -113,10 +116,12 @@ REGISTRY = [
     Entry("sysid", "test_excite_panda.py",
           SUBMODULE + mod("numpy", "yaml", "cv2", "h5py", "tqdm", "plotly", "scipy")),
     Entry("sysid", "test_panda_traj.py", mod("numpy")),
+    Entry("sysid", "test_leading_trim.py", SUBMODULE + ROBOT_PKG + mod("h5py")),
     Entry("viz", "check_reach_compare_offline.py",
           SUBMODULE + ROBOT_PKG + mod("plotly", "h5py"), args=["{tmp}"],
           after="rollouts/check_real_reach_offline"),
     Entry("viz", "test_rollout_summary.py", mod("numpy", "cv2")),
+    Entry("viz", "test_sysid_plot_common.py", mod("numpy", "scipy", "plotly", "yaml")),
 ]
 
 
