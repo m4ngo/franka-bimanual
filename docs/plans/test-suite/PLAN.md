@@ -1,6 +1,6 @@
 ---
 slug: test-suite
-status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
+status: approved   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -46,6 +46,24 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 
 Read `IDEA.md` first, then `MAP.md` and `docs/maps/tests-and-checks.md` (inventory, needs and every path reference, with line numbers checked at `a31905e`).
 
+```mermaid
+flowchart TD
+  A[python tests/run_all.py] --> B[Read registry: layer, file, args, needs]
+  B --> C{Unregistered test_/check_ file<br/>in tests/*_tests/?}
+  C -- yes --> F1[FAIL: not registered]
+  B --> D[Probe needs in a child<br/>with the same PYTHONPATH]
+  D --> E{All needs met?}
+  E -- no --> S[SKIP with first missing need]
+  E -- yes --> R[Run check as its own process]
+  R --> X{Exit code 0<br/>within timeout?}
+  X -- yes --> P[PASS]
+  X -- no --> F2[FAIL + last 40 lines]
+  P --> Z[Summary: passed / failed / skipped<br/>exit 1 on any FAIL]
+  F1 --> Z
+  F2 --> Z
+  S --> Z
+```
+
 ### S1. The layout
 
 Every check that needs no arm, NUC, camera, HID device, running policy server or GPU checkpoint moves into one folder per layer under `tests/` with `git mv` (history kept). Content changes in moved files are limited to path fixes (S3).
@@ -88,7 +106,7 @@ Each new file is a plain script like the existing `test_*.py`: `def test_*()` fu
 
 - `tests/config_tests/test_config.py` (needs `yaml`, `numpy`, `scipy`; no lerobot): `quat_wxyz_to_xyzw` agrees with scipy on several rotations and `fc.quat_wxyz_to_xyzw` -> scipy -> back is the identity; `Pose` mapping follows `p_parent = R @ p_child + t` for `robot_base_in_world` (a point's world coordinates computed by hand match); every `config/*.yaml` loads through `franka_config` without error; every `config/home_poses/*.json` gives 7 joints inside the FR3 joint limits from config; `fc.control_fps() == 20`; every `rig.yaml` profile names arms and cameras that exist in `arms.yaml` and `cameras.yaml`.
 - `tests/calibration_tests/test_camera_calibration_math.py` (needs `cv2`, `numpy`, `scipy`, `yaml`; the module reads `franka_config` at import): `rotmat_to_quaternion` / `quaternion_to_rotmat` round trip on random rotations; `average_rotations` of copies of one rotation returns it; `axis_remap_matrix` results are proper rotations (orthonormal, det +1).
-- `tests/policy_tests/test_policy_helpers.py` (needs whatever those modules import, listed by the worker): `train_common.crop_size` on a few image sizes; `interpreters.python_for(<backend>)` with that backend's env var set (the first element of its `BACKENDS` entry, set for the test and restored after) returns `[<that value>]`, and an unknown backend raises `ValueError` (no other branch is tested: the others depend on what is installed); `diffusion_recipe.fingerprint()` returns the same dict on two calls, contains every public uppercase module constant, and changes when one such constant is temporarily changed on the module (restored after).
+- `tests/policy_tests/test_policy_helpers.py` (needs whatever those modules import, listed by the worker): `train_common.crop_size` on a few image sizes; `interpreters.python_for(<backend>)` with that backend's env var set (the first element of its `BACKENDS` entry, set for the test and restored after) returns `[<that value>]`, and an unknown backend raises `ValueError` (no other branch is tested: the others depend on what is installed); `diffusion_recipe.fingerprint()` returns the same dict on two calls and changes when one such constant is temporarily changed on the module (restored after).
 - `tests/sysid_tests/test_identify_bias.py`, `test_identify_payload.py`, `test_excite_panda.py`: each imports the module's `selftest()` and exits 0 only if it reports success (needs: whatever the module imports; `identify_*` need `lerobot`).
 - `tests/sysid_tests/test_panda_traj.py` (numpy): `build_chirp_trajectory` on a short time grid with small amplitudes returns `x_des`, `dx_des`, `quat_des` with one row per time step, all finite, unit-norm `quat_des`, and `x_des` at time 0 equal to `x_anchor` within 1e-9 if the code's envelope starts at zero offset (read the code; drop that one assertion if it does not); `ramp_out_envelope(t, r)` with `0 < r < t[-1]` is 1 at `t[0]` and 0 at `t[-1]` and never outside [0, 1], and with `r <= 0` is all ones.
 - `tests/viz_tests/test_rollout_summary.py` (needs `numpy`, `cv2`, `yaml`, plus whatever else the imports pull in): `viz/rollout_summary.find_runs` finds run folders built in a temp directory and ignores ones that do not match.
@@ -173,6 +191,8 @@ stays as review history.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| reviewer | minor | `fingerprint()` "contains every constant" assertion cannot fail | upheld | Clause dropped from S4 |
+| reviewer | minor | Validation 3 PASS depends on exact need lists | declined | Intended: an over-listed need turning PASS into SKIP is a bug validation 3 should catch |
 
 ## Prior Work
 
