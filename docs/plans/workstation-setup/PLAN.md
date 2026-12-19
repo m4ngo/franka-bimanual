@@ -1,6 +1,6 @@
 ---
 slug: workstation-setup
-status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
+status: approved   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -37,6 +37,27 @@ the north star this plan serves. Goal and Constraints live there, not here.
 
 ## Spec
 
+```mermaid
+flowchart TD
+  A[preflight: uv, git] --> B[venv: reuse or create .venv, Python 3.12]
+  B --> C[requirements.txt incl. lerobot v0.5.1]
+  C --> D[extras: net_franky, pyspacemouse, dynamixel-sdk]
+  D --> E{librealsense2 built?}
+  E -- yes --> E1[install pyrealsense2]
+  E -- no --> E2[WARNING, skip]
+  E1 --> F[six packages + repo root, editable]
+  E2 --> F
+  F --> G[PyGObject + Aravis check, warn only]
+  G --> H[franka_config check]
+  H --> I{--no-baselines?}
+  I -- no --> J[init submodules, build sail, build bspline]
+  I -- yes --> K
+  J --> K[summary, exit status]
+```
+
+The flow above repeats S1: fatal steps stop with the summary; FRAMOS, PyGObject/Aravis and
+the baselines never stop the run.
+
 ### S1. `operate/setup_workstation.sh` (new, executable, bash, `set -euo pipefail`)
 
 Usage: `operate/setup_workstation.sh [--no-baselines] [--dry-run] [--help]`. Unknown
@@ -58,15 +79,17 @@ Steps, in this order. Each prints a `== <step>` header first.
 4. **Robot extras.** `uv pip install net_franky pyspacemouse dynamixel-sdk`. PyGObject is
    installed separately in step 7, because it builds from source and fails without system
    libraries.
-5. **FRAMOS pyrealsense2.** "Built" means `$HOME/librealsense2/wrappers/python/` exists
-   **and** a compiled module (a file matching `pyrealsense2*.so`) exists anywhere under
-   `$HOME/librealsense2` (`find ... -name 'pyrealsense2*.so' -print -quit`). A source tree
-   with a `setup.py` but no `.so` is not built. If built, run
-   `uv pip install --no-build-isolation $HOME/librealsense2/wrappers/python/`. Otherwise
-   print a `WARNING:` line saying the FRAMOS cameras will not work until
-   `~/librealsense2` is built and this command is re-run, record the skip for the summary,
-   and carry on. An install that is attempted and fails is a failure, not a skip.
-   `LIBREALSENSE_DIR` overrides `$HOME/librealsense2`.
+5. **FRAMOS pyrealsense2.** `LIBREALSENSE_DIR="${LIBREALSENSE_DIR:-$HOME/librealsense2}"`,
+   used everywhere in this step. "Built" means `$LIBREALSENSE_DIR/wrappers/python/` exists
+   **and** a compiled module for this Python exists anywhere under `$LIBREALSENSE_DIR`: a
+   file named `pyrealsense2.cpython-312*.so` or `pyrealsense2.so`
+   (`find "$LIBREALSENSE_DIR" \( -name 'pyrealsense2.cpython-312*.so' -o -name 'pyrealsense2.so' \) -print -quit`).
+   A source tree with a `setup.py` but no such `.so` (or only another Python's) is not
+   built. If built, run `uv pip install --no-build-isolation "$LIBREALSENSE_DIR/wrappers/python/"`,
+   then `"$VENV/bin/python" -c 'import pyrealsense2'`; an import failure is a `WARNING:`
+   only. If not built, print a `WARNING:` saying the FRAMOS cameras will not work until
+   librealsense2 is built and this command is re-run, record the skip for the summary, and
+   carry on. An install that is attempted and fails is a failure, not a skip.
 6. **Local packages.** `uv pip install --no-deps -e <dir> -C editable_mode=compat` for, in
    order: `config/franka_config`, `robot/lerobot_camera_arv`, `robot/lerobot_camera_framos`,
    `robot/lerobot_robot_bimanual_franka`, `robot/lerobot_teleoperator_gello`,
@@ -81,12 +104,16 @@ Steps, in this order. Each prints a `== <step>` header first.
    root. Either skip means the summary says the ARV cameras are unavailable.
 8. **Config check.** `"$VENV/bin/python" -m franka_config get control.rates.control_fps`
    must succeed and print the rate; failure exits 1.
-9. **Baselines** (skipped with `--no-baselines`). If `policy/sail` or `policy/bspline_policy`
-   has no files, `git -C "$REPO_ROOT" submodule update --init policy/sail policy/bspline_policy`.
+9. **Baselines** (skipped with `--no-baselines`). If `git -C "$REPO_ROOT" submodule status
+   policy/sail policy/bspline_policy` shows either line starting with `-` (not initialised),
+   run `git -C "$REPO_ROOT" submodule update --init policy/sail policy/bspline_policy`.
    Then `"$REPO_ROOT/policy/setup_baseline_envs.sh" sail` and, separately,
    `"$REPO_ROOT/policy/setup_baseline_envs.sh" bspline`, so one failing does not stop the other.
    A failure of either (or of the submodule init, which then skips both) is recorded per
-   baseline, makes the final exit status 1, and does not remove or alter `.venv`.
+   baseline, makes the final exit status 1, and does not remove or alter `.venv`. When a
+   baseline fails, the summary adds one line: on a machine without a GPU, re-run with
+   `--no-baselines`, or with `BASELINE_GPU_CHECK=0` to build them without the GPU check.
+   `--help` mentions both too.
 10. **Summary.** One line per step (and per baseline): done, skipped (with why) or failed.
     Ends with `Workstation venv ready: source <REPO_ROOT>/.venv/bin/activate` when steps 1-8
     passed, even if step 9 failed.
@@ -101,7 +128,9 @@ Re-running is safe: every step is repeated, an existing `.venv` is reused.
 `--dry-run`: print each step's header and the exact commands it would run (including
 which branch of step 5 and step 9 applies on this machine), run nothing that installs or
 creates (checks such as "does the venv exist" and "does the FRAMOS folder exist" still run),
-exit 0.
+exit 0. In `--dry-run` a failed preflight (no `uv` or `git`) or a non-3.12 existing venv
+prints a `WARNING:` and carries on instead of exiting, so the S5 test does not depend on
+the developer's machine.
 
 The header comment carries what `local_module_check.sh` held that is not a step: the
 uninstall command list and the multi-fast 3.11 `.pth` recipe (`local_module_check.sh:23-29`).
@@ -185,7 +214,7 @@ Building librealsense2, installing apt packages, setting up the NUCs, building
 | both | minor | `--dry-run` and S5 reach beyond IDEA.md | declined | Reviewer recommends keeping; they are the only offline check of the FRAMOS skip and step order (Decision 12) |
 | both | minor | New script's header must not name the removed script | upheld | Stated in S1 |
 
-### Round 2 — 2026-12-19
+### Round 2 — 2026-12-19 (clean)
 
 **Lanes:** claude (both lenses, one reviewer); cross-family: no.
 
@@ -193,6 +222,11 @@ Building librealsense2, installing apt packages, setting up the NUCs, building
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| both | minor | S5 `--dry-run` depends on the developer's uv/git/venv | upheld | Dry-run turns those exits into warnings |
+| both | minor | `.so` match could pick another Python's build | upheld | Match `cpython-312` or bare name; non-fatal import check |
+| both | minor | `LIBREALSENSE_DIR` override only stated at the end | upheld | Defined at the top of step 5 |
+| both | minor | "no files" in a submodule undefined | upheld | Uses `git submodule status` leading `-` |
+| both | minor | No pointer to `BASELINE_GPU_CHECK` on a GPU-less machine | upheld | Summary and `--help` name it |
 
 ## Implementation Tasks
 
