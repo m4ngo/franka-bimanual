@@ -1258,6 +1258,16 @@ def _open_run(args, controller, base_action_space: str) -> tuple[rr.RunDir, rr.R
         args.train_dataset, _base_policy_dataset(args.base_policy), None)
     # Always the real arm: start_controller connects it before any run is made.
     run_dir = rr.RunDir(train_dataset["repo_id"], METHOD, root=args.outputs_root, moves_arm=True)
+    try:
+        return _fill_run(args, controller, base_action_space, run_dir, train_dataset)
+    except BaseException as exc:
+        run_dir.run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                           f"{type(exc).__name__}: {exc}")
+        raise
+
+
+def _fill_run(args, controller, base_action_space: str, run_dir: rr.RunDir,
+              train_dataset: dict) -> tuple[rr.RunDir, rr.RunRecord]:
     _record_command_and_inputs(args, run_dir)
     record = rr.RunRecord(run_dir, METHOD, train_dataset)
     print(f"run directory: {run_dir.path}")
@@ -1428,10 +1438,16 @@ def main() -> None:
         ChunkPlanner(controller, base_policy, residual, args.proprio_frame, not args.raw_proprio,
                      rtc_beta=args.rtc_beta if args.rtc else None).warmup()
         run_dir, record = _open_run(args, controller, base_action_space)
-        dump_root = _open_dump_dir(args, residual, run_dir)
-        run = Run(controller, base_policy, residual, run_dir, record,
-                  ForceLog(run_dir.force_profiles_path), dump_root,
-                  saturation=_saturation_log(run_dir, record))
+        try:
+            dump_root = _open_dump_dir(args, residual, run_dir)
+            run = Run(controller, base_policy, residual, run_dir, record,
+                      ForceLog(run_dir.force_profiles_path), dump_root,
+                      saturation=_saturation_log(run_dir, record))
+        except BaseException as exc:
+            # The run folder exists but _run_episodes never started: close it.
+            run_dir.run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                               f"{type(exc).__name__}: {exc}")
+            raise
         _run_episodes(args, run, home_kwargs)
     finally:
         controller.disconnect()
