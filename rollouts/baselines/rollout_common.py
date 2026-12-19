@@ -1036,14 +1036,17 @@ def add_output_args(p) -> None:
                    help="one time-aligned mp4 per camera into <run-dir>/videos")
 
 
-def open_run(args, method: str, train_dataset: dict, *, moves_arm: bool = True
+def open_run(args, method: str, train_dataset: dict, *, moves_arm: bool | None = None
              ) -> tuple[rr.RunDir, rr.RunRecord]:
     """Create the run directory and start its manifest.
 
-    `moves_arm` is true for a run on the real robot (every caller here), and the
+    `moves_arm` defaults to the mode used: true on the real robot, false with
+    `--dry-run` (no action is sent). The
     checkpoint and training data are recorded as the run's inputs. `--outputs-root`
     names an output location, so rerun drops it and files the new run afresh.
     """
+    if moves_arm is None:
+        moves_arm = not getattr(args, "dry_run", False)
     run_dir = rr.RunDir(train_dataset["repo_id"], method, root=args.outputs_root,
                         moves_arm=moves_arm)
     manifest = run_dir.run.manifest
