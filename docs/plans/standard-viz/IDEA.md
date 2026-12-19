@@ -1,8 +1,8 @@
 ---
-slug: <slug>
+slug: standard-viz
 status: draft   # draft | confirmed
 mode: thorough
-created: <YYYY-MM-DD>
+created: 2026-12-19
 ---
 
 # <Plain-language title>
