@@ -15,11 +15,6 @@ get buried as this file grows.
 Ordered by leverage; discussed one at a time. A settled question moves to the Decision
 Log and is deleted from here.
 
-### Q4: What rerun does when things changed
-- **Context:** Rerun replays the recorded command into a new dated folder. The code may have moved on, config may differ, inputs may be missing, and real-robot runs move the arm.
-- **Options:** warn and ask before running; refuse unless forced; run the recorded commit in a temporary checkout.
-- **Recommendation:** show every difference and ask before running; never silently swap config.
-
 ### Q5: Which writers are in scope
 - **Context:** MAP.md lists main writers plus side outputs: observation dumps, calibration checks, analysis comparisons, sysid sub-tools, cluster-side (Tillicum) runs.
 - **Recommendation:** every writer into `~/franka_data` on the workstation; not cluster-side runs or the multi-fast submodule.
@@ -51,6 +46,8 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 5 | Layout is one folder per kind: `<root>/<kind>/<dataset>/<YYYYmmdd_HHMMSS>-<label>/`, kinds `recordings`, `training`, `rollouts`, `sysid`, `eval`; readers change in the same change | Only layout where a path can be guessed | user |
 | 6 | Old folders are moved once by a command: dry run by default, moves on confirm, writes a manifest from what it can recover | Keeps old runs in summaries without readers carrying two layouts | user |
 | 7 | Each recording gets its own dated folder; resume continues the newest folder for that dataset and appends a session to its manifest; lookup by name picks the newest | Keeps recordings dated and resume working | user |
+| 8 | Rerun lists every difference from the original and asks before running with today's code; arm runs always ask | User sees what differs and decides | user |
+| 9 | Each run folder keeps a copy of the `config/` files in force, plus their hashes in the manifest | Needed to show what changed on rerun; the files are small | defaulted |
 
 ## Spec
 
@@ -87,6 +84,16 @@ A one-time move command finds run folders in the old locations (S1's list) and m
 - A new recording writes `<root>/recordings/<dataset>/<YYYYmmdd_HHMMSS>-record/`. The record wrappers (`operate/record_data.sh`, `ee_record_data.sh`, `rollout_policy.sh`, the `*_homed*` scripts and `lerobot_record_homed*.py`) compute this path instead of taking a folder from the user.
 - With resume on, the recording continues into the newest folder for that dataset (newest by the timestamp in its name); it fails with a clear message if there is none. The manifest gains one entry in a `sessions` list per recording session (start and end time, command, git state, episodes added).
 - `lerobot_source.resolve_root`, given a repo id or its last segment, also searches `<root>/recordings/<dataset>/` and returns the newest folder. An explicit path still wins.
+
+### S4. Rerun
+
+`rerun <run folder>` reads the manifest and repeats its command into a new dated folder of the same kind.
+
+- Before running it compares the recorded state with now and lists every difference: the current commit differs from the recorded one; the recorded run or today's tree had uncommitted changes; a `config/` file differs from the copy kept in the run folder (with a short diff); an input dataset or checkpoint is missing or its hash differs.
+- It then asks for confirmation and runs with today's code and config. It never swaps in the old config silently.
+- If the run moved the arm (recorded in the manifest), it always asks, even with no differences.
+- A `--yes` flag skips the question only for runs that did not move the arm.
+- The new run's manifest records `rerun_of` with the original folder.
 
 ## Deferred
 
