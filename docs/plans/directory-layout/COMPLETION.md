@@ -68,3 +68,7 @@ V8  git status --porcelain: 0 lines; old-name git ls-files: 0 lines
 ### Remediation 1
 
 Verifier attempt 1 found one gap: `policy/tillicum/sync.sh` did not stage `sysid/__init__.py` and `sysid/multifast.py`, which `sim_env.py` now imports. Fixed at `policy/tillicum/sync.sh:48-49`; `bash -n policy/tillicum/sync.sh` clean; a scratch stage with that file list imports `sysid.multifast`. Everything else passed in attempt 1 (V1-V4, V7-V9, both Check Once Built rows).
+
+### Verification attempt 2
+
+PASS on everything except one gap, shipped at the user's choice: `sysid/multi-fast/utils/sysid/episode_hdf5.py:394-397` (inside the submodule) takes the repo root as three folders up, which is now `sysid/`, so the sim replay scripts write no `compare_*.html` / `errors.json`. The fix belongs in the multi-fast repo plus a pin bump; not done here.
