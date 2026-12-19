@@ -17,7 +17,7 @@ orientation.
 Three machines, two arms, two grippers, six cameras:
 
 - **`franka@deepblue`** workstation (Tailscale). All scripts run here.
-  - venv at `~/.venv` — activate before any script.
+  - venv at `~/franka_ws/.venv` — activate before any script.
   - `~/franka_data/` holds rollouts, datasets, trained policies. **Never
     commit data into the repo.**
   - `~/franka_ws/` is this workspace.
@@ -169,11 +169,12 @@ Each package self-registers with LeRobot's config registries via
 `--robot.type=bimanual_franka` / `--teleop.type=bimanual_gello` strings on the
 CLI resolve to classes here.
 
-Setup commands live in [operate/local_module_check.sh](operate/local_module_check.sh)
-— it installs the six packages with `uv pip install --no-deps -e ... -C
-editable_mode=compat` (`config/franka_config` first, then the repo root) plus the non-PyPI deps (FRAMOS-built
-`pyrealsense2` from `~/librealsense2/wrappers/python/`, `net_franky`,
-`PyGObject<3.52`, `pyspacemouse`, `dynamixel-sdk`).
+`operate/setup_workstation.sh` is the one-command setup: it builds `<repo>/.venv`
+(Python 3.12, uv), installs `requirements.txt` (lerobot v0.5.1), the robot extras,
+FRAMOS `pyrealsense2` (skipped with a warning if `~/librealsense2` is not built), the
+six packages with `--no-deps -e ... -C editable_mode=compat` and the repo root, checks
+that `franka_config` loads, then builds the SAIL and B-Spline venvs (`--no-baselines`
+skips those). It is safe to re-run; its header holds the uninstall list.
 
 ## Robot stack — `lerobot_robot_bimanual_franka`
 
@@ -494,7 +495,7 @@ groups every real/sim record, replay and compare entry point by purpose.
 | `operate/check_spacemouse.py` | Print raw SpaceMouse channels and the base-frame delta they become | — |
 | `operate/check_franka_gripper.py --arm <left\|right>` | Open/close one Franka Hand from the terminal and time each command; `--stack` goes through `FrankaGripper.move()` as `send_action` does, `--bench` runs a fixed timing sequence, `--watch` adds when the fingers actually moved | — |
 | `operate/measure_joint_friction.py` | Per-joint Coulomb/viscous friction; sets `torque.friction.coulomb_nm` | joint |
-| `operate/local_module_check.sh` | Editable-install + uninstall recipe for all six packages | — |
+| `operate/setup_workstation.sh` | One-command workstation setup: venv, pinned packages, extras, six editable packages, config check, baseline venvs (`--no-baselines`, `--dry-run`) | — |
 
 **The leader and the control mode are one decision, not two.**
 `operate/teleop_single_arm.py`'s `MODES` table is the only place they are paired:
