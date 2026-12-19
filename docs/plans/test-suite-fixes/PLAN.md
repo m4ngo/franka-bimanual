@@ -239,24 +239,14 @@ Run on this machine with `.venv/bin/python` after S0:
 
 ## Review Rounds
 
-### Round 1 — <date>
+### Round 1 — 2026-12-19
 
-**Lanes:** <family / model>; <family / model>; cross-family: <yes|no>.
-
-Written for every round, including one where the table below stays empty. The table gets a row
-per finding, so a clean round would otherwise leave no record of which gate ran — which is the
-round where knowing it matters most.
-
-<!-- Round 2+: list what changed since the previous round; that list scopes the reviewers. -->
+**Lanes:** claude / one reviewer, both lenses; cross-family: no.
 
 **Changed since Round N-1:** n/a (first round — whole Spec in scope)
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
-
-Reported severity is the reviewer's opinion; the lead verdict
-(`upheld`/`downgraded`/`declined`/`accepted-risk`/`check-once-built`/`user-decision`) is what gates the
-exit. Downgrades and declines cite evidence.
 
 ## Prior Work
 
