@@ -1,6 +1,6 @@
 ---
 slug: run-manifests
-status: planning   # planning | ready-for-review | approved | implementing | verifying | done
+status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -14,9 +14,6 @@ get buried as this file grows.
 
 Ordered by leverage; discussed one at a time. A settled question moves to the Decision
 Log and is deleted from here.
-
-### Overlap with 8d23c868b98b (One test suite for every layer): it moves the offline checks in `tests/` into per-layer folders and adds one run-everything command; this plan adds `tests/check_runs_offline.py` and edits `tests/check_layout.py`, and S12 names `tests/check_*.py` paths that may move.
-  - Peer lead (2026-12-19): their plan is approved and building. Checks move with `git mv` to `tests/<layer>_tests/` (`repo_tests` has check_layout/check_doc_refs, `rollouts_tests` the rollout checks); a new `tests/run_all.py` registry fails on any unregistered `check_*`/`test_*` file there. A runs check would go in `tests/runs_tests/` plus one registry entry. Whichever merges second rebases paths.
 
 ## Watch List
 
@@ -54,6 +51,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 14 | The data root is a new `paths.data_root` key in a new `config/paths.yaml`, read via `franka_config`; `runs` imports `franka_config` lazily and raises if a root is needed and it is missing | No silent default, matching `torque_config` | defaulted |
 | 15 | Watch 1: the tracked `sysid/outputs/.../run.json` is deleted from the repo (the migrate command moves any local copy) | Data never lives in the repo | defaulted |
 | 16 | Watch 2: `policy/training/*.sh` write `training/<dataset>/<ts>-<type>/` like every other trainer | Was a relative undated path contradicting the docs | defaulted |
+| 17 | Overlap with 8d23c868b98b: keep the plan as it is; the new check goes at the top of `tests/` like today's, and whichever thread merges second moves it (into `tests/runs_tests/` with a `run_all.py` registry entry if theirs lands first). Shared work: the `tests/` layout, which that thread is doing (overlap card 0b55ea74-38b1-4f5e-9c45-3804fbff5e9d) | Clash is one file's location | user |
 
 ## Spec
 
@@ -213,9 +211,9 @@ stays as review history.
 
 ## Review Rounds
 
-### Round 1 — <date>
+### Round 1 — 2026-12-19
 
-**Lanes:** <family / model>; <family / model>; cross-family: <yes|no>.
+**Lanes:** claude (one reviewer, both lenses); cross-family: no.
 
 Written for every round, including one where the table below stays empty. The table gets a row
 per finding, so a clean round would otherwise leave no record of which gate ran — which is the
