@@ -1,6 +1,6 @@
 ---
 slug: test-suite
-status: planning   # planning | ready-for-review | approved | implementing | verifying | done
+status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -14,11 +14,6 @@ get buried as this file grows.
 
 Ordered by leverage; discussed one at a time. A settled question moves to the Decision
 Log and is deleted from here.
-
-### Q2: Overlap with 61c92d39f78a (One-command workstation setup): it adds tests/check_setup_workstation.py and removes operate/local_module_check.sh
-- **Context:** Its lead says: if our regrouping lands first it puts the file where our layout says; if theirs lands first, we move it with the rest. Nothing else of theirs touches tests/. Their setup runs no tests, adds no pytest and touches no requirements; they also edit CLAUDE.md lines 20, 172, 497 and README lines 65, 193 (venv path, setup command), not test paths, so a merge may need a small text conflict resolved. Their new check is stdlib only and runs the setup script's --dry-run.
-- **Options:** keep the plan as it is (whoever merges second places the file in the layout); or change it: if theirs is merged first, also add its check to the runner under `config_tests`/a setup layer.
-- **Recommendation:** keep the plan as it is.
 
 ## Watch List
 
@@ -44,27 +39,91 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 4 | Checks needing hardware, a running policy server or a GPU checkpoint (`calibration/check_camera_calibration.py`, `operate/check_*`, `rollouts/residual/check_ee_vel.py`, `policy/check_policy_server.py`, `policy/check_rtc_sampler.py`) stay where they are and are not in the suite | They are bring-up tools; IDEA.md Not doing | defaulted |
 | 5 | This first part adds at least one small test per layer that has none (config, calibration, sysid, visualization; policy and rollouts get one each for pure functions if they have none); more per-layer coverage goes to Deferred | Two-part mode: the first part makes every layer covered, the follow-up deepens it | defaulted |
 | 6 | The run-everything command is a small runner script, `python tests/run_all.py`, running each check as its own process and skipping with a reason when a need is missing; no pytest | User picked it over pytest (no new dependency, checks stay as they are) | user |
+| 7 | Overlap with 61c92d39f78a: keep the plan as it is. That thread adds `tests/check_setup_workstation.py` and removes `operate/local_module_check.sh`; whichever pull request merges second places that file in the layout and registers it. That thread was doing the shared work (adding that one file) at the time (overlap card 6326a420-cc56-48c3-bfaa-23814e279324) | User picked it | user |
+| 8 | `check_layout.py` and `check_doc_refs.py` go in `tests/repo_tests/` (a layer the user's list did not name: they check the repo itself) | They belong to no stack layer | defaulted |
 
 ## Spec
 
-A plan with visible work lists its agreed mockups under “Mockups” (path, screen/state, size) instead of describing the look in prose.
+Read `IDEA.md` first, then `MAP.md` and `docs/maps/tests-and-checks.md` (inventory, needs and every path reference, with line numbers checked at `a31905e`).
 
-The settled design, grown as decisions land.
+### S1. The layout
 
-- Runner (draft): `python tests/run_all.py` runs every check in the suite, each as its own process, from a list that names each check's needs; a check whose need is missing is reported skipped with the reason; ends with a passed / failed / skipped summary and a non-zero exit on any failure.
- Bar: a fresh agent with no conversation
-history can implement from this section alone — behavior, boundaries, edge cases,
-non-goals, and concrete validation commands.
+Every check that needs no arm, NUC, camera, HID device, running policy server or GPU checkpoint moves into one folder per layer under `tests/` with `git mv` (history kept). Content changes in moved files are limited to path fixes (S3).
 
-A Mermaid diagram of the flow belongs here, added by Stage 2 at approval — not while the
-Spec is still churning. See `protocol/diagrams.md`.
+| New path | From |
+|---|---|
+| `tests/control_tests/test_osc_stack.py`, `test_spacemouse_action.py`, `test_grippers.py`, `check_osc_parity.py`, `check_osc_e2e.py`, `_panda_plant.py` | `tests/` |
+| `tests/rollouts_tests/check_reach_workspace.py`, `check_real_reach_offline.py`, `check_baseline_rollout_offline.py`, `check_residual_executor_offline.py`, `check_libero_sim_rollout.py` | `tests/` |
+| `tests/viz_tests/check_reach_compare_offline.py` | `tests/` |
+| `tests/repo_tests/check_layout.py`, `check_doc_refs.py` | `tests/` |
+| `tests/config_tests/`, `tests/calibration_tests/`, `tests/policy_tests/`, `tests/sysid_tests/` | new (S4) |
+| `tests/run_all.py`, `tests/README.md` | new (S2, S5) |
+
+No `__init__.py` anywhere under `tests/` (it is not a package; `pyproject.toml` stays as is). The three files that import each other by bare name (`test_spacemouse_action` -> `test_osc_stack` -> `_panda_plant`) stay in one folder. Files left where they are, not in the suite: `calibration/check_camera_calibration.py`, `operate/check_*.py`, `rollouts/residual/check_ee_vel.py`, `policy/check_policy_server.py`, `policy/check_rtc_sampler.py`. The sysid `--selftest` flags stay working.
+
+### S2. The runner, `python tests/run_all.py`
+
+Stdlib only, runs on Python 3.10+, from any working directory.
+
+- **Registry.** One list in `run_all.py`; each entry has: layer (folder name without `_tests`), file path, arguments, needs, timeout (default 600 s). Needs are any of: an importable module (checked with `importlib.util.find_spec`, never by importing), the `sysid/multi-fast` submodule checked out (`sysid/multi-fast/robosuite/robosuite/__init__.py` exists), another interpreter (an existing executable path; `check_libero_sim_rollout` uses `sysid/multi-fast/.venv/bin/python`), or a path under `$HOME` (`~/libero_data`, `~/franka_data/baseline_prep` for the libero check). Each entry lists every need the map names for it, including the ones its imports pull in (for example every check that imports `lerobot_robot_bimanual_franka` needs `lerobot`).
+- **Running.** Entries run one at a time, in registry order (layers in the order repo, config, control, calibration, policy, rollouts, sysid, viz), each as its own process: `<interpreter> <file> <args>` with the repo root as working directory; interpreter is the runner's own `sys.executable` unless the entry names another. Exit code 0 is PASS, anything else FAIL, a timeout FAIL ("timed out after N s").
+- **Skipping.** An entry with a missing need is not run and reports SKIP with the first missing need in plain words, e.g. `SKIP  control/test_osc_stack.py  (needs the sysid/multi-fast submodule checked out)`.
+- **Chained check.** `viz/check_reach_compare_offline.py` takes a run folder: the runner gives `rollouts/check_real_reach_offline.py` `--out <temp dir>` (`-n 20`) and passes that folder to the compare check; if the first was skipped or failed, the compare check is SKIP ("needs check_real_reach_offline to pass first"). The temp dir is removed afterwards.
+- **Registered sysid self-tests** run through the thin files in S4, not through the `--selftest` flags.
+- **Unregistered files.** The runner lists `tests/*_tests/test_*.py` and `tests/*_tests/check_*.py`; any not in the registry is reported FAIL ("not registered in run_all.py"), so a new check cannot be silently left out.
+- **Output.** One line per entry: status, layer/file, seconds. On FAIL, the last 40 lines of that check's combined output follow. Then a summary line `N passed, N failed, N skipped` and a list of the skip reasons grouped by reason. Exit 1 if anything failed (unregistered included), else 0.
+- **Flags.** `--layer <name>` (repeatable) runs only those layers; `--list` prints the registry with each entry's needs and whether they are met, runs nothing; `-v` streams every check's output.
+
+### S3. Path fixes from the move
+
+- Depth-based paths go one level up: `test_osc_stack.py:39` (`parents[1]` -> `parents[2]`, used at `:1667`), `check_doc_refs.py:21`, `check_layout.py:38`.
+- `check_layout.py`: the allowlist key `"tests/check_layout.py"` (`:142`) becomes its new path; the bare-sibling-import exemption (`:274`, `own_folder == "tests"`) applies to any folder under `tests/` (a file in `tests/<x>/` may import a sibling in that same folder by bare name, and only that). Its other rules are unchanged. `CLASH_NAMES` is unchanged; the `*_tests` names do not clash.
+- `check_real_reach_offline.py:232` records its own path in run metadata: update to the new path.
+- Every reference to a moved path in the files listed under "Files that name these paths" in `docs/maps/tests-and-checks.md` (docs, docstrings, comments, `config/control.yaml:38`) is updated to the new path, and `check_doc_refs.py`'s `DEFAULT_DOCS` line links still resolve. `RIGHT_ARM_RIG_HANDOFF.md`'s old pass counts are historical notes: fix the paths, leave the counts.
+
+### S4. New tests
+
+Each new file is a plain script like the existing `test_*.py`: `def test_*()` functions, a `main()` that runs every `test_*` in `globals()`, prints `PASS`/`FAIL <name>: <reason>` per test and a count, exits 1 on any failure. Each test asserts a property the current code already has: if one turns out false, report it to the lead rather than changing code outside `tests/`. Each is registered in S2 with its needs.
+
+- `tests/config_tests/test_config.py` (needs `yaml`, `numpy`, `scipy`; no lerobot): `quat_wxyz_to_xyzw` agrees with scipy on several rotations and `fc.quat_wxyz_to_xyzw` -> scipy -> back is the identity; `Pose` mapping follows `p_parent = R @ p_child + t` for `robot_base_in_world` (a point's world coordinates computed by hand match); every `config/*.yaml` loads through `franka_config` without error; every `config/home_poses/*.json` gives 7 joints inside the FR3 joint limits from config; `fc.control_fps() == 20`; every `rig.yaml` profile names arms and cameras that exist in `arms.yaml` and `cameras.yaml`.
+- `tests/calibration_tests/test_camera_calibration_math.py` (needs `cv2`, `numpy`, `scipy`): `rotmat_to_quaternion` / `quaternion_to_rotmat` round trip on random rotations; `average_rotations` of copies of one rotation returns it; `axis_remap_matrix` results are proper rotations (orthonormal, det +1).
+- `tests/policy_tests/test_policy_helpers.py` (needs whatever those modules import, listed by the worker): `train_common.crop_size` on a few image sizes, `interpreters.python_for` returns the documented venv paths, `diffusion_recipe.fingerprint` is the same for the same recipe and differs when one field changes.
+- `tests/sysid_tests/test_identify_bias.py`, `test_identify_payload.py`, `test_excite_panda.py`: each imports the module's `selftest()` and exits 0 only if it reports success (needs: whatever the module imports; `identify_*` need `lerobot`).
+- `tests/sysid_tests/test_panda_traj.py` (numpy): `build_chirp_trajectory` output has the expected shape and stays inside the joint limits it is given; `ramp_out_envelope` starts at 1 and ends at 0 (or the actual documented endpoints; read the code).
+- `tests/viz_tests/test_rollout_summary.py` (stdlib + numpy): `viz/rollout_summary.find_runs` finds run folders built in a temp directory and ignores ones that do not match.
+
+### S5. Docs
+
+- New `tests/README.md` (short, plain): the folder per layer, `python tests/run_all.py` and its flags, how skips work, and how to add a check (put it in a layer folder, register it with its needs).
+- `CLAUDE.md` "Tests" section: replace the three `python tests/...` commands and "No pytest needed" with `python tests/run_all.py`, the per-layer folders, and which checks need the multi-fast submodule or lerobot; keep every hard rule it states (the structural limit-layer test, parity pinning, `_SIM_PARITY_KNOBS`). Update the tree comment and the script-table rows to the new paths.
+- `ENTRYPOINTS.md` test rows: new paths, plus one row for `tests/run_all.py`.
+
+### Non-goals
+
+No pytest, no CI, no change to what existing checks assert, no change to code outside `tests/` except path text in docs, comments and `config/control.yaml:38`. No venv setup.
+
+### Validation
+
+Run from the worktree root. On a machine without the workstation venv, most entries will be SKIP; that is expected.
+
+1. `python3 tests/repo_tests/check_layout.py` exits 0.
+2. `python3 tests/run_all.py --list` lists every file under `tests/*_tests/` named `test_*` or `check_*`, each with its needs and whether met.
+3. `python3 tests/run_all.py` exits 0 here; `config_tests`, `calibration_tests`, `viz_tests/test_rollout_summary.py`, `sysid_tests/test_panda_traj.py` and `repo_tests/check_layout.py` PASS; every other entry PASSes or SKIPs with a reason naming a missing need (no FAIL, no unregistered file).
+4. `python3 tests/run_all.py --layer config` runs only the config layer.
+5. Unregistered check: create `tests/config_tests/check_tmp_probe.py` (`print("x")`), run `python3 tests/run_all.py --layer config`: it reports that file FAIL "not registered" and exits 1; delete the file.
+6. `python3 -m py_compile` on every `.py` under `tests/` succeeds.
+7. `git grep -nE "tests/(test_osc_stack|test_spacemouse_action|test_grippers|check_osc_parity|check_osc_e2e|_panda_plant|check_reach_workspace|check_real_reach_offline|check_reach_compare_offline|check_baseline_rollout_offline|check_residual_executor_offline|check_libero_sim_rollout|check_layout|check_doc_refs)\.py" -- ':!docs/plans' ':!docs/maps'` returns nothing.
+8. `git log --follow --oneline tests/control_tests/test_osc_stack.py | tail -1` shows history from before the move.
+9. On the workstation (with `~/.venv` active and submodules checked out), `python tests/run_all.py` is the full check; if run, every entry that passed before the move still passes.
 
 ## Deferred
 
-Optional; present only in the lighter modes.
-
 | # | Item | Why it can wait | Source | Notes for the follow-up |
 |---|------|-----------------|--------|-------------------------|
+| 1 | `--strict` flag: count skips as failures (for the workstation, where nothing should skip) | Normal use works without it | planning | Small runner flag |
+| 2 | Tests in `test_osc_stack.py` that return a "skipped: ..." string count as passes in its own `main()`; report them as skips | Existing behaviour, not a regression | planning | `test_osc_stack.py:509,536` |
+| 3 | Deeper per-layer coverage: `sysid/lerobot_to_hdf5.leading_trim`, `viz/sysid_plot_common` error math and a figure smoke test, `policy/common` helpers, `force_log`, `sail_schedule.ScheduledPlan` | First part gives every layer at least one test | planning | Candidates listed in docs/maps/tests-and-checks.md |
+| 4 | Run independent checks in parallel | Speed only | planning | Watch the baseline check's fixed ports from 5701 |
 
 ## Accepted Risks
 
@@ -87,24 +146,14 @@ stays as review history.
 
 ## Review Rounds
 
-### Round 1 — <date>
+### Round 1 — 2026-12-19
 
-**Lanes:** <family / model>; <family / model>; cross-family: <yes|no>.
+**Lanes:** claude (one reviewer, both lenses); cross-family: no.
 
-Written for every round, including one where the table below stays empty. The table gets a row
-per finding, so a clean round would otherwise leave no record of which gate ran — which is the
-round where knowing it matters most.
-
-<!-- Round 2+: list what changed since the previous round; that list scopes the reviewers. -->
-
-**Changed since Round N-1:** n/a (first round — whole Spec in scope)
+**Changed since Round 0:** n/a (first round — whole Spec in scope)
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
-
-Reported severity is the reviewer's opinion; the lead verdict
-(`upheld`/`downgraded`/`declined`/`accepted-risk`/`check-once-built`/`user-decision`) is what gates the
-exit. Downgrades and declines cite evidence.
 
 ## Prior Work
 
