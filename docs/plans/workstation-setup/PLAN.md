@@ -13,11 +13,6 @@ the north star this plan serves. Goal and Constraints live there, not here.
 
 ## Open Questions
 
-### Q1: Where does the workstation venv live?
-- **Context:** Code (`policy/interpreters.py:30`, tillicum scripts) and most docs use `<repo>/.venv`; `CLAUDE.md:20`, `README.md:65`, `operate/bringup.sh:158` say `~/.venv` (MAP.md item 3).
-- **Options:** `<repo>/.venv` (no code change, fix three doc hints); `~/.venv` (breaks `interpreters.py` and tillicum scripts unless changed).
-- **Recommendation:** `<repo>/.venv`.
-
 ### Q2: Does the command also build the SAIL and B-Spline venvs?
 - **Context:** `policy/setup_baseline_envs.sh` builds them (Python 3.11, cu128 torch, GPU check, submodules, pytorch3d build). Heavy and needs a GPU.
 - **Options:** never (separate command, as today); opt-in flag that calls the existing script; always.
@@ -38,6 +33,7 @@ the north star this plan serves. Goal and Constraints live there, not here.
 | 4 | Re-running is safe: an existing venv is reused, installs are repeated (uv makes them cheap). No `--force` rebuild flag beyond deleting the venv. | Simplest idempotent behaviour. | defaulted |
 | 5 | System libraries (Aravis/GObject introspection, needed for PyGObject and the ARV camera) are checked and warned about, never installed (no sudo). | Script runs as the normal user. | defaulted |
 | 7 | `.gitignore` gains `/.venv*/`; today neither `.venv` nor `.venv-sail`/`.venv-bspline` is ignored (`git check-ignore` finds nothing). | IDEA.md constraint: never commit environments. | defaulted |
+| 8 | The workstation venv is `<repo>/.venv` (`~/franka_ws/.venv`). Doc hints saying `~/.venv` (`CLAUDE.md:20`, `README.md:65`, `operate/bringup.sh:158`) are corrected. | Code already uses it (`policy/interpreters.py:30`, tillicum scripts). | user |
 | 6 | No overlap with other live threads: the test-suite and output-folder threads do not touch setup or the venv. | `session leads` look at PLAN.md creation. | defaulted |
 
 ## Spec
