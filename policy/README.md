@@ -215,7 +215,7 @@ python policy/check_policy_server.py sail --port 5556
 
 (`bspline` likewise on 5555.) It prints the checkpoint's handshake and checks
 one inference comes back with the right shape. Then read
-[ROLLOUT.md](ROLLOUT.md) for the walk-up on hardware: `--dry-run` first, then
+[ROLLOUT.md](../rollouts/baselines/ROLLOUT.md) for the walk-up on hardware: `--dry-run` first, then
 one slow episode, then the speed features one at a time.
 
 During an episode **right arrow = success, left arrow = failure**, timeout is a
@@ -258,7 +258,7 @@ dumps the manifests.
 The same three-way comparison runs on LIBERO, so the result is not only a claim
 about one robot in one room. Three methods go through it: SAIL and B-Spline,
 trained here, and `pi05` -- multi-fast's base policy, pretrained, which needs no
-conversion or training of ours. **[LIBERO_SIM.md](LIBERO_SIM.md) is the full
+conversion or training of ours. **[LIBERO_SIM.md](../rollouts/libero_sim/LIBERO_SIM.md) is the full
 description** -- what each stage does, which file does it, and why the awkward
 parts are that way. The short version:
 
@@ -408,4 +408,4 @@ at random; h5py's default layout put 13 frames in a gzip chunk, so each read
 decompressed a dozen neighbours. Low-dim arrays stay gzip-compressed.
 
 Maps of the two upstream repos: [SAIL.md](SAIL.md), [BSPLINE_POLICY.md](BSPLINE_POLICY.md).
-Everything about running on the arm: [ROLLOUT.md](ROLLOUT.md).
+Everything about running on the arm: [ROLLOUT.md](../rollouts/baselines/ROLLOUT.md).

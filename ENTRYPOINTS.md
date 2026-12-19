@@ -39,7 +39,7 @@ re-renders on its own.
 | `operate/record_data.sh`, `ee_record_data.sh` | GELLO teleop, bimanual | LeRobot dataset | joint-mode / EE-mode |
 | `operate/lerobot_record_homed_single_arm.py` | one leader on one arm (`--teleop-mode` from `teleop_single_arm.py`'s table), homing between episodes | LeRobot dataset | the single-arm recorder |
 | `operate/rollout_policy.sh` | a trained LeRobot policy | LeRobot dataset | bimanual |
-| `rollouts/baselines/sail_rollout.sh`, `bspline_rollout.sh` | a baseline policy in its own venv, via a policy server | LeRobot dataset under `~/franka_data/outputs/<train-dataset>/`, the end-effector force in `force_profiles.npz`, every plan in `chunks.npz`, and an `episode_<NNN>.html` per episode | `check_policy_server.py` is the preflight; `python -m baselines.rollout_viz <dir>` re-renders the pages for every real run under `<dir>` |
+| `rollouts/baselines/sail_rollout.sh`, `bspline_rollout.sh` | a baseline policy in its own venv, via a policy server | LeRobot dataset under `~/franka_data/outputs/<train-dataset>/`, the end-effector force in `force_profiles.npz`, every plan in `chunks.npz`, and an `episode_<NNN>.html` per episode | `check_policy_server.py` is the preflight; `python -m viz.rollout_viz <dir>` re-renders the pages for every real run under `<dir>` |
 | `rollouts/residual/run_residual.py --base-policy <ckpt> --residual-policy best.pt` | LeRobot base policy (EE_POS targets; a delta-trained checkpoint is refused) + point-cloud residual, executed as the reach path executes its base: targets composed relative to the chunk anchor, each dispatched as the one-step delta from the measured pose | LeRobot dataset + viz HTML + `force_profiles.npz` | `run_residual_openpi.py` is the same loop with an OpenPI base |
 | `rollouts/residual/run_residual.py --residual-policy <FAST .zip> --seed S` | analytic reach base + FAST residual (`--policy base\|residual\|both`) | `~/franka_data/reach_residual/<ts>/episodes.hdf5` + viz HTML | the run `rerun_policy_in_sim.py` twins |
 | `rollouts/real_reach_rollout.py` | analytic reach base policy only, seeded curve | `~/franka_data/real_reach/<ts>/episodes.hdf5` + HTML | the run `replay_goals_in_sim.py` replays |
@@ -147,20 +147,20 @@ task does.
 Sysid (does the plant match, with or without gain actions):
 ```
 python sysid/excite_panda.py --gain-amp 0.3 --tag panda_excite_gain --yes
-cd sysid/multi-fast && .venv/bin/python sysid/multi-fast/scripts/sysid/rollout_fit.py logs/sysid_fit/<fit> \
+cd sysid/multi-fast && .venv/bin/python scripts/sysid/rollout_fit.py logs/sysid_fit/<fit> \
     --real-dir ~/sysid/outputs/<run>/ee_pose --out ~/sysid/outputs/<run>/sim
 ```
 
 Reach task, goal replay (is the arm's response the sim's):
 ```
 python rollouts/real_reach_rollout.py --episodes 5
-cd sysid/multi-fast && .venv/bin/python sysid/multi-fast/scripts/reach/replay_goals_in_sim.py ~/franka_data/real_reach/<ts> --episode 0 --plant sysid_2026_09_12
+cd sysid/multi-fast && .venv/bin/python scripts/reach/replay_goals_in_sim.py ~/franka_data/real_reach/<ts> --episode 0 --plant sysid_2026_09_12
 # compare_ep000.html + errors.json are rendered at the end; plot_episodes.py <run> re-renders
 ```
 
 Reach task, policy twin (would the residual have done the same in sim):
 ```
 python rollouts/residual/run_residual.py --residual-policy ft_policy_400000_steps.zip --seed 42 --policy both --num-episodes 3
-cd sysid/multi-fast && .venv/bin/python sysid/multi-fast/scripts/reach/rerun_policy_in_sim.py ~/franka_data/reach_residual/<ts>
+cd sysid/multi-fast && .venv/bin/python scripts/reach/rerun_policy_in_sim.py ~/franka_data/reach_residual/<ts>
 # compare_*.html + errors.json are rendered at the end
 ```
