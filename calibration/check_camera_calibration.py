@@ -20,12 +20,13 @@ arm where it is. Leave it off to check the cameras alone.
 from __future__ import annotations
 
 import argparse
-import time
 from pathlib import Path
 
 import franka_config as fc
 import numpy as np
 import plotly.graph_objects as go
+
+import runs
 
 from lerobot_camera_framos import FramosCamera, FramosCameraConfig
 
@@ -94,7 +95,11 @@ def _arm_traces(profile: fc.ProfileSpec) -> list[go.Scatter3d]:
     return traces
 
 
+_RUN = None     # the run folder, finished by the entry point if main() raises
+
+
 def main() -> None:
+    global _RUN
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--rig", default=fc.default_single_arm_profile(),
                    help="rig profile whose depth cameras and arms are drawn (default: %(default)s)")
@@ -109,16 +114,22 @@ def main() -> None:
     p.add_argument("--warmup-frames", type=int, default=15,
                    help="frames to discard so auto-exposure and depth settle")
     p.add_argument("--out", type=Path, default=None,
-                   help="output HTML (default: ~/franka_data/calib_check/<timestamp>.html)")
+                   help="output HTML (default: <data root>/calibration/<rig>/<ts>-check/<cameras>.html)")
     args = p.parse_args()
 
     profile = fc.profile(args.rig)
     keys = args.cameras or list(profile.depth_cameras)
     if not keys:
         p.error(f"rig {args.rig!r} has no depth_cameras; pass --cameras")
-    out = args.out or Path.home() / "franka_data" / "calib_check" / (
-        time.strftime("%Y%m%d_%H%M%S") + "_" + "_".join(keys) + ".html")
-    out.parent.mkdir(parents=True, exist_ok=True)
+    run = None
+    if args.out:
+        out = args.out
+        out.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        # --arm holds the arm where it is; nothing here commands a move.
+        run = runs.new_run("calibration", args.rig, "check", moves_arm=False)
+        _RUN = run
+        out = run.path / ("_".join(keys) + ".html")
 
     calib_in_world = fc.calib_origin_in_world()
     board_trace, board_half = _board_outline(calib_in_world)
@@ -170,8 +181,16 @@ def main() -> None:
         legend=dict(itemsizing="constant"),
     )
     fig.write_html(out, include_plotlyjs="cdn")
+    if run:
+        run.finish("done")
     print(f"wrote {out}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException as exc:
+        if _RUN and _RUN.manifest.get("status") == "running":
+            _RUN.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                        f"{type(exc).__name__}: {exc}")
+        raise

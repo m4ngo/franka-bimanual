@@ -99,6 +99,7 @@ from tqdm import tqdm
 
 from types import SimpleNamespace  # noqa: E402
 
+from sysid.run_folder import open_run  # noqa: E402
 from viz.sysid_plot_common import (  # noqa: E402
     compute_trajectory_errors,
     ee_path_from_qpos,
@@ -1032,8 +1033,9 @@ def main() -> None:
                         help="EE position convergence tolerance (m) for homing")
     parser.add_argument("--viz-stride", type=int, default=1,
                         help="Animate every Nth step in the visualization (use 2-4 for long episodes)")
-    parser.add_argument("--out-root", default="~/sysid/outputs",
-                        help="Parent directory for per-run output directories")
+    parser.add_argument("--out-root", default=None,
+                        help="Parent directory for the dated run folder; default is "
+                             "sysid/<rig>/<ts>-<tag>/ under the data root")
     parser.add_argument("--tag", default=None,
                         help="Run-directory suffix; defaults to the reference dataset's "
                              "parent directory name")
@@ -1112,8 +1114,12 @@ def main() -> None:
         )
         episode_names = [name for name, _ in track_episodes]
         sim_group_key = None  # track mode never writes the sim-format aggregate
-    out_root = Path(args.out_root).expanduser()
-    run_dir = out_root / f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{tag}"
+    inputs = [("traj_file", args.traj_file)] if args.mode == "replay" and args.traj_file else (
+        [("track_spec", args.track_spec)] if args.mode == "track" else [])
+    # The arm moves unless --dry-run swaps in the kinematic mock.
+    run = open_run(tag, _PROFILE, moves_arm=not args.dry_run, out_root=args.out_root,
+                   inputs=inputs, output_args=[args.out_root] if args.out_root else [])
+    run_dir = run.path
 
     meta = _collect_run_metadata(args, episode_names, stack)
     _write_run_json(run_dir, meta)
@@ -1347,11 +1353,15 @@ def main() -> None:
                         len(summaries))
 
         meta["status"] = "completed"
-    except BaseException:
+        outcome = ("done", None)
+    except BaseException as exc:
         meta["status"] = "aborted"
+        outcome = (("interrupted", "KeyboardInterrupt") if isinstance(exc, KeyboardInterrupt)
+                   else ("failed", f"{type(exc).__name__}: {exc}"))
         raise
     finally:
         _write_run_json(run_dir, meta)
+        run.finish(*outcome)
         if controller is not None:
             controller.disconnect()
 

@@ -36,10 +36,10 @@ from scipy.spatial.transform import Rotation
 import franka_config as fc
 from lerobot_robot_bimanual_franka.franka_fk import franka_fk
 from lerobot_robot_bimanual_franka.franka_jacobian import zero_jacobian
+from sysid.run_folder import open_run
 
 NUM_JOINTS = 7
 G = np.array([0.0, 0.0, -9.81])       # base frame; the FR3 bases are level, yaw only
-OUT_ROOT = Path("~/sysid/outputs").expanduser()
 
 
 def _skew(v):
@@ -195,6 +195,8 @@ def main():
 
     spec = fc.profile(args.profile)
     arm_spec = fc.arm(spec.arms[args.arm])
+    run = open_run("payload", args.profile, moves_arm=True, out=args.out,
+                   output_args=[args.out] if args.out else [])
     print(f"profile {args.profile}: key '{args.arm}' -> {arm_spec.name} arm "
           f"({arm_spec.nuc_host})")
     mgr = MultiRobotWrapper()
@@ -211,6 +213,10 @@ def main():
             print(f"  pose {i+1}/{len(poses)}  q4={q[3]:+.3f} q6={q[5]:+.3f} q1={q[0]:+.3f}"
                   f"   tau_ext {np.round(t, 2)}   +/-{np.round(np.abs(band), 2)}")
         ramp_to(mgr, args.arm, q_home)
+    except BaseException as exc:
+        run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                   f"{type(exc).__name__}: {exc}")
+        raise
     finally:
         mgr.shutdown()
 
@@ -232,12 +238,11 @@ def main():
     print("\nCompare against what Desk has configured. The difference is the force that")
     print("makes the arm sag under EE_DELTA, which re-anchors its goal and cannot correct it.")
 
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    out = Path(args.out).expanduser() if args.out else OUT_ROOT / f"{stamp}_payload"
-    out.mkdir(parents=True, exist_ok=True)
+    out = run.path
     (out / "payload.json").write_text(json.dumps(
         dict(poses=[q.tolist() for q in poses], tau_ext=[t.tolist() for t in taus],
              **r), indent=2))
+    run.finish("done")
     print(f"\nwrote {out}/payload.json")
 
 

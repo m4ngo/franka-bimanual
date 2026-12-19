@@ -18,6 +18,7 @@ from pathlib import Path
 import cv2
 import franka_config as fc
 
+import runs
 from lerobot_camera_framos import FramosCamera, FramosCameraConfig
 
 
@@ -26,13 +27,18 @@ def _framos_camera_keys() -> tuple[str, ...]:
     return tuple(k for k in fc.camera_keys() if fc.camera(k).is_framos)
 
 
+_RUN = None     # the run folder, finished by the entry point
+
+
 def main() -> None:
+    global _RUN
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "--out",
         type=Path,
-        default=Path.home() / "franka_data" / "demo_images",
-        help="Output directory for captured PNGs.",
+        default=None,
+        help="Output directory for captured PNGs (default: "
+             "<data root>/calibration/<rig>/<ts>-capture/).",
     )
     p.add_argument("--width", type=int, default=fc.framos_defaults()["color_width"],
                    help="Color frame width.")
@@ -50,7 +56,14 @@ def main() -> None:
     )
     args = p.parse_args()
 
-    args.out.mkdir(parents=True, exist_ok=True)
+    rig = fc.default_single_arm_profile()
+    if args.out:
+        run = runs.attach_run(args.out, "calibration", "capture", dataset=rig,
+                              moves_arm=False, output_args=[str(args.out)])
+    else:
+        run = runs.new_run("calibration", rig, "capture", moves_arm=False)
+        args.out = run.path
+    _RUN = run
 
     cams: list[tuple[str, FramosCamera]] = []
     try:
@@ -104,4 +117,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+        if _RUN:
+            _RUN.finish("done")
+    except BaseException as exc:
+        if _RUN and _RUN.manifest.get("status") == "running":
+            _RUN.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                        f"{type(exc).__name__}: {exc}")
+        raise
