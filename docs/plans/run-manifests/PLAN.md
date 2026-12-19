@@ -1,6 +1,6 @@
 ---
 slug: run-manifests
-status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
+status: approved   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -68,6 +68,23 @@ non-goals, and concrete validation commands.
 
 A Mermaid diagram of the flow belongs here, added by Stage 2 at approval — not while the
 Spec is still churning. See `protocol/diagrams.md`.
+
+### Diagram
+
+```mermaid
+flowchart LR
+  W[Writer script or wrapper] -->|runs.new_run / begin| F["&lt;root&gt;/&lt;kind&gt;/&lt;dataset&gt;/&lt;ts&gt;-&lt;label&gt;/"]
+  F --> M[manifest.json: command, git, config hashes, inputs, machine, status]
+  F --> C[config/ copy and git.diff]
+  F --> D[outputs: dataset/, episodes, checkpoints, nested runs]
+  L[python -m runs list / show] -->|reads exactly 3 levels| M
+  R[python -m runs rerun] -->|compares then asks| M
+  R -->|repeats entry or argv into a new folder| F
+  G[python -m runs migrate] -->|moves old outputs/, pipeline/, sysid ... once| F
+  V[Readers: summaries, eval package, pipeline reuse] -->|runs.read_manifest| M
+```
+
+A writer creates a dated run folder and its manifest; `list`, `rerun` and the readers all go through the manifest, and `migrate` moves old folders into the same layout once. Nested runs and recording sessions are not drawn.
 
 ### S1. Layout
 
@@ -166,7 +183,7 @@ Every run folder holds `manifest.json` (schema 2). Common fields, all kinds, at 
 - `schema: 2`, `kind`, `dataset`, `label`, `run_id` (the folder name), `status` (`running`, `done`, `failed`, `interrupted`), `reason`, `created_at`, `updated_at`, `finished_at` (ISO-8601).
 - `command`: `argv`, `cwd`, `executable`, `python`, `pid`, `output_args` (S4), `resume_args`, and `entry`.
 - `command.entry` is the outer command the user typed: each shell wrapper exports `FRANKA_RUN_ENTRY` (its own `$0 "$@"`, shell-quoted) and `FRANKA_RUN_ENTRY_PID=$$` before calling Python; `runs` records `entry` only when `FRANKA_RUN_ENTRY_PID` equals the Python process's parent pid (`os.getppid()`), so grandchildren (pipeline stages, sweep children) never inherit it. Absent otherwise. (`runs begin` is the one exception, S3.)
-- `command.resume_args` (recordings only; absent for runs with no resume setting): a list of `{index, off}`. `index` is a position in the token list rerun runs: `entry` split with `shlex.split` (the program is index 0), or `[executable] + argv`'s `argv` part when there is no `entry` (`argv[0]` is index 0). Rerun replaces that token with `off`, or removes it when `off` is `null`. Sources: `FRANKA_RUN_RESUME_ARG` when `entry` is recorded; otherwise the Python recorder's own flag, `--resume <value>` giving the value's position with `off: "false"` and a bare `--resume` the flag's position with `off: null`.
+- `command.resume_args` (recordings only; absent for runs with no resume setting): a list of `{index, off}`. `index` is a position in the token list rerun runs: `entry` split with `shlex.split` (the program is index 0), or, when there is no `entry`, `argv` alone (`argv[0]` is index 0; the executable is not counted). Rerun replaces that token with `off`, or removes it when `off` is `null`. Sources: `FRANKA_RUN_RESUME_ARG` when `entry` is recorded; otherwise the Python recorder's own flag, `--resume <value>` giving the value's position with `off: "false"` and a bare `--resume` the flag's position with `off: null`.
 - `git`: `commit`, `branch`, `dirty`, `dirty_files`, plus the commits of the submodules `sysid/multi-fast`, `policy/sail`, `policy/bspline_policy` when checked out. When dirty, `git diff HEAD` is saved as `git.diff` in the run folder (skipped with a note in `git.diff_skipped` if over 5 MB).
 - `config`: for each file under `config/` (`*.yaml` and `home_poses/*.json`), its relative path and sha256. A copy of those files is saved under `config/` in the run folder.
 - `inputs`: list of `{role, path, kind}`, `kind` one of `dataset`, `checkpoint`, `file`. Checkpoints and files carry `sha256`, `size`, `mtime` (`file_provenance`). Datasets carry the `describe_lerobot_dataset` fields plus `fingerprint`: sha256 over the `meta/` files' contents and each data file's relative path and size (video data is not hashed).
@@ -214,7 +231,7 @@ A writer started with an explicit output path that lies inside an existing run f
 
 ### S10. Docs
 
-Update the paths in `CLAUDE.md` (the "A rollout is one directory" paragraph and the scripts table rows that name output paths), `rollouts/baselines/ROLLOUT.md`, `TRAIN_AND_EVAL.md`, `policy/README.md`, `EPISODE_HDF5.md`, `sysid/SYSID.md`, `config/README.md` (the new `paths.yaml`), and `ENTRYPOINTS.md` (add `python -m runs`). One short section in `config/README.md` or a new `runs/README.md` describes the layout, the manifest fields and the tool. No other doc rewrites (a later part of the package rewrites the docs).
+Update the paths in `CLAUDE.md` (the "A rollout is one directory" paragraph and the scripts table rows that name output paths), `rollouts/baselines/ROLLOUT.md`, `TRAIN_AND_EVAL.md`, `policy/README.md`, `EPISODE_HDF5.md`, `sysid/SYSID.md`, `config/README.md` (the new `paths.yaml`), `ENTRYPOINTS.md` (add `python -m runs`), and `README.md`'s record and rollout wrapper usage lines and examples (the `<output_dir>` argument removed, `~/franka_data` example paths changed to the new layout). `RIGHT_ARM_RIG_HANDOFF.md` is a dated handoff note and is left as is. One short section in `config/README.md` or a new `runs/README.md` describes the layout, the manifest fields and the tool. No other doc rewrites (a later part of the package rewrites the docs).
 
 ### S11. Not in this change
 
@@ -335,6 +352,10 @@ exit. Downgrades and declines cite evidence.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| both | minor | `README.md` wrapper usage missing from S10 | upheld | Added to S10 |
+| both | minor | `resume_args` index base without `entry` | upheld | S7: counts within `argv` alone |
+
+Clean: no blocking or major finding.
 
 ## Prior Work
 
