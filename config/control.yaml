@@ -35,7 +35,7 @@ tuning:
   # fought the arm elsewhere: the yaw imbalance a joint-7 split corrected at the sim
   # pose (+14 -> -5) read +21 at folded, and roll/pitch flip sign between those poses
   # with a symmetric assist anyway.
-  # INVARIANT: friction_kc * kc_joint <= 1.0, enforced by tests/test_osc_stack.py.
+  # INVARIANT: friction_kc * kc_joint <= 1.0, enforced by tests/control_tests/test_osc_stack.py.
   # coulomb_nm lives on the NUC, these do not -- redeploy after changing it.
   friction_kc_joint_pos: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
   friction_kc_joint_neg: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]

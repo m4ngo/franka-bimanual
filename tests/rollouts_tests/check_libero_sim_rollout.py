@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Replay recorded LIBERO demos through the sim rollout's own action path.
 
-    sysid/multi-fast/.venv/bin/python tests/check_libero_sim_rollout.py --task 9
-    sysid/multi-fast/.venv/bin/python tests/check_libero_sim_rollout.py --task 9 \
+    sysid/multi-fast/.venv/bin/python tests/rollouts_tests/check_libero_sim_rollout.py --task 9
+    sysid/multi-fast/.venv/bin/python tests/rollouts_tests/check_libero_sim_rollout.py --task 9 \
         --targets reached --osc-kp 300 --osc-damping-ratio 0.5
 
 The rollout drives LIBERO through ABSOLUTE pose targets, which the env does not
