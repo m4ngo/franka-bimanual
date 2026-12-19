@@ -11,8 +11,8 @@ The robot state is the same for all three, end-effector pose and gripper
 The crop is `train_common.crop_size`.
 
 stdlib-only: read by the bridges in the workspace venv, by the SAIL launcher in
-.venv-sail, inside the cluster image (which copies only baselines/), and by
-scripts/training/lerobot_train_recipe.py.
+.venv-sail, inside the cluster image (which copies only policy/), and by
+policy/training/lerobot_train_recipe.py.
 """
 
 from __future__ import annotations

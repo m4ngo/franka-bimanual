@@ -1,10 +1,10 @@
 """A pretrained LeRobot policy planning one chunk from a window of observations.
 
-The inference half of residual_wrapper/policy_wrapper.BasePolicy, with nothing
+The inference half of rollouts/residual/policy_wrapper.BasePolicy, with nothing
 robot-side: `infer_frames` takes observations already keyed the way the
 policy's preprocessor reads them (`observation.state`, `observation.images.*`).
 BasePolicy formats the arm's observation and calls this; the sim's policy
-server (baselines/dp_bridge/policy_server.py) formats LIBERO's and calls the
+server (policy/dp_bridge/policy_server.py) formats LIBERO's and calls the
 same, so a base policy plans identically on the arm and in sim.
 
 Imports lerobot and torch only, so it loads in an image with neither the robot

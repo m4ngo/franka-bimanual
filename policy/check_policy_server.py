@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Ask a running baseline policy server for one plan and check it is sane.
 
-    python scripts/check_policy_server.py sail    --port 5556 [--eag]
-    python scripts/check_policy_server.py bspline --port 5555
+    python policy/check_policy_server.py sail    --port 5556 [--eag]
+    python policy/check_policy_server.py bspline --port 5555
 
 The offline harness (check_baseline_rollout_offline.py) drives the rollout loops
 against FAKE servers, so it can never tell whether a real checkpoint, loaded by
@@ -23,19 +23,15 @@ to a unit quaternion. Exits PASS/FAIL.
 from __future__ import annotations
 
 import argparse
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
+import franka_config as fc
 
-import franka_config as fc  # noqa: E402
-
-from baselines import rollout_common as rc  # noqa: E402
-from baselines.zmq_client import PolicyClient  # noqa: E402
+from rollouts.baselines import rollout_common as rc
+from rollouts.baselines.zmq_client import PolicyClient
 
 
 class Results:
@@ -115,8 +111,8 @@ def check_sail(client: PolicyClient, meta: dict, args, res: Results) -> None:
 def check_bspline(client: PolicyClient, meta: dict, args, res: Results) -> None:
     from scipy.interpolate import BSpline
 
-    from baselines.bspline_bridge.rollout import decode
-    from baselines.bspline_bridge.spline_plan import safer_knots
+    from rollouts.baselines.bspline_rollout import decode
+    from rollouts.baselines.bspline_spline_plan import safer_knots
 
     rng = np.random.default_rng(0)
     shapes = dict(meta["obs_key_shapes"])

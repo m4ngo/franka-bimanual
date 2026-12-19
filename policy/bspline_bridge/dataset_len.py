@@ -1,6 +1,7 @@
 """How many samples one B-Spline training epoch draws, for a step budget.
 
-Runs in the B-Spline venv with the same hydra arguments train.py gets, builds
+Runs in the B-Spline venv with the same hydra arguments train.py gets (and the
+upstream project on PYTHONPATH, set by train.py), builds
 the dataset the same way the workspace does, and prints one JSON line:
 {"samples": N, "batch_size": B, "checkpoint_every": C}. An epoch is ceil(N / B) gradient steps.
 
@@ -12,16 +13,13 @@ caches next to the HDF5 make the second build -- training's own -- free.
 
 import json
 import pathlib
-import sys
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-PROJECT = _REPO_ROOT / "baselines" / "bspline_policy" / "bspline_policy"
-for path in (PROJECT, PROJECT.parent / "diffusion_policy"):
-    if str(path) not in sys.path:
-        sys.path.insert(0, str(path))
+import hydra
+from omegaconf import OmegaConf
 
-import hydra  # noqa: E402
-from omegaconf import OmegaConf  # noqa: E402
+# The upstream project and diffusion_policy are reached through PYTHONPATH,
+# which train.py sets for this probe.
+PROJECT = pathlib.Path(__file__).resolve().parent.parent / "bspline_policy" / "bspline_policy"
 
 OmegaConf.register_new_resolver("eval", eval, replace=True)
 

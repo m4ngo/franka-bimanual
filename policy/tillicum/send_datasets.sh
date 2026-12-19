@@ -4,11 +4,11 @@
 # job runs (sync.sh code). One password + Duo prompt covers all of it. Run on
 # the workstation:
 #
-#   bash baselines/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/baseline_prep/real/task_<dataset>
-#   bash baselines/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16/task_9
+#   bash policy/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/baseline_prep/real/task_<dataset>
+#   bash policy/tillicum/send_datasets.sh <tillicum_user> ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16/task_9
 #
-# The folder is what scripts/prepare_baseline_datasets.py (real) or
-# baselines/libero_bridge/dataset.py (LIBERO sim) wrote. The recording
+# The folder is what policy/prepare_baseline_datasets.py (real) or
+# rollouts/libero_sim/dataset.py (LIBERO sim) wrote. The recording
 # sent with it is the one the converters stamped into both HDF5s. Everything
 # lands under /gpfs/scrubbed/<tillicum_user>; sending again resumes and skips
 # what is already there.
@@ -23,7 +23,7 @@ usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 export TILLICUM_USER=$1
 DIR=$(cd "$2" && pwd)
 for f in sail bspline; do
-    [ -f "$DIR/$f.hdf5" ] || { echo "no $f.hdf5 in $DIR; run scripts/prepare_baseline_datasets.py first" >&2; exit 1; }
+    [ -f "$DIR/$f.hdf5" ] || { echo "no $f.hdf5 in $DIR; run policy/prepare_baseline_datasets.py first" >&2; exit 1; }
 done
 
 # The recording both files were converted from, and SAIL's precision labels.
@@ -55,7 +55,7 @@ echo "recording: $REPO_ID"
 echo "SAIL precision labels: $LABELS"
 if [ "$LABELS" = none ]; then
     echo "  SAIL will run its AWE pass on the cluster first. To label from gripper events instead:" >&2
-    echo "  python -m baselines.sail_bridge.gripper_labels $DIR/sail.hdf5" >&2
+    echo "  python -m policy.sail_bridge.gripper_labels $DIR/sail.hdf5" >&2
 fi
 
 # A real recording's task folder sits in baseline_prep/real/; a LIBERO one in baseline_prep/<suite>_<plant>/.

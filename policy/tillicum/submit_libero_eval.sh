@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Roll LIBERO policies out on Tillicum (baselines/LIBERO_SIM.md, "Evaluating on
+# Roll LIBERO policies out on Tillicum (rollouts/libero_sim/LIBERO_SIM.md, "Evaluating on
 # Tillicum"): pi05, SAIL at each OSC gain setting and B-Spline at each speed,
 # one sweep id per setting, named as libero_report_ep50 names them. Prints the
 # sbatch line; --apply submits it.

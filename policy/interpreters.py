@@ -1,17 +1,17 @@
 """Which python runs each baseline.
 
-The upstream projects cannot share the workspace venv (baselines/README.md), so
+The upstream projects cannot share the workspace venv (policy/README.md), so
 each has its own interpreter and everything that launches a policy server or a
 training run resolves it here. Resolution order:
 
     1. $SAIL_PYTHON / $BSPLINE_PYTHON      an explicit interpreter
-    2. ~/franka_ws/.venv-sail/bin/python    what scripts/setup_baseline_envs.sh creates
+    2. ~/franka_ws/.venv-sail/bin/python    what policy/setup_baseline_envs.sh creates
        ~/franka_ws/.venv-bspline/bin/python
     3. conda run -n SAIL|robodiff python    upstream's own env names, if conda exists
 
 stdlib only, so the shell wrappers can call it before anything else is set up:
 
-    mapfile -t SAIL_PY < <(python -m baselines.interpreters sail)
+    mapfile -t SAIL_PY < <(python -m policy.interpreters sail)
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKENDS = {
     "sail": ("SAIL_PYTHON", _REPO_ROOT / ".venv-sail", "SAIL"),
     "bspline": ("BSPLINE_PYTHON", _REPO_ROOT / ".venv-bspline", "robodiff"),
-    # Our diffusion base: the workspace venv's lerobot, which multi-fast/.venv lacks.
+    # Our diffusion base: the workspace venv's lerobot, which sysid/multi-fast/.venv lacks.
     "dp": ("DP_PYTHON", _REPO_ROOT / ".venv", None),
 }
 
@@ -47,7 +47,7 @@ def python_for(backend: str) -> list[str]:
     raise SystemExit(
         f"no interpreter for the {backend} baseline: {candidate} does not exist, "
         f"${var} is unset and conda is not on PATH. Run "
-        f"scripts/setup_baseline_envs.sh {backend} once (baselines/README.md)."
+        f"policy/setup_baseline_envs.sh {backend} once (policy/README.md)."
     )
 
 

@@ -2,13 +2,13 @@
 # Move code, data and results between the workstation and Tillicum. Run on the
 # workstation from anywhere:
 #
-#   bash baselines/tillicum/sync.sh code                       # these scripts + the diffusion wrapper's and dp server's source
-#   bash baselines/tillicum/sync.sh real filter-10-6-bowl-plate  # baseline_prep/real/task_<name> (or a path to it): sail.hdf5, bspline.hdf5, B-Spline's caches
-#   bash baselines/tillicum/sync.sh lerobot HuskyMango/filter-10-6-bowl-plate   # the LeRobot recording, for our policy
-#   bash baselines/tillicum/sync.sh fetch HuskyMango/filter-10-6-bowl-plate     # trained policies and logs back
-#   bash baselines/tillicum/sync.sh sim ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16/task_9   # a LIBERO task's sail.hdf5, bspline.hdf5
-#   bash baselines/tillicum/sync.sh multifast                  # multi-fast's code and cfg (base stats included), for the ZAP jobs
-#   bash baselines/tillicum/sync.sh student 1a2b3c4d           # a trained ZAP student back, into multi-fast/logs/distill/
+#   bash policy/tillicum/sync.sh code                       # these scripts + the diffusion wrapper's and dp server's source
+#   bash policy/tillicum/sync.sh real filter-10-6-bowl-plate  # baseline_prep/real/task_<name> (or a path to it): sail.hdf5, bspline.hdf5, B-Spline's caches
+#   bash policy/tillicum/sync.sh lerobot HuskyMango/filter-10-6-bowl-plate   # the LeRobot recording, for our policy
+#   bash policy/tillicum/sync.sh fetch HuskyMango/filter-10-6-bowl-plate     # trained policies and logs back
+#   bash policy/tillicum/sync.sh sim ~/franka_data/baseline_prep/libero_90_sysid_2026_09_16/task_9   # a LIBERO task's sail.hdf5, bspline.hdf5
+#   bash policy/tillicum/sync.sh multifast                  # multi-fast's code and cfg (base stats included), for the ZAP jobs
+#   bash policy/tillicum/sync.sh student 1a2b3c4d           # a trained ZAP student back, into sysid/multi-fast/logs/distill/
 #
 # send_datasets.sh and fetch_policies.sh run these for one task. Every transfer
 # resumes where it stopped when run again (--partial). TILLICUM_USER is the
@@ -32,28 +32,28 @@ usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [ $# -ge 1 ] || usage
 case "$1" in
     code)
-        "${RSYNC[@]}" "$REPO/baselines/tillicum/" "$DEST/tillicum/"
+        "${RSYNC[@]}" "$REPO/policy/tillicum/" "$DEST/tillicum/"
         # What lerobot_train_recipe.py and the dp policy server import, laid out the
         # way they import it; the diffusion job binds this tree into the stock LeRobot
         # SIF, dp_server.sh into Dockerfile.dp's.
         stage=$(mktemp -d)
         trap 'rm -rf "$stage"' EXIT
         (cd "$REPO" && cp -p --parents \
-            baselines/__init__.py baselines/diffusion_recipe.py baselines/train_common.py \
-            baselines/run_record.py \
-            baselines/bspline_policy/diffusion_policy/diffusion_policy/model/diffusion/ema_model.py \
-            scripts/training/lerobot_train_recipe.py config/*.yaml \
-            baselines/lerobot_inference.py baselines/dp_bridge/__init__.py \
-            baselines/dp_bridge/policy_server.py baselines/libero_bridge/__init__.py \
-            baselines/libero_bridge/sim_env.py scripts/_wait_policy_server.py "$stage/")
+            policy/__init__.py policy/diffusion_recipe.py policy/train_common.py \
+            rollouts/__init__.py rollouts/baselines/__init__.py rollouts/baselines/run_record.py \
+            policy/bspline_policy/diffusion_policy/diffusion_policy/model/diffusion/ema_model.py \
+            policy/training/lerobot_train_recipe.py config/*.yaml \
+            policy/lerobot_inference.py policy/dp_bridge/__init__.py \
+            policy/dp_bridge/policy_server.py rollouts/libero_sim/__init__.py \
+            rollouts/libero_sim/sim_env.py policy/_wait_policy_server.py "$stage/")
         # The EE-state step and what it imports, under an empty package: the real
         # __init__ loads the robot driver, which needs rpyc, and the image has none.
         mkdir -p "$stage/lerobot_robot_bimanual_franka" "$stage/franka_config"
-        cp -p "$REPO"/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/{ee_state,ee_kinematics,franka_fk,lerobot_source}.py \
+        cp -p "$REPO"/robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/{ee_state,ee_kinematics,franka_fk,lerobot_source}.py \
             "$stage/lerobot_robot_bimanual_franka/"
         echo '"""ee_state and the modules it imports, without the robot driver."""' \
             > "$stage/lerobot_robot_bimanual_franka/__init__.py"
-        cp -p "$REPO"/franka_config/franka_config/*.py "$stage/franka_config/"
+        cp -p "$REPO"/config/franka_config/franka_config/*.py "$stage/franka_config/"
         "${RSYNC[@]}" "$stage/" "$DEST/franka_src/"
         ;;
     real)
@@ -106,15 +106,15 @@ case "$1" in
             --exclude=logs --exclude=hydra_logs --exclude=wandb --exclude='**/__pycache__' \
             --exclude='*.pyc' --exclude='*.sif' --exclude='*.egg-info' \
             --exclude='scripts/cluster/*_tillicum.slurm' \
-            "$REPO/multi-fast/" "$DEST/multi-fast/"
+            "$REPO/sysid/multi-fast/" "$DEST/multi-fast/"
         # The job scripts once only: each account repoints their paths there (scripts/cluster/README.md).
         "${RSYNC[@]}" --ignore-existing --include='*_tillicum.slurm' --exclude='*' \
-            "$REPO/multi-fast/scripts/cluster/" "$DEST/multi-fast/scripts/cluster/"
+            "$REPO/sysid/multi-fast/scripts/cluster/" "$DEST/multi-fast/scripts/cluster/"
         ;;
     student)
         [ $# -eq 2 ] || usage
         "${RSYNC[@]}" --exclude=videos/ --exclude=pcd_videos/ --exclude='epoch_*.pt' \
-            "$DEST/multi-fast/logs/distill/$2/" "$REPO/multi-fast/logs/distill/$2/"
+            "$DEST/multi-fast/logs/distill/$2/" "$REPO/sysid/multi-fast/logs/distill/$2/"
         ;;
     *) usage ;;
 esac

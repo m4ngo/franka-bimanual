@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """robomimic's train.py, with the observation window cut to what the policy reads.
 
-    .venv-sail/bin/python baselines/sail_bridge/robomimic_train.py --config <json>
-    .venv-sail/bin/python baselines/sail_bridge/robomimic_train.py --config <json> --check
+    .venv-sail/bin/python policy/sail_bridge/robomimic_train.py --config <json>
+    .venv-sail/bin/python policy/sail_bridge/robomimic_train.py --config <json> --check
 
 `SequenceDataset.get_item` fetches `train.seq_length` frames (32, the prediction
 horizon) of EVERY observation key per sample, and
@@ -16,7 +16,7 @@ off to the stock training entry point. The batch the model receives is
 identical -- --check proves it by comparing samples from a patched and an
 unpatched dataset -- so a checkpoint trained this way is exactly what upstream
 would have produced. It also installs recipe_patch, which makes robomimic honour
-the shared diffusion recipe's config keys (baselines/diffusion_recipe.py). The
+the shared diffusion recipe's config keys (policy/diffusion_recipe.py). The
 submodule itself is untouched.
 """
 
@@ -28,16 +28,14 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-
 import numpy as np
 
-from baselines.sail_bridge import recipe_patch
+from policy.sail_bridge import recipe_patch
 
 recipe_patch.install()
 
-import robomimic.utils.dataset as dataset_module  # noqa: E402
-from robomimic.config import config_factory  # noqa: E402
+import robomimic.utils.dataset as dataset_module
+from robomimic.config import config_factory
 
 _ORIGINAL = dataset_module.SequenceDataset.get_obs_sequence_from_demo
 

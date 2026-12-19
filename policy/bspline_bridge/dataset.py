@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
 """Convert a LeRobot EE_POS recording into B-Spline Policy's robomimic HDF5 format.
 
-    python -m baselines.bspline_bridge.dataset ~/franka_data/my-recording --out my.hdf5
+    python -m policy.bspline_bridge.dataset ~/franka_data/my-recording --out my.hdf5
 
-Field list and why the fields are what they are: baselines/README.md.
+Field list and why the fields are what they are: policy/README.md.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
-
-from baselines.common import (  # noqa: E402
+from policy.common import (
     NUM_JOINTS,
     home_rotvec_axis,
     parse_image_size,
@@ -24,7 +20,7 @@ from baselines.common import (  # noqa: E402
     reached_and_commanded_poses,
     run_conversion,
 )
-from lerobot_robot_bimanual_franka.lerobot_source import GRIPPER  # noqa: E402
+from lerobot_robot_bimanual_franka.lerobot_source import GRIPPER
 
 
 def convert_episode(actions, states, arm, screen):
@@ -49,7 +45,7 @@ def convert_episode(actions, states, arm, screen):
 
 
 def convert(source: str, out: Path, **kwargs) -> int:
-    return run_conversion(source, out, convert_episode, "baselines/bspline_bridge/dataset.py", **kwargs)
+    return run_conversion(source, out, convert_episode, "policy/bspline_bridge/dataset.py", **kwargs)
 
 
 def main() -> int:

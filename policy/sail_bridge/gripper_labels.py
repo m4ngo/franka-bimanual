@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SAIL precision labels from gripper events, in place of its AWE + DBSCAN pass.
 
-    python -m baselines.sail_bridge.gripper_labels ~/franka_data/baseline_prep/<dataset>/sail.hdf5
+    python -m policy.sail_bridge.gripper_labels ~/franka_data/baseline_prep/<dataset>/sail.hdf5
 
 The paper gives two ways to find the steps to execute slowly (Sec. 4.3): DBSCAN
 over AWE waypoints, which is what the repo's label_awe_trajectory_precision.py
@@ -23,15 +23,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import h5py
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-
-import franka_config as fc  # noqa: E402
+import franka_config as fc
 
 # dev_utils.GRIPPER_COMMAND_CHANGE_THRESHOLD: a command change bigger than this is an event.
 _CHANGE = 0.2
@@ -54,7 +51,7 @@ def gripper_precision(command: np.ndarray, measured: np.ndarray, fps: float, bef
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("hdf5", type=Path, help="sail.hdf5 from scripts/prepare_baseline_datasets.py")
+    p.add_argument("hdf5", type=Path, help="sail.hdf5 from policy/prepare_baseline_datasets.py")
     p.add_argument("--action-key", default="absolute_actions",
                    help="the action the label column is appended to")
     p.add_argument("--before", type=int, default=8,

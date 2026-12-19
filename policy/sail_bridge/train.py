@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Train SAIL on a converted recording: precision labels, config, robomimic.
 
-    python -m baselines.sail_bridge.train ~/franka_data/baseline_prep/<dataset>/sail.hdf5
+    python -m policy.sail_bridge.train ~/franka_data/baseline_prep/<dataset>/sail.hdf5
 
-Upstream's pipeline (baselines/SAIL.md) is five passes; the converter replaced
+Upstream's pipeline (policy/SAIL.md) is five passes; the converter replaced
 pass 1, and this runs passes 2-4 in the SAIL venv:
 
     2. AWE waypoints            save_awe_waypoint_concurrent.py   -> waypoints_dp
@@ -16,7 +16,7 @@ Passes 2 and 3 edit the HDF5 in place and are skipped when their keys already
 exist (--relabel forces them). The generated config differs from the template
 where our data does (camera keys, the crop size derived from the file's image
 size, the dataset path, the output directory, the epoch budget) and where the
-recipe the three diffusion policies share does (baselines/diffusion_recipe.py:
+recipe the three diffusion policies share does (policy/diffusion_recipe.py:
 step embedding 128, AdamW, a per-step cosine schedule, the EMA warmup form,
 batch 64). recipe_patch.py makes robomimic honour those keys.
 
@@ -37,23 +37,21 @@ import json
 import logging
 import os
 import re
-import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
 
-import h5py  # noqa: E402
+import h5py
 
-from baselines import diffusion_recipe as recipe  # noqa: E402
-from baselines.interpreters import python_for  # noqa: E402
-from baselines.train_common import crop_size, policies_dir, stream  # noqa: E402
+from policy import diffusion_recipe as recipe
+from policy.interpreters import python_for
+from policy.train_common import crop_size, policies_dir, stream
 
-logger = logging.getLogger("baselines.sail.train")
+logger = logging.getLogger("policy.sail.train")
 
-SAIL_ROOT = _REPO_ROOT / "baselines" / "sail"
+SAIL_ROOT = _REPO_ROOT / "policy" / "sail"
 TEMPLATE = SAIL_ROOT / "robomimic" / "exps" / "templates" / "diffusion_policy_SAIL.json"
 AWE_SCRIPT = SAIL_ROOT / "robomimic" / "SAIL" / "precision_processing" / "save_awe_waypoint_concurrent.py"
 LABEL_SCRIPT = SAIL_ROOT / "robomimic" / "SAIL" / "precision_processing" / "label_awe_trajectory_precision.py"
@@ -183,7 +181,7 @@ def newest_checkpoint(output_dir: Path, name: str) -> Path | None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("hdf5", type=Path, help="sail.hdf5 from scripts/prepare_baseline_datasets.py")
+    p.add_argument("hdf5", type=Path, help="sail.hdf5 from policy/prepare_baseline_datasets.py")
     p.add_argument("--output-dir", type=Path, default=None,
                    help="default ~/franka_data/policies/<train-dataset>")
     p.add_argument("--name", default="sail", help="experiment name; a subdirectory of --output-dir")
@@ -231,7 +229,7 @@ def main() -> int:
         p.error(f"{args.hdf5} does not exist")
     for path in (TEMPLATE, AWE_SCRIPT, LABEL_SCRIPT, TRAIN_SCRIPT):
         if not path.is_file():
-            p.error(f"{path} is missing; git submodule update --init baselines/sail")
+            p.error(f"{path} is missing; git submodule update --init policy/sail")
 
     if args.steps is not None and args.epochs is not None:
         p.error("--steps and --epochs are two ways to say the same thing; pass one")
@@ -345,8 +343,8 @@ def main() -> int:
         logger.error("training did not produce a checkpoint (exit %d, failed=%s)", rc, failed)
         return 1
     logger.info("trained in %.0fs; newest checkpoint:\n  %s", time.time() - t0, ckpt)
-    logger.info("roll it out with:\n  ./scripts/sail_rollout.sh --start-server --ckpt %s "
-                "--guide-config baselines/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json "
+    logger.info("roll it out with:\n  ./rollouts/baselines/sail_rollout.sh --start-server --ckpt %s "
+                "--guide-config policy/sail/robomimic/SAIL/guide_template/base_cfg_weight_1.json "
                 "--rig=single_arm_right", ckpt)
     return 0
 

@@ -2,7 +2,7 @@
 """Meta-handshake wrapper around upstream's B-Spline policy server.
 
     conda activate robodiff
-    python baselines/bspline_bridge/policy_server.py --ckpt-path <CKPT> --port 5555
+    python policy/bspline_bridge/policy_server.py --ckpt-path <CKPT> --port 5555
 
 Upstream's `policy_server_bspline.py` answers `{"reset": ...}` and `{"obs": ...}`
 and replies `{}` to anything else, so it cannot tell the client what the
@@ -33,9 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-
-from baselines.run_record import read_source_repo_id  # noqa: E402  stdlib-only
+from rollouts.baselines.run_record import read_source_repo_id  # stdlib-only
 
 _HERE = Path(__file__).resolve()
 _UPSTREAM = (_HERE.parent.parent / "bspline_policy" / "bspline_policy"
@@ -45,14 +43,14 @@ _UPSTREAM = (_HERE.parent.parent / "bspline_policy" / "bspline_policy"
 def _load_upstream():
     """Import upstream's server script by path.
 
-    Not a package import: it lives under `scripts/` and sets up its own
+    Not a package import: it lives in upstream's scripts folder and sets up its own
     sys.path for `bspline_policy` and `diffusion_policy` at import time, which
     is exactly the setup we want to inherit.
     """
     if not _UPSTREAM.is_file():
         raise FileNotFoundError(
             f"{_UPSTREAM} is missing. The bspline_policy submodule is not "
-            "checked out: git submodule update --init baselines/bspline_policy"
+            "checked out: git submodule update --init policy/bspline_policy"
         )
     spec = importlib.util.spec_from_file_location("policy_server_bspline", _UPSTREAM)
     module = importlib.util.module_from_spec(spec)

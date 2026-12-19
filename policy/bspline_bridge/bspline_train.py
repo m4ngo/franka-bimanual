@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """bspline_policy's train.py, able to resume a run at the epoch its checkpoint holds.
 
-    .venv-bspline/bin/python baselines/bspline_bridge/bspline_train.py <hydra overrides...>
-    .venv-bspline/bin/python baselines/bspline_bridge/bspline_train.py --resume <run_dir> <hydra overrides...>
+    .venv-bspline/bin/python policy/bspline_bridge/bspline_train.py <hydra overrides...>
+    .venv-bspline/bin/python policy/bspline_bridge/bspline_train.py --resume <run_dir> <hydra overrides...>
 
 Upstream's `training.resume` restores the model, EMA, optimizer, epoch and step
 from <run_dir>/checkpoints/latest.ckpt, but then trains `training.num_epochs`

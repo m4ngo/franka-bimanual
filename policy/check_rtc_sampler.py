@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ChunkPolicy.sample's real-time-chunking guidance on a real diffusion checkpoint, off the arm.
 
-    python scripts/check_rtc_sampler.py --ckpt <pretrained_model> --dataset <run>/dataset
+    python policy/check_rtc_sampler.py --ckpt <pretrained_model> --dataset <run>/dataset
 
 Plans chunks from one recorded episode the way run_residual.py --rtc does: one from
 step o, then one from step o + 5 guided by it (rtc_guide, 2 frozen rows). Reports
@@ -19,19 +19,15 @@ from __future__ import annotations
 
 import argparse
 import math
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 import torch
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
-
-import franka_config as fc  # noqa: E402
-from baselines.lerobot_inference import ChunkPolicy, rtc_guide  # noqa: E402
-from lerobot.datasets.lerobot_dataset import LeRobotDataset  # noqa: E402
+import franka_config as fc
+from policy.lerobot_inference import ChunkPolicy, rtc_guide
+from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
 _SHIFT, _FROZEN = 5, 2  # --rtc-delay 1: a chunk every 5 steps, the past row plus one in flight
 

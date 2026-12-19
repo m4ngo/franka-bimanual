@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """ZMQ policy server for a trained SAIL checkpoint. Runs in the SAIL venv.
 
-    .venv-sail/bin/python baselines/sail_bridge/policy_server.py --ckpt-path <CKPT.pth> --port 5556
+    .venv-sail/bin/python policy/sail_bridge/policy_server.py --ckpt-path <CKPT.pth> --port 5556
 
 Why a server at all: SAIL's env (its own robomimic fork, diffusers 0.11) cannot
 coexist with the workspace venv that owns lerobot and the RPyC link to the arm
-(baselines/README.md). B-Spline ships an equivalent server upstream; SAIL does
-not, so this is it. The protocol is the same one, so baselines/zmq_client.py
+(policy/README.md). B-Spline ships an equivalent server upstream; SAIL does
+not, so this is it. The protocol is the same one, so rollouts/baselines/zmq_client.py
 serves both.
 
 This file deliberately does NOT roll out. SAIL's own executor is robosuite-bound
@@ -41,19 +41,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 import time
 import traceback
 from collections import deque
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-
 import numpy as np
 import torch
 import zmq
 
-from baselines.run_record import read_source_repo_id  # stdlib-only; safe in this env
+from rollouts.baselines.run_record import read_source_repo_id  # stdlib-only; safe in this env
 
 import robomimic.utils.file_utils as FileUtils
 import robomimic.utils.obs_utils as ObsUtils
@@ -62,7 +59,7 @@ import robomimic.utils.torch_utils as TorchUtils
 from robomimic.config import config_factory
 
 # The pose half of every action this stack writes: xyz + rotvec + gripper.
-# baselines/common.py:pos_rotvec_gripper is the single definition of that layout.
+# policy/common.py:pos_rotvec_gripper is the single definition of that layout.
 _POSE_ACTION_DIM = 7
 
 
@@ -146,7 +143,7 @@ class SAILPolicyServer:
         torch_device = (TorchUtils.get_torch_device(try_to_use_cuda=True)
                         if device is None else torch.device(device))
         # Builds the UNet and EMA the checkpoint's config describes.
-        from baselines.sail_bridge import recipe_patch
+        from policy.sail_bridge import recipe_patch
         recipe_patch.install()
         self.policy, self.ckpt_dict = FileUtils.policy_from_checkpoint(
             ckpt_path=ckpt_path, device=torch_device, verbose=False

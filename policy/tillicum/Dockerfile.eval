@@ -1,14 +1,14 @@
-# The LIBERO sim evaluation environment, for Tillicum (baselines/LIBERO_SIM.md,
+# The LIBERO sim evaluation environment, for Tillicum (rollouts/libero_sim/LIBERO_SIM.md,
 # "Evaluating on Tillicum"). Build from the repo root:
 #
-#   docker build -f baselines/tillicum/Dockerfile.eval \
+#   docker build -f policy/tillicum/Dockerfile.eval \
 #       --build-arg FRANKA_WS_IMAGE=$(git describe --always --dirty) \
 #       -t atsai06/franka-sim-eval:$(git describe --always --dirty) .
 #
-# Three interpreters, laid out where scripts/libero_rollout.sh looks for them:
+# Three interpreters, laid out where rollouts/libero_sim/libero_rollout.sh looks for them:
 # .venv-sail and .venv-bspline copied from the training image, so checkpoints
 # trained there load here, and multi-fast's own env (robosuite, libero, openpi
-# for pi05) at multi-fast/.venv. Build the training image first; this one reads
+# for pi05) at sysid/multi-fast/.venv. Build the training image first; this one reads
 # atsai06/franka-baselines:latest.
 
 ARG BASELINES_IMAGE=atsai06/franka-baselines:latest
@@ -41,31 +41,31 @@ WORKDIR /opt/franka_ws
 COPY --from=baselines /opt/uv-python /opt/uv-python
 COPY --from=baselines /opt/franka_ws/.venv-sail .venv-sail
 COPY --from=baselines /opt/franka_ws/.venv-bspline .venv-bspline
-COPY --from=baselines /opt/franka_ws/baselines/sail baselines/sail
-COPY --from=baselines /opt/franka_ws/baselines/bspline_policy baselines/bspline_policy
+COPY --from=baselines /opt/franka_ws/policy/sail policy/sail
+COPY --from=baselines /opt/franka_ws/policy/bspline_policy policy/bspline_policy
 
 # The sim env, from multi-fast's lockfile. Its submodules install editable, so
 # they are copied to where they stay.
-COPY multi-fast/LIBERO multi-fast/LIBERO
-COPY multi-fast/robosuite multi-fast/robosuite
-COPY multi-fast/openpi multi-fast/openpi
-COPY multi-fast/stable-baselines3 multi-fast/stable-baselines3
-COPY multi-fast/robomimic multi-fast/robomimic
-COPY multi-fast/diffusion_policy multi-fast/diffusion_policy
-COPY multi-fast/pyproject.toml multi-fast/uv.lock multi-fast/
-RUN cd multi-fast \
-    && GIT_LFS_SKIP_SMUDGE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/franka_ws/multi-fast/.venv \
+COPY sysid/multi-fast/LIBERO sysid/multi-fast/LIBERO
+COPY sysid/multi-fast/robosuite sysid/multi-fast/robosuite
+COPY sysid/multi-fast/openpi sysid/multi-fast/openpi
+COPY sysid/multi-fast/stable-baselines3 sysid/multi-fast/stable-baselines3
+COPY sysid/multi-fast/robomimic sysid/multi-fast/robomimic
+COPY sysid/multi-fast/diffusion_policy sysid/multi-fast/diffusion_policy
+COPY sysid/multi-fast/pyproject.toml sysid/multi-fast/uv.lock sysid/multi-fast/
+RUN cd sysid/multi-fast \
+    && GIT_LFS_SKIP_SMUDGE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/franka_ws/sysid/multi-fast/.venv \
         uv sync --frozen --no-install-project --python 3.11 \
     && rm -rf /root/.cache
 
 # LIBERO's config, so its first import does not prompt for one.
 ENV LIBERO_CONFIG_PATH=/opt/libero
 RUN mkdir -p /opt/libero && printf '%s\n' \
-        'benchmark_root: /opt/franka_ws/multi-fast/LIBERO/libero/libero' \
-        'bddl_files: /opt/franka_ws/multi-fast/LIBERO/libero/libero/bddl_files' \
-        'init_states: /opt/franka_ws/multi-fast/LIBERO/libero/libero/init_files' \
-        'datasets: /opt/franka_ws/multi-fast/data/libero_raw/datasets' \
-        'assets: /opt/franka_ws/multi-fast/LIBERO/libero/libero/assets' \
+        'benchmark_root: /opt/franka_ws/sysid/multi-fast/LIBERO/libero/libero' \
+        'bddl_files: /opt/franka_ws/sysid/multi-fast/LIBERO/libero/libero/bddl_files' \
+        'init_states: /opt/franka_ws/sysid/multi-fast/LIBERO/libero/libero/init_files' \
+        'datasets: /opt/franka_ws/sysid/multi-fast/data/libero_raw/datasets' \
+        'assets: /opt/franka_ws/sysid/multi-fast/LIBERO/libero/libero/assets' \
         > /opt/libero/config.yaml
 
 # Headless rendering on NVIDIA's EGL, not mesa's (multi-fast's Dockerfile).
@@ -77,19 +77,20 @@ ENV __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json 
     MUJOCO_GL=egl PYOPENGL_PLATFORM=egl PYTHONUNBUFFERED=1
 
 # Code last, so an edit rebuilds only these layers.
-COPY multi-fast/utils multi-fast/utils
-COPY multi-fast/cfg multi-fast/cfg
-COPY multi-fast/scripts multi-fast/scripts
-COPY multi-fast/*.py multi-fast/
+COPY sysid/multi-fast/utils sysid/multi-fast/utils
+COPY sysid/multi-fast/cfg sysid/multi-fast/cfg
+COPY sysid/multi-fast/scripts sysid/multi-fast/scripts
+COPY sysid/multi-fast/*.py sysid/multi-fast/
 COPY config/ config/
-COPY franka_config/ franka_config/
-COPY scripts/ scripts/
-COPY baselines/ baselines/
+COPY operate/ operate/
+COPY policy/ policy/
+COPY rollouts/ rollouts/
+COPY sysid/__init__.py sysid/multifast.py sysid/
 
 # `python` is the workspace interpreter libero_rollout.sh calls for config and
 # the policy handshake; multi-fast's env has everything those need.
-ENV PATH=/opt/franka_ws/multi-fast/.venv/bin:$PATH \
-    PYTHONPATH=/opt/franka_ws/franka_config
+ENV PATH=/opt/franka_ws/sysid/multi-fast/.venv/bin:$PATH \
+    PYTHONPATH=/opt/franka_ws:/opt/franka_ws/config/franka_config
 # Recorded in each run's manifest, since the image carries no .git.
 ARG FRANKA_WS_IMAGE=unknown
 ENV FRANKA_WS_IMAGE=$FRANKA_WS_IMAGE

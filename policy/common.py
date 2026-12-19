@@ -1,9 +1,8 @@
-"""Shared by both baseline dataset converters. See baselines/README.md."""
+"""Shared by both baseline dataset converters. See policy/README.md."""
 
 from __future__ import annotations
 
 import logging
-import sys
 import time
 from pathlib import Path
 
@@ -11,12 +10,9 @@ import h5py
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
-
-import franka_config as fc  # noqa: E402
-from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # noqa: E402
-from lerobot_robot_bimanual_franka.lerobot_source import (  # noqa: E402
+import franka_config as fc
+from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos
+from lerobot_robot_bimanual_franka.lerobot_source import (
     POS,
     QUAT,
     arm_prefix,
@@ -24,10 +20,10 @@ from lerobot_robot_bimanual_franka.lerobot_source import (  # noqa: E402
     load_frames,
     resolve_root,
 )
-from lerobot_robot_bimanual_franka.safety import ActionSafetyScreen  # noqa: E402
-from sysid.lerobot_to_hdf5 import leading_trim  # noqa: E402
+from lerobot_robot_bimanual_franka.safety import ActionSafetyScreen
+from sysid.lerobot_to_hdf5 import leading_trim
 
-logger = logging.getLogger("baselines.common")
+logger = logging.getLogger("policy.common")
 
 NUM_JOINTS = fc.num_joints()
 

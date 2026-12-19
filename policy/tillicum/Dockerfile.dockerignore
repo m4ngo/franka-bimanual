@@ -1,7 +1,7 @@
 *
-!scripts/setup_baseline_envs.sh
-!baselines
+!policy
+!rollouts
 **/.git
 **/__pycache__
 **/*.egg-info
-baselines/sail/docs
+policy/sail/docs

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """One LeRobot recording -> the three policies the comparison needs, from one yaml.
 
-    python scripts/train_pipeline.py start   pipelines/<name>.yaml
-    python scripts/train_pipeline.py status  [<run-dir>]      default: the newest run
-    python scripts/train_pipeline.py summary [<run-dir>]      summary.png + the same table
-    python scripts/train_pipeline.py stop    [<run-dir>]
-    python scripts/train_pipeline.py retry   <stage> [<run-dir>] [--now]
+    python policy/train_pipeline.py start   policy/pipelines/<name>.yaml
+    python policy/train_pipeline.py status  [<run-dir>]      default: the newest run
+    python policy/train_pipeline.py summary [<run-dir>]      summary.png + the same table
+    python policy/train_pipeline.py stop    [<run-dir>]
+    python policy/train_pipeline.py retry   <stage> [<run-dir>] [--now]
 
-`start` converts the recording (scripts/prepare_baseline_datasets.py) in the
+`start` converts the recording (policy/prepare_baseline_datasets.py) in the
 foreground, then hands the three trainings -- lerobot-train for the residual
-pipeline's base policy (through scripts/training/lerobot_train_recipe.py), the
+pipeline's base policy (through policy/training/lerobot_train_recipe.py), the
 B-Spline and SAIL bridges in their own venvs -- to a detached runner and
-returns. All three train on one shared recipe, baselines/diffusion_recipe.py. The trainings survive the terminal closing.
+returns. All three train on one shared recipe, policy/diffusion_recipe.py. The trainings survive the terminal closing.
 Each stage writes its own log under logs/, the runner collects the wandb links
 into links.md as they appear and draws summary.png (loss curves, checkpoint
 paths, links) when the last training ends. `status` reads progress out of the
@@ -37,7 +37,7 @@ the newest checkpoint of a stopped or failed one is copied in and the
 training resumes from it. `--retrain <stage>` (or `all`) trains from scratch
 regardless.
 
-One run is one directory (pipelines/example.yaml documents every knob):
+One run is one directory (policy/pipelines/example.yaml documents every knob):
 
     <root>/<dataset>/<timestamp>-<name>/
       config.yaml  pipeline.json  links.md  summary.png
@@ -65,13 +65,12 @@ from pathlib import Path
 import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
 
-from baselines import diffusion_recipe  # noqa: E402
-from baselines.run_record import _safe_segment  # noqa: E402
+from policy import diffusion_recipe
+from rollouts.baselines.run_record import _safe_segment
 
 DEFAULT_ROOT = Path.home() / "franka_data" / "pipeline"
-DIFFUSION_TRAIN = _REPO_ROOT / "scripts" / "training" / "lerobot_train_recipe.py"
+DIFFUSION_TRAIN = _REPO_ROOT / "policy" / "training" / "lerobot_train_recipe.py"
 STAGES = ("diffusion", "bspline", "sail")
 STATE_FILE = "pipeline.json"
 # `retry`'s request to the runner; the file's text names the stages to wait for.
@@ -125,7 +124,7 @@ def load_config(path: Path) -> dict:
         if unknown:
             where = section or "top level"
             raise SystemExit(f"{path}: unknown key(s) in {where}: {', '.join(sorted(unknown))}; "
-                             f"see pipelines/example.yaml")
+                             f"see policy/pipelines/example.yaml")
         merged = {}
         for key, default in defaults.items():
             value = given.get(key, default)
@@ -229,7 +228,7 @@ def child_env(cfg: dict, run_dir: Path) -> dict:
 
 def convert_cmd(cfg: dict, run_dir: Path) -> list[str]:
     c = cfg["convert"]
-    cmd = [sys.executable, str(_REPO_ROOT / "scripts" / "prepare_baseline_datasets.py"),
+    cmd = [sys.executable, str(_REPO_ROOT / "policy" / "prepare_baseline_datasets.py"),
            "--source-repo-id", cfg["dataset"], "--out-dir", str(run_dir / "datasets"),
            "--trim-start", str(c["trim_start"]), "--max-trim", str(c["max_trim"]),
            "--min-steps", str(c["min_steps"])]
@@ -361,7 +360,7 @@ def diffusion_cmd(cfg: dict, run_dir: Path, dataset_root: Path) -> list[str]:
 
 def bspline_cmd(cfg: dict, run_dir: Path, dataset_root: Path) -> list[str]:
     b, w = cfg["bspline"], cfg["wandb"]
-    cmd = [sys.executable, "-m", "baselines.bspline_bridge.train",
+    cmd = [sys.executable, "-m", "policy.bspline_bridge.train",
            str(run_dir / "datasets" / "bspline.hdf5"),
            "--output-dir", str(run_dir), "--name", "bspline"]
     ckpt = stage_checkpoint(run_dir, "bspline")
@@ -382,7 +381,7 @@ def bspline_cmd(cfg: dict, run_dir: Path, dataset_root: Path) -> list[str]:
 
 def sail_cmd(cfg: dict, run_dir: Path, dataset_root: Path) -> list[str]:
     s, w = cfg["sail"], cfg["wandb"]
-    cmd = [sys.executable, "-m", "baselines.sail_bridge.train",
+    cmd = [sys.executable, "-m", "policy.sail_bridge.train",
            str(run_dir / "datasets" / "sail.hdf5"),
            "--output-dir", str(run_dir), "--name", "sail",
            "--action-key", s["action_key"],
@@ -623,7 +622,7 @@ def cmd_start(args) -> int:
     runner = start_runner(run_dir, env)
     print(f"runner pid {runner.pid}, trainings launched "
           f"{'together' if cfg['parallel'] else 'one after another'}")
-    print(f"\n  python scripts/train_pipeline.py status {run_dir}\n")
+    print(f"\n  python policy/train_pipeline.py status {run_dir}\n")
     print_status(run_dir)
     return 0
 
@@ -1018,7 +1017,7 @@ def format_status(run_dir: Path, cfg: dict, state: dict) -> str:
         if row["error"]:
             lines.append(f"{'':10} error  {row['error'][:220]}")
         if row["retryable"]:
-            lines.append(f"{'':10} retry  python scripts/train_pipeline.py retry {row['stage']} {run_dir}")
+            lines.append(f"{'':10} retry  python policy/train_pipeline.py retry {row['stage']} {run_dir}")
     if (run_dir / "summary.png").is_file():
         lines += ["", f"summary  {run_dir / 'summary.png'}"]
     return "\n".join(lines)
@@ -1204,7 +1203,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("start", help="convert the recording and launch the trainings")
-    s.add_argument("config", help="a pipelines/*.yaml")
+    s.add_argument("config", help="a policy/pipelines/*.yaml")
     s.add_argument("--no-train", action="store_true", help="convert only")
     s.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
     s.add_argument("--retrain", action="append", choices=(*STAGES, "all"), metavar="STAGE",

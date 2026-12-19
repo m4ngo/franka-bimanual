@@ -61,7 +61,7 @@ Inside `robomimic/SAIL/`:
 
 Recorded robomimic HDF5 → three processing passes → train → evaluate. Upstream
 runs everything by hand from the submodule root, `sail/`; here
-`python -m baselines.sail_bridge.train <sail.hdf5>` runs passes 2-4 in the SAIL
+`python -m policy.sail_bridge.train <sail.hdf5>` runs passes 2-4 in the SAIL
 venv with a generated config, and `sail_bridge/rollout.py` is pass 5. The
 upstream commands, for reference:
 
@@ -172,7 +172,7 @@ what our data changes: the camera keys under `observation.modalities.obs.rgb`,
 `CropRandomizer`'s crop (76/84 of the file's image size, which reproduces the
 template's 76 at 84), the dataset and output paths, and the epoch budget. It
 also changes what the recipe the three diffusion policies share changes
-(`baselines/diffusion_recipe.py`, B-Spline's values):
+(`policy/diffusion_recipe.py`, B-Spline's values):
 
 | Setting | Template | Recipe |
 |---|---|---|
@@ -270,7 +270,7 @@ raising on anything else — so name rollout outputs to match, or call
 
 ## Environment
 
-Here: `scripts/setup_baseline_envs.sh sail` builds `.venv-sail` (python 3.11,
+Here: `policy/setup_baseline_envs.sh sail` builds `.venv-sail` (python 3.11,
 a current cu128 torch, robomimic-SAIL editable, AWE from git, an unpatched pip
 robosuite for AWE's imports). Upstream's recipe is below; it is not used
 because its torch 2.1 / cu118 has no kernels for the RTX 5090, and because two
@@ -313,7 +313,7 @@ nothing here builds the simulator, so it is not applied. It adds:
   (more rotation and vertical travel), so DBSCAN's 2.5 cm `eps` clusters 92% of
   steps as precise, 97% slowed after the rollout's 6-row window: 5x ran the
   episode 2% faster than 1x. The paper's other labelling, gripper events, is
-  `python -m baselines.sail_bridge.gripper_labels <sail.hdf5>`: precise from 8
+  `python -m policy.sail_bridge.gripper_labels <sail.hdf5>`: precise from 8
   steps before a gripper command change to 4 after it, and while the fingers
   move -- 27% labelled, 34% slowed, so 2x/3x/5x take 0.67/0.56/0.47 of the 1x
   time. It writes the label keys passes 2-3 would, so `train.py` skips both;

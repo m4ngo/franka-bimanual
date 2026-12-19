@@ -1,11 +1,11 @@
 # One training run of every method from one LeRobot recording:
 #
-#   python scripts/train_pipeline.py start pipelines/example.yaml
+#   python policy/train_pipeline.py start policy/pipelines/example.yaml
 #
 # Copy this file per experiment. Every run gets its own directory,
 # <root>/<dataset>/<timestamp>-<name>/, holding the converted datasets, the
 # three policies, one log per stage, the wandb links and a copy of this file.
-# `python scripts/train_pipeline.py status` reads that directory back.
+# `python policy/train_pipeline.py status` reads that directory back.
 
 dataset: HuskyMango/filter-9-19-libero-90-9   # an EE_POS recording, found under ~/franka_data or the HF cache
 name: 9-17-run-1-libero-90-9                  # names the run directory and the wandb runs
@@ -23,7 +23,7 @@ wandb:
   project: franka-pipeline
   entity: null          # null: the `wandb login` default
 
-# scripts/prepare_baseline_datasets.py: one recording -> sysid.hdf5, sail.hdf5, bspline.hdf5
+# policy/prepare_baseline_datasets.py: one recording -> sysid.hdf5, sail.hdf5, bspline.hdf5
 convert:
   episodes: null        # e.g. [0, 1, 2]; null takes all
   image_size: null      # e.g. 84x84; null keeps the recording's resolution
@@ -32,7 +32,7 @@ convert:
   min_steps: 20
   skip: []              # any of sysid, sail, bspline
 
-# lerobot-train through scripts/training/lerobot_train_recipe.py: the base policy of the
+# lerobot-train through policy/training/lerobot_train_recipe.py: the base policy of the
 # residual pipeline (run_residual.py --base-policy), on the shared diffusion recipe
 diffusion:
   enabled: true
@@ -50,8 +50,8 @@ diffusion:
     policy.n_action_steps: 10
     policy.device: cuda
 
-# python -m baselines.bspline_bridge.train; null falls back to the shared diffusion
-# recipe (baselines/diffusion_recipe.py), then the workspace config
+# python -m policy.bspline_bridge.train; null falls back to the shared diffusion
+# recipe (policy/diffusion_recipe.py), then the workspace config
 bspline:
   enabled: true
   epochs: null          # from the top-level `steps`: ceil(200000 / 59 steps per epoch) -> 3390 epochs
@@ -62,7 +62,7 @@ bspline:
   seed: 42
   device: null
 
-# python -m baselines.sail_bridge.train; null falls back to the shared diffusion
+# python -m policy.sail_bridge.train; null falls back to the shared diffusion
 # recipe, then the robomimic template
 sail:
   enabled: true

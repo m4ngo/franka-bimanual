@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """ZMQ policy server for our diffusion base trained on a LIBERO sim dataset.
 
-    .venv/bin/python baselines/dp_bridge/policy_server.py \
+    .venv/bin/python policy/dp_bridge/policy_server.py \
         --ckpt-path <run>/checkpoints/last/pretrained_model --port 5557
 
-Why a server: the checkpoint is lerobot 0.5.1's, and multi-fast/.venv -- the
+Why a server: the checkpoint is lerobot 0.5.1's, and sysid/multi-fast/.venv -- the
 only interpreter with robosuite and libero -- pins lerobot 0.1.0 for openpi. So
 the policy runs here, in the workspace venv, and the LIBERO side
-(baselines/libero_bridge/rollout.py, multi-fast's lerobot_dp base) asks it
+(rollouts/libero_sim/rollout.py, multi-fast's lerobot_dp base) asks it
 for chunks over the protocol the SAIL and B-Spline servers speak.
 
-Inference is baselines/lerobot_inference.ChunkPolicy, the same code
+Inference is policy/lerobot_inference.ChunkPolicy, the same code
 residual_wrapper's BasePolicy plans with on the arm. The server is stateless:
 every request carries its own window of consecutive control-step frames, oldest
 first, and the policy's queue is refilled from it. A client that keeps several
@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 import traceback
 from pathlib import Path
@@ -40,11 +39,8 @@ from pathlib import Path
 import numpy as np
 import zmq
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
-
-from baselines.lerobot_inference import ChunkPolicy  # noqa: E402
-from baselines.libero_bridge.sim_env import CAMERAS, DP_STATE_KEYS  # noqa: E402
+from policy.lerobot_inference import ChunkPolicy
+from rollouts.libero_sim.sim_env import CAMERAS, DP_STATE_KEYS
 
 STATE_DIM = sum(n for _, n in DP_STATE_KEYS)
 

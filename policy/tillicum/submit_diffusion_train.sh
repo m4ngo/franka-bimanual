@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Train the diffusion base policy on a real recording on Tillicum, one GPU, with
-# scripts/training/train_diffusion.sh's policy flags and the shared diffusion
+# policy/training/train_diffusion.sh's policy flags and the shared diffusion
 # recipe (train_diffusion.slurm runs lerobot_train_recipe.py out of $FRANKA_SRC,
 # which `sync.sh code` fills on the workstation).
 # Prints the sbatch line; --apply submits it.
@@ -53,10 +53,10 @@ NAME=${NAME:-bs$BATCH-$STEPS}
 
 [ -f "$SIF" ] || { echo "no $SIF; apptainer pull it first" >&2; exit 1; }
 FRANKA_SRC="${FRANKA_SRC:-$TILLICUM_ROOT/franka_src}"
-for f in scripts/training/lerobot_train_recipe.py baselines/diffusion_recipe.py \
-         baselines/bspline_policy/diffusion_policy/diffusion_policy/model/diffusion/ema_model.py \
+for f in policy/training/lerobot_train_recipe.py policy/diffusion_recipe.py \
+         policy/bspline_policy/diffusion_policy/diffusion_policy/model/diffusion/ema_model.py \
          lerobot_robot_bimanual_franka/ee_state.py franka_config/__init__.py config/control.yaml; do
-    [ -f "$FRANKA_SRC/$f" ] || { echo "no $FRANKA_SRC/$f; on the workstation: bash baselines/tillicum/sync.sh code" >&2; exit 1; }
+    [ -f "$FRANKA_SRC/$f" ] || { echo "no $FRANKA_SRC/$f; on the workstation: bash policy/tillicum/sync.sh code" >&2; exit 1; }
 done
 DATA=$CLUSTER_HOME/.cache/huggingface/lerobot/$REPO_ID
 if [ -f "$DATA/meta/info.json" ]; then

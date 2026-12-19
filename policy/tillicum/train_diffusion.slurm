@@ -1,7 +1,7 @@
 #!/bin/bash
 # The residual pipeline's diffusion base policy on a real recording, one GPU,
-# with scripts/training/train_diffusion.sh's policy flags, through
-# scripts/training/lerobot_train_recipe.py (the shared diffusion recipe and its
+# with policy/training/train_diffusion.sh's policy flags, through
+# policy/training/lerobot_train_recipe.py (the shared diffusion recipe and its
 # EMA), run out of $FRANKA_SRC (sync.sh code), bound read-only into the stock
 # LeRobot SIF. Submitted by submit_diffusion_train.sh, which exports SIF,
 # CLUSTER_HOME, WORKSTATION_HOME and FRANKA_SRC and passes:
@@ -78,6 +78,7 @@ ENVS=()
 [ -n "${CUDA_VISIBLE_DEVICES:-}" ] && ENVS+=(--env "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES")
 [ -n "${WANDB_API_KEY:-}" ] && ENVS+=(--env "WANDB_API_KEY=$WANDB_API_KEY")
 [ -n "${HF_TOKEN:-}" ] && ENVS+=(--env "HF_TOKEN=$HF_TOKEN")
+ENVS+=(--env PYTHONPATH=/opt/franka_ws:/opt/franka_ws/config/franka_config)
 
 # The interpreter lerobot-train itself runs on, whatever `python` is on PATH.
 apptainer exec --nv --containall --writable-tmpfs \
@@ -85,4 +86,4 @@ apptainer exec --nv --containall --writable-tmpfs \
     --bind "$JOB_TMP:/tmp" --bind "$FRANKA_SRC:/opt/franka_ws:ro" "${ENVS[@]}" \
     "$SIF" \
     sh -c 'exec "$(dirname "$(command -v lerobot-train)")/python" "$@"' sh \
-    /opt/franka_ws/scripts/training/lerobot_train_recipe.py "${ARGS[@]}"
+    /opt/franka_ws/policy/training/lerobot_train_recipe.py "${ARGS[@]}"

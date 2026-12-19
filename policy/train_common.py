@@ -8,9 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from baselines.run_record import _safe_segment
+from rollouts.baselines.run_record import _safe_segment
 
-logger = logging.getLogger("baselines.train")
+logger = logging.getLogger("policy.train")
 
 DEFAULT_POLICIES_ROOT = Path.home() / "franka_data" / "policies"
 # Both upstreams crop 76 of an 84 px frame; the same fraction of whatever the
