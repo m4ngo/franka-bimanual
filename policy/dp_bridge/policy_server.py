@@ -11,7 +11,7 @@ the policy runs here, in the workspace venv, and the LIBERO side
 for chunks over the protocol the SAIL and B-Spline servers speak.
 
 Inference is policy/lerobot_inference.ChunkPolicy, the same code
-residual_wrapper's BasePolicy plans with on the arm. The server is stateless:
+rollouts/residual/policy_wrapper.py's BasePolicy plans with on the arm. The server is stateless:
 every request carries its own window of consecutive control-step frames, oldest
 first, and the policy's queue is refilled from it. A client that keeps several
 envs (multi-fast's vectorised RL) therefore needs no per-env session here, and

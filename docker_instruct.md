@@ -47,7 +47,7 @@ USB/serial device access) won't build or function in a generic container.
    effective batch size = `per_gpu_batch_size * num_gpus`. If you want the
    same effective batch size you used on 1 GPU, divide by 4 before passing
    it as `$3`. LeRobot does not auto-scale learning rate for you either --
-   see the comments in `train_multigpu.sh`.
+   see the comments in `policy/cluster/train_multigpu.sh`.
 
 ## Build & deploy flow
 
@@ -66,7 +66,7 @@ apptainer pull lerobot-train.sif docker://atsai06/lerobot-act-train:v0.5.1
 exit   # release the debug allocation
 
 # 3. Copy code + submit
-scp scripts/train_multigpu.sh <UWNetID>@tillicum.hyak.uw.edu:/gpfs/projects/<group>/scripts/... (already baked into image, this is only needed if you iterate without rebuilding)
+scp policy/cluster/train_multigpu.sh <UWNetID>@tillicum.hyak.uw.edu:/gpfs/projects/<group>/policy/cluster/... (already baked into image, this is only needed if you iterate without rebuilding)
 sbatch train_act_4gpu.slurm
 squeue -u $USER
 ```
