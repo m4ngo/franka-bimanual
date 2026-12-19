@@ -183,7 +183,8 @@ def write_state(run_dir: Path, state: dict) -> None:
     tmp.replace(run_dir / STATE_FILE)
 
 
-def set_manifest_status(run_dir: Path, status: str, reason: str | None = None) -> None:
+def set_manifest_status(run_dir: Path, status: str, reason: str | None = None,
+                        pid: int | None = None) -> None:
     """The run's manifest follows the runner: `running` while it lives, then its outcome.
     A run folder without a manifest (made before manifests existed) is left alone."""
     try:
@@ -191,7 +192,12 @@ def set_manifest_status(run_dir: Path, status: str, reason: str | None = None) -
     except (OSError, ValueError):
         return
     if status == "running":
-        run.update(status="running", reason=None, finished_at=None)
+        fields = {}
+        if pid is not None:
+            # `runs list` tells a live run from a dead one by command.pid: that must be the
+            # runner, not the `start` process that exits once it has launched it.
+            fields["command"] = {**(run.manifest.get("command") or {}), "pid": pid}
+        run.update(status="running", reason=None, finished_at=None, **fields)
     else:
         run.finish(status, reason)
 
@@ -659,6 +665,7 @@ def cmd_start(args) -> int:
 
         runner = start_runner(run_dir, env)
         launched = True      # from here the runner owns the manifest's status
+        set_manifest_status(run_dir, "running", pid=runner.pid)
         print(f"runner pid {runner.pid}, trainings launched "
               f"{'together' if cfg['parallel'] else 'one after another'}")
         print(f"\n  python policy/train_pipeline.py status {run_dir}\n")
@@ -688,7 +695,7 @@ def cmd_run(args) -> int:
         state = read_state(run_dir)
     state["runner"].update(pid=os.getpid(), started=now(), ended=None, rc=None)
     write_state(run_dir, state)
-    set_manifest_status(run_dir, "running")
+    set_manifest_status(run_dir, "running", pid=os.getpid())
     env = child_env(cfg, run_dir)
 
     # A fresh run has every enabled stage pending; a runner started by `retry`
