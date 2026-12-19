@@ -392,7 +392,7 @@ Filled by Stage 3. One row per worker brief.
 | T7 | Rollout writers (S5 rollouts rows, obs dumps, S13 sweeps) | rollouts/baselines/* (except run_record.py), rollouts/residual/*, rollouts/real_*_rollout.py, rollouts/libero_sim/{rollout,evaluate,import_eval_distill}.py | standard | | `$PY -m compileall` | pending |
 | T8 | Viz readers and eval writers (S5 eval rows, S9 readers) | viz/*, tests/check_layout.py | standard | | `$PY -m compileall`, `bash -n` | pending |
 | T9 | Sysid and calibration writers; delete tracked sysid/outputs run.json (S5, decision 15) | sysid/*.py (not multi-fast), sysid/outputs, calibration/*.py | standard | | `$PY -m compileall` | pending |
-| T10 | Docs (S10) | the .md files named in S10, runs/README.md | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-2 | grep in S12 | in_progress |
+| T10 | Docs (S10) | the .md files named in S10, runs/README.md | standard / claude-sonnet-5-5 | wc-a368325c7f97-worker-2 | grep in S12 | done |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
 
@@ -400,3 +400,7 @@ Session id = the `thread_id` of a `codex exec` lane, so remediation can resume i
 
 Free-form running notes: deviations discovered mid-implementation, scope events,
 anything a future session needs that fits nowhere above.
+
+- 2026-12-19 - Build started. Scratch venv (py3.12, lerobot v0.5.1, numpy, h5py, zmq, rpyc, ...) at the sub-lead scratchpad; the four lerobot-dependent rollout checks need the empty submodules (policy/sail, sysid/multi-fast) and are could-not-run here; verifiers run `git submodule update --init` in a throwaway copy first (lead's instruction). check_doc_refs baseline: 34 problems on main (saved in scratchpad docrefs_baseline.txt); only new problems are gaps. check_libero_sim_rollout.py needs --task and the sim submodule: could-not-run.
+- 2026-12-19 - Tests layout: tests/check_runs_offline.py loads sibling tests/_runs_check_*.py modules (one per task) so tasks never edit one file; recorded as a choice of the sub-lead.
+- 2026-12-19 - T10 accepted (band: bigger-scout): docs updated. Choice: T10, ROLLOUT.md/policy README: checkpoint examples written as training/<ds>/<ts>-sail/.../models/... (Spec silent on nesting). Choice: T10, TRAIN_AND_EVAL.md: newest folder found with ls -dt; tillicum tree internals and "train_logs" note are the worker's reading, to be reconciled with fetch_policies.sh after T6. Choice: T10, ENTRYPOINTS.md: measure_joint_friction/measure_vibration listed under sysid (not in S5); libero_sim/train row uses <suite>/<backend>. Choice: T10, ROLLOUT.md: kept --outputs-root sentence (verify flag survives T7). Open: S12 md grep still hits LIBERO_SIM.md, NEW_DIFFUSION_POLICY_ARCH.md, REACH_PORT.md, policy/BSPLINE_POLICY.md; a final docs follow-up task covers them after the code tasks land.
