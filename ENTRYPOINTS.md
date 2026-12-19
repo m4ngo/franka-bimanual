@@ -131,6 +131,7 @@ task does.
 
 | script | exercises |
 |---|---|
+| `tests/run_all.py [--layer <name>] [--list] [-v]` | every check below and the rest of `tests/*_tests/`, each as its own process; a check with a missing need is skipped with the reason |
 | `tests/rollouts_tests/check_real_reach_offline.py -n N --out <dir>` | the reach rollout against a fake arm; writes an `episodes.hdf5` the sim replay accepts |
 | `tests/viz_tests/check_reach_compare_offline.py <run>` | the comparison and figure on a synthesised sim episode |
 | `tests/rollouts_tests/check_baseline_rollout_offline.py` | both baseline loops against fake servers |

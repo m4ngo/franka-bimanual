@@ -159,7 +159,7 @@ franka_ws/
 ├── rollouts/                         # real rollouts: rollouts/baselines/, rollouts/residual/, rollouts/libero_sim/, replay
 ├── sysid/                            # gain/friction identification; sysid/multi-fast is the sim (submodule)
 ├── viz/                              # plots, reports, episode and rollout viewers
-├── tests/                            # full-stack equivalence tests vs robosuite, offline checks
+├── tests/                            # every no-robot check, one <layer>_tests/ folder per layer; run_all.py runs them all
 └── docs/
 ```
 
@@ -468,6 +468,7 @@ groups every real/sim record, replay and compare entry point by purpose.
 | `viz/plot_dataset_coverage.py <file.hdf5>` | Coverage figure for one episode file: every EE path and orientation overlaid, each joint's span against the FR3 range, and joint angles over time | — |
 | `rollouts/results_json_to_hdf5.py` | Translate a legacy `results.json` / `sim_episode_*.json` run into `episodes.hdf5` / `sim_replay.hdf5` | — |
 | `sysid/multi-fast/utils/sysid/episode_hdf5.py <file>` | Describe and validate an episode HDF5 (the one layout every trajectory is stored in) | — |
+| `tests/run_all.py [--layer <name>] [--list] [-v]` | Run every offline check under `tests/*_tests/`, one process each; skips with the reason when a need (lerobot, the multi-fast submodule, ...) is missing; exit 1 on any failure | — |
 | `tests/viz_tests/check_reach_compare_offline.py` | The sim/real comparison against a synthesised sim record; no robot, no robosuite | — |
 | `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` | Replay a recorded real episode in robosuite into `sim_replay.hdf5`: the real goals re-issued open loop (runs in `sysid/multi-fast/.venv`) | — |
 | `sysid/multi-fast/scripts/reach/rerun_policy_in_sim.py` | Re-run a `run_residual.py` reach episode in sim with the same FAST checkpoint, start joints and curve, closed loop, into `sim_replay.hdf5`; `plot_episodes.py` then compares | — |
@@ -641,9 +642,27 @@ connects cleanly and then does nothing.
 
 ## Tests
 
-`tests/` holds full-stack equivalence tests against robosuite's **actual**
-`OperationalSpaceController` class (mujoco and pylibfranka are stubbed; the real
-controller and the real `_ArmSession._compute_tau` run). No pytest needed:
+`python tests/run_all.py` runs every offline check (no arm, NUC, camera or GPU
+checkpoint) as its own process and ends with passed / failed / skipped. A check
+whose needs are missing is skipped with the reason, never passed; a
+`test_*.py` / `check_*.py` file not registered in `run_all.py` fails the run.
+Flags: `--layer <name>` (repeatable), `--list` (each check's needs and whether
+they are met), `-v`. No pytest needed. See [tests/README.md](tests/README.md).
+
+The checks sit one folder per layer: `repo_tests` (layout and doc links),
+`config_tests`, `control_tests`, `calibration_tests`, `policy_tests`,
+`rollouts_tests`, `sysid_tests`, `viz_tests`. Needs: the control parity checks
+and `test_osc_stack.py` load the `sysid/multi-fast` submodule's robosuite source;
+anything that imports `lerobot_robot_bimanual_franka` needs `lerobot` and `rpyc`
+(its `__init__` imports them, even for pure code); `config_tests`,
+`calibration_tests`, `policy_tests`, `sysid_tests/test_panda_traj.py`,
+`viz_tests/test_rollout_summary.py` and `repo_tests/check_layout.py` need only
+numpy, scipy, yaml and cv2.
+
+The equivalence tests in `tests/control_tests/` run against robosuite's
+**actual** `OperationalSpaceController` class (mujoco and pylibfranka are
+stubbed; the real controller and the real `_ArmSession._compute_tau` run). Each
+runs alone too:
 
 ```
 python tests/control_tests/test_osc_stack.py         # send_action → goal → tau vs robosuite
@@ -651,7 +670,7 @@ python tests/control_tests/test_spacemouse_action.py # stick deflection → tau 
 python tests/control_tests/test_grippers.py          # WSG MOVE coalescing + fault recovery (loopback fake)
 ```
 
-Run these after touching `osc_torque_controller.py`, `bimanual_franka.py`,
+Run `control_tests` after touching `osc_torque_controller.py`, `bimanual_franka.py`,
 `pylibfranka_control.py`, `safety.py`, `wsg.py` or the SpaceMouse. They cover the
 gain remap, the delta envelope, the goal-orientation hold rule, both
 `uncouple_pos_ori` settings, the nullspace reference, the torque clamp/rate
