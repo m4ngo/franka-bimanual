@@ -346,7 +346,7 @@ Filled by Stage 3. One row per worker brief.
 | T3 | tricky: runner: exit 77, --strict, --jobs, serial, stable_baselines3 need, libero_config need, move setup check, README/CLAUDE.md flags (S3 runner, S4-S8, S10) | tests/run_all.py, tests/README.md, tests/repo_tests/check_setup_workstation.py, CLAUDE.md Tests flags line | standard / claude-sonnet-5-5 | | V4-V7, V9 | done |
 | T4 | test_osc_stack skip counting, exit 77 (S3) | tests/control_tests/test_osc_stack.py | standard / claude-sonnet-5-5 | | V3 | done |
 | T5 | baseline rollout check without a GPU encoder (new, found in S0 baseline run) | tests/rollouts_tests/check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | | check exits 0 | done |
-| T6 | New coverage tests (S9) and their registration and README listing; after T3 | five new test files, REGISTRY rows in tests/run_all.py, README listing | standard / claude-sonnet-5-5 | | V8 | in_progress |
+| T6 | New coverage tests (S9) and their registration and README listing; after T3 | five new test files, REGISTRY rows in tests/run_all.py, README listing | standard / claude-sonnet-5-5 | wc-43929e2cc02b-worker-6 | V8 | in_progress |
 
 Session id = the `thread_id` of a `codex exec` lane, so remediation can resume it.
 
