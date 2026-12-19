@@ -1,6 +1,6 @@
 ---
 slug: workstation-setup
-status: approved   # planning | ready-for-review | approved | implementing | verifying | done
+status: implementing
 created: 2026-12-19
 ---
 
@@ -232,6 +232,7 @@ Building librealsense2, installing apt packages, setting up the NUCs, building
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
+| T1 | Implement S1-S5 whole: setup script, test, .gitignore, doc edits, remove local_module_check.sh (tricky) | operate/setup_workstation.sh, operate/local_module_check.sh, operate/bringup.sh, tests/check_setup_workstation.py, .gitignore, CLAUDE.md, README.md, config/README.md | standard | pending | Spec Validation list | pending |
 
 ## Log
 
