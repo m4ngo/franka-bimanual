@@ -1,4 +1,4 @@
-# Student-Policy Input Parity: Sim (multi-fast) vs Real (residual_wrapper)
+# Student-Policy Input Parity: Sim (multi-fast) vs Real (rollouts/residual)
 
 Reference for verifying that the CrossAttentionPolicy residual (student) sees
 identical inputs in sim training/eval and in real deployment. Motivated by
@@ -7,7 +7,7 @@ rule out input-contract bugs (frame leaks, channel misordering, unit errors)
 systematically rather than one at a time.
 
 Sim-side citations refer to the multi-fast snapshot vendored in this workspace
-(`multi-fast/`), which is BEHIND the plan-of-record repo — re-verify line
+(`sysid/multi-fast/`), which is BEHIND the plan-of-record repo — re-verify line
 numbers there before acting on them. Real-side citations are this repo
 (branch `sysid-tracking`, 2026-07-19). The proprio orientation-frame fix
 (`--raw-proprio`, 45.03° / 6.9 mm sim-convention correction) is already in.
@@ -17,7 +17,7 @@ numbers there before acting on them. Real-side citations are this repo
 ## 1. The input contract
 
 `CrossAttentionPolicy.forward(point_cloud, proprio, base_action)`
-(`multi-fast/utils/distill/policy.py:342`). All float32. Each cross-attention
+(`sysid/multi-fast/utils/distill/policy.py:342`). All float32. Each cross-attention
 token = `[base_action_step(7), waypoint_xyz(3), proprio(17)]` — note proprio
 (including absolute eef_pos) enters EVERY token raw.
 
@@ -59,7 +59,7 @@ gripper passed through -- chunk-start-relative, the reach path's convention
 (`reach_residual.chunk_poses` inverted). The dump carries `anchor_pos` /
 `anchor_quat` next to `base_chunk_raw` so the sim-side recomputation (A1) can
 be redone for this form; the delta-form recomputation in
-`multi-fast/scripts/sysid/test_student_io_parity.py` predates it. Open items:
+`sysid/multi-fast/scripts/sysid/test_student_io_parity.py` predates it. Open items:
 gripper sign convention match; rotation FRAME (sim world-frame axis-angle vs
 real base-frame composition — z-yaw absorbed by train augment, tilt is not).
 
@@ -197,15 +197,15 @@ Tier 1 harness (validates the fixes) → instrument + Tier 2 → Tier 3.
 
 ## 4. Pointers
 
-- Real: `residual_wrapper/run_residual.py` (obs assembly ~195-320),
-  `residual_wrapper/policy_wrapper.py` (`ResidualPolicy`),
-  `residual_wrapper/env_wrapper.py` (scales, `current_ee_pose`,
+- Real: `rollouts/residual/run_residual.py` (obs assembly ~195-320),
+  `rollouts/residual/policy_wrapper.py` (`ResidualPolicy`),
+  `rollouts/residual/env_wrapper.py` (scales, `current_ee_pose`,
   `chunk_to_relative`, `split_gripper`),
-  `lerobot_robot_bimanual_franka/.../bimanual_franka.py` (point cloud,
+  `robot/lerobot_robot_bimanual_franka/.../bimanual_franka.py` (point cloud,
   world calibration `_r_robot_in_world`).
-- Sim: `multi-fast/utils/distill/{policy,dataset,inference}.py`,
-  `multi-fast/utils/envs/{robomimic,libero,pointcloud}.py`,
-  `multi-fast/cfg/distill/{train,collect,eval}.yaml`.
+- Sim: `sysid/multi-fast/utils/distill/{policy,dataset,inference}.py`,
+  `sysid/multi-fast/utils/envs/{robomimic,libero,pointcloud}.py`,
+  `sysid/multi-fast/cfg/distill/{train,collect,eval}.yaml`.
 - Checkpoint contract: `ckpt["model_init_kwargs"]` (architecture) and
   `ckpt["data_kwargs"]` (preprocessing) — eval must reconstruct preprocessing
   from `data_kwargs`, never hardcode.

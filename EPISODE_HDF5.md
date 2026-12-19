@@ -9,8 +9,8 @@ LeRobot datasets are separate: they are the training format and stay as they
 are. `sysid/lerobot_to_hdf5.py` converts one into this layout when the sim
 needs it.
 
-The code is `multi-fast/utils/sysid/episode_hdf5.py` (numpy + h5py only).
-Use it from both venvs; franka_ws scripts add `multi-fast` to `sys.path`.
+The code is `sysid/multi-fast/utils/sysid/episode_hdf5.py` (numpy + h5py only).
+Use it from both venvs; franka_ws scripts call `sysid.multifast.add_to_path()` to reach it.
 
 ## Layout
 
@@ -110,12 +110,12 @@ grip site sits in the FR3 flange frame, measured at the start pose),
 
 | file | writer | contents |
 |---|---|---|
-| `<run>/episodes.hdf5` | `scripts/real_reach_rollout.py`, `scripts/real_trajectory_rollout.py` (one episode, or `--all` of a dataset), `scripts/check_real_reach_offline.py` (fake arm) | real episodes, base frame, with run metadata in `meta` |
-| `<run>/sim_replay.hdf5` | `multi-fast/scripts/reach/replay_goals_in_sim.py` | the sim's replay of those episodes (the real goals re-issued open loop), one group per replayed episode, added as you go |
-| `<run>/sim_replay.hdf5` | `multi-fast/scripts/reach/rerun_policy_in_sim.py` | the same policy re-run closed loop in sim on the real episode's start and curve (`mode: policy_rerun`), for `run_residual.py` reach runs |
+| `<run>/episodes.hdf5` | `rollouts/real_reach_rollout.py`, `rollouts/real_trajectory_rollout.py` (one episode, or `--all` of a dataset), `tests/check_real_reach_offline.py` (fake arm) | real episodes, base frame, with run metadata in `meta` |
+| `<run>/sim_replay.hdf5` | `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` | the sim's replay of those episodes (the real goals re-issued open loop), one group per replayed episode, added as you go |
+| `<run>/sim_replay.hdf5` | `sysid/multi-fast/scripts/reach/rerun_policy_in_sim.py` | the same policy re-run closed loop in sim on the real episode's start and curve (`mode: policy_rerun`), for `run_residual.py` reach runs |
 | `<run>/ee_pose/excitation.hdf5`, `<run>/ee_delta/excitation.hdf5` | `sysid/excite_panda.py` | one excitation run in both action spaces |
 | `<out>/ee_pose/<name>.hdf5` | `sysid/lerobot_to_hdf5.py` | a LeRobot recording converted for the fit |
-| `<run>/episodes.hdf5`, `<run>/sim_replay.hdf5` | `scripts/results_json_to_hdf5.py` | a legacy `results.json` run translated |
+| `<run>/episodes.hdf5`, `<run>/sim_replay.hdf5` | `rollouts/results_json_to_hdf5.py` | a legacy `results.json` run translated |
 | any | `sysid/merge_episodes.py` | several episode files joined into one, with renames and the `_train` / `_validate` split |
 
 Writers go through `episode_hdf5.write_episodes` (whole file, written to a
@@ -124,10 +124,10 @@ temp file and renamed, so a crash never leaves a torn file) or
 
 ## Who reads them
 
-- `multi-fast/scripts/sysid/fit_sim_controller.py` and `rollout_fit.py`: every
+- `sysid/multi-fast/scripts/sysid/fit_sim_controller.py` and `rollout_fit.py`: every
   `*.hdf5` in a directory, `absolute_pose_quat` only.
-- `multi-fast/scripts/reach/replay_goals_in_sim.py`: one episode of `episodes.hdf5`.
-- `scripts/plot_episodes.py`: `episodes.hdf5` and, when present,
+- `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py`: one episode of `episodes.hdf5`.
+- `viz/plot_episodes.py`: `episodes.hdf5` and, when present,
   `sim_replay.hdf5`, paired by episode name.
 
 Readers use `episode_hdf5.read_episodes(path)`, which returns
@@ -137,8 +137,8 @@ legacy frame defaults.
 ## Checking a file
 
 ```
-multi-fast/.venv/bin/python multi-fast/utils/sysid/episode_hdf5.py <file.hdf5>
-multi-fast/.venv/bin/python multi-fast/utils/sysid/episode_hdf5.py --strict <file.hdf5>
+sysid/multi-fast/.venv/bin/python sysid/multi-fast/utils/sysid/episode_hdf5.py <file.hdf5>
+sysid/multi-fast/.venv/bin/python sysid/multi-fast/utils/sysid/episode_hdf5.py --strict <file.hdf5>
 ```
 
 Prints one line per episode (steps, rate, frame, what extras it carries) and
@@ -155,14 +155,14 @@ Two deeper checks exist for the files they apply to:
   the same goals, each file's `action` reproduces the logged goal through the
   robot's own goal builder, and `kp`/`kd` are what `resolve_gains` makes of
   `gain_action`.
-- `python scripts/check_reach_compare_offline.py <run>`: the real-vs-sim
+- `python tests/check_reach_compare_offline.py <run>`: the real-vs-sim
   comparison round-trips exactly on a synthesised sim episode.
 
 ## Translating old runs
 
 ```
-python scripts/results_json_to_hdf5.py ~/franka_data/real_reach/<ts> [...]
-python scripts/results_json_to_hdf5.py ~/franka_data/real_traj/*/* --remove-json
+python rollouts/results_json_to_hdf5.py ~/franka_data/real_reach/<ts> [...]
+python rollouts/results_json_to_hdf5.py ~/franka_data/real_traj/*/* --remove-json
 ```
 
 Reads `results.json`, `meta.json` and any `sim_episode_NNN.json` in each run
