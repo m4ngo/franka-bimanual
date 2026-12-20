@@ -14,7 +14,7 @@ def _status(folder: Path) -> dict:
 
 def run(tmp_root: Path) -> None:
     ok = tmp_root / "explicit_ok"
-    with out_folder(str(ok), "org/ds", "rollout_report") as out:
+    with out_folder(str(ok), "org/ds", "summary") as out:
         assert out == ok and (out / "manifest.json").is_file()
         assert _status(out)["status"] == "running"
     m = _status(ok)
@@ -23,12 +23,12 @@ def run(tmp_root: Path) -> None:
 
     bad = tmp_root / "explicit_bad"
     try:
-        with out_folder(str(bad), "org/ds", "rollout_report"):
+        with out_folder(str(bad), "org/ds", "summary"):
             raise ValueError("boom")
     except ValueError:
         pass
     assert _status(bad)["status"] == "failed"
 
-    with out_folder(None, "org/ds", "rollout_report") as default:
+    with out_folder(None, "org/ds", "summary") as default:
         assert (default / "manifest.json").is_file()
     assert _status(default)["status"] == "done"

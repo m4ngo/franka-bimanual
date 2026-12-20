@@ -12,7 +12,7 @@ previous task's checkpoint the moment a task was skipped.
 Runs in the workspace venv -- the shell script picks the policy's interpreter
 and multi-fast's for the env. Read the results afterwards with
 
-    python viz/rollout_summary.py --all
+    python -m viz summary --all
 """
 
 from __future__ import annotations
@@ -68,8 +68,7 @@ def sweep_runs(root: Path, sweep_id: str, suite: str, task_dir: Path,
 
 def summarise_sweep(sweep_id: str) -> None:
     """Print this invocation's rollouts as one table, per task and per backend."""
-    cmd = [sys.executable, str(_REPO_ROOT / "viz" / "rollout_summary.py"),
-           "--sweep", sweep_id]
+    cmd = [sys.executable, "-m", "viz", "summary", "--sweep", sweep_id]
     subprocess.call(cmd, cwd=str(_REPO_ROOT))
 
 
@@ -98,7 +97,7 @@ def main() -> int:
     p.add_argument("--sweep-id", default=None,
                    help="tag every rollout of this invocation with this id; default "
                         "sweep_<timestamp>. Recall it later with "
-                        "rollout_summary.py --sweep <id>")
+                        "python -m viz summary --sweep <id>")
     p.add_argument("--resume", action="store_true",
                    help="skip a task and backend this sweep already completed, and move "
                         "an unfinished run of it to <outputs>_unfinished/ before rerunning "
@@ -127,7 +126,7 @@ def main() -> int:
     jobs = [(d, b) for d in tasks for b in args.backend]
     logger.info("%d task(s) x %d backend(s) = %d rollouts of %d episodes; logs in %s",
                 len(tasks), len(args.backend), len(jobs), args.num_episodes, log_dir)
-    logger.info("sweep id %s -- recall with: python viz/rollout_summary.py --sweep %s",
+    logger.info("sweep id %s -- recall with: python -m viz summary --sweep %s",
                 sweep_id, sweep_id)
 
     extra = list(args.extra)
@@ -212,7 +211,7 @@ def main() -> int:
         logger.error("  failed: %s", f)
     if ran and not args.dry_run:
         summarise_sweep(sweep_id)
-    logger.info("recall this sweep: python viz/rollout_summary.py --sweep %s", sweep_id)
+    logger.info("recall this sweep: python -m viz summary --sweep %s", sweep_id)
     return 1 if failed else 0
 
 
