@@ -48,7 +48,10 @@ from rollouts.residual.reach_base_policy import ReachBasePolicy
 
 logger = logging.getLogger(__name__)
 
-import franka_config as fc  # noqa: E402
+import franka_config as fc
+from rollouts.baselines.rollout_common import (  # noqa: E402
+    add_dump_obs_arg, dump_obs_root, open_dump_run,
+)  # noqa: E402
 from rollouts.residual.env_wrapper import default_home_q as _default_home_q  # noqa: E402
 
 _POSES_DIR = fc.home_poses_dir()
@@ -664,10 +667,7 @@ def main() -> None:
                              "(frame index == control step; see stitch_videos.py)")
     parser.add_argument("--video-cams", nargs="+", default=None,
                         help="Camera obs keys to record (default: all connected cameras)")
-    parser.add_argument("--dump-obs-dir", default=None,
-                        help="Dump every residual_obs bundle (+ residual output) to npz under "
-                             "this dir, one timestamped run subdir per invocation; feeds the "
-                             "Tier 1/2 checks in STUDENT_INPUT_PARITY.md")
+    add_dump_obs_arg(parser)
     parser.add_argument("--no-residual", action="store_true",
                         help="Disable the residual policy; run base policy only")
     parser.add_argument("--proprio-frame", choices=("robot", "world"), default="world",
@@ -805,11 +805,16 @@ def main() -> None:
         base_policy.reset_curve()   # discard the warmup-anchored curve
 
     dump_root: "Path | None" = None
-    if args.dump_obs_dir:
+    if args.dump_obs_dir is not None:
         if residual is None:
             print("--dump-obs-dir ignored: residual_obs only exists with a residual policy")
         else:
-            dump_root = Path(args.dump_obs_dir).expanduser() / time.strftime("%Y%m%d_%H%M%S")
+            global _DUMP_RUN
+            if args.dump_obs_dir == "":
+                # Nothing else here makes a run folder, so a bare flag makes one.
+                _DUMP_RUN = open_dump_run(controller.config.rig_profile, "run_reach",
+                                          [("residual_policy", args.residual_policy, "checkpoint")])
+            dump_root = dump_obs_root(args.dump_obs_dir, _DUMP_RUN.path if _DUMP_RUN else Path("."))
             dump_root.mkdir(parents=True, exist_ok=True)
             h = hashlib.sha256()
             with open(args.residual_policy, "rb") as fh:
@@ -935,5 +940,15 @@ def main() -> None:
         controller.disconnect()
 
 
+_DUMP_RUN = None   # the run folder made for a bare --dump-obs-dir, if any
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        if _DUMP_RUN is not None:
+            _DUMP_RUN.__exit__(*sys.exc_info())   # failed / interrupted, then re-raise
+        raise
+    if _DUMP_RUN is not None:
+        _DUMP_RUN.finish("done")

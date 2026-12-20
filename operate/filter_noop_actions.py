@@ -45,7 +45,7 @@ from pathlib import Path
 import numpy as np
 
 from lerobot_robot_bimanual_franka.lerobot_source import (  # noqa: E402
-    GRIPPER, POS, QUAT, action_space, load_frames, resolve_root,
+    GRIPPER, POS, QUAT, DatasetRun, action_space, load_frames, resolve_root,
 )
 
 logger = logging.getLogger(__name__)
@@ -139,7 +139,8 @@ def main() -> None:
     parser.add_argument("--root", default=None,
                         help="Source dataset root (default: resolved from --source-repo-id)")
     parser.add_argument("--target-root", default=None,
-                        help="Where to build the filtered dataset (default: LeRobot's cache)")
+                        help="Where to build the filtered dataset (default: the dataset/ folder of a new "
+                             "<data root>/recordings/<target repo id>/<ts>-filter run)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Report per-episode keep/drop counts from the parquet and exit")
     parser.add_argument("--push-to-hub", action="store_true")
@@ -210,15 +211,31 @@ def main() -> None:
         logger.warning("Target root %s already exists; removing it first.", target_root)
         shutil.rmtree(target_root)
 
+    # No arm is touched, so moves_arm is false. An explicit --target-root keeps winning
+    # and gets its manifest once LeRobot has created it.
+    with DatasetRun("filter", args.target_repo_id, target_root, moves_arm=False,
+                    inputs=[("source", root, "dataset")],
+                    output_args=["--target-root", str(args.target_root)] if target_root else []
+                    ) as dataset_run:
+        _write_target(args, dataset_run, source_ds, source_meta, features, episode_ids,
+                      masks, kept, total)
+
+
+def _write_target(args, dataset_run, source_ds, source_meta, features, episode_ids,
+                  masks, kept, total) -> None:
+    from lerobot.datasets.lerobot_dataset import LeRobotDataset
+    from tqdm import tqdm
+
     logger.info("Creating target dataset '%s'...", args.target_repo_id)
     target_ds = LeRobotDataset.create(
         repo_id=args.target_repo_id,
         fps=source_meta.fps,
-        root=target_root,
+        root=dataset_run.root,
         robot_type=getattr(source_meta, "robot_type", None),
         features=features,
         use_videos=len(source_meta.video_keys) > 0,
     )
+    dataset_run.attach()
 
     image_keys = set(source_meta.camera_keys)
     episodes_written = 0

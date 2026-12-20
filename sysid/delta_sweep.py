@@ -38,8 +38,8 @@ import numpy as np
 
 import franka_config as fc
 from sysid.multifast import add_to_path
+from sysid.run_folder import open_run
 
-OUT_ROOT = Path("~/sysid/outputs").expanduser()
 AXES = ("x", "y", "z", "rx", "ry", "rz")
 POS_MAX = float(fc.control("torque.delta.pos_max_m"))
 ROT_MAX = float(fc.control("torque.delta.rot_max_rad"))
@@ -502,9 +502,12 @@ def main():
               f"{fc.arm(spec.arms[args.arm]).name} arm")
         backend = RealBackend(args.arm, args.profile)
 
+    run = open_run(f"deltasweep_{backend.name}", args.profile, moves_arm=args.backend == "real",
+                   out=args.out, output_args=[args.out] if args.out else [])
     print(f"anchor q = {np.round(q0, 4)}\n")
     f0 = backend.faults() if hasattr(backend, "faults") else 0
     data = {}
+    interrupted = False
     try:
         if args.sag:
             s = sag(backend, q0, cfg, offset_steps=args.sag_offset_steps)
@@ -520,7 +523,11 @@ def main():
             sweep(backend, q0, cfg, out=data)
     except KeyboardInterrupt:
         # Everything completed so far is already in `data`; fall through and write it.
+        interrupted = True
         print("\n  interrupted -- writing the trials completed so far")
+    except BaseException as exc:
+        run.finish("failed", f"{type(exc).__name__}: {exc}")
+        raise
     finally:
         if hasattr(backend, "close"):
             backend.close()
@@ -537,13 +544,13 @@ def main():
     if faulted:
         print(f"\n  WARNING: {faulted} recoverable fault(s); those rows are suspect.")
 
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    out = Path(args.out).expanduser() if args.out else OUT_ROOT / f"{stamp}_deltasweep_{backend.name}"
-    out.mkdir(parents=True, exist_ok=True)
+    out = run.path
     (out / "delta_sweep.json").write_text(json.dumps(
         dict(backend=backend.name, anchor_q=q0.tolist(), config=vars(cfg),
              pos_max_m=POS_MAX, rot_max_rad=ROT_MAX, faults=faulted, sweep=data),
         indent=2))
+    run.finish("done" if not interrupted else "interrupted",
+               "KeyboardInterrupt" if interrupted else None)
     print(f"\nwrote {out}/delta_sweep.json")
 
 

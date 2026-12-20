@@ -10,7 +10,7 @@
 # launches the policy server; otherwise start it yourself and pass --port.
 #
 #   ./rollouts/libero_sim/libero_rollout.sh --backend sail --start-server \
-#       --ckpt ~/franka_data/policies/libero_10/task_2/sail/<run>/models/model_epoch_N.pth \
+#       --ckpt <training run>/sail/<run>/models/model_epoch_N.pth \
 #       --suite libero_10 --task 2 --num-episodes 20
 #
 # Everything not consumed below is passed through to the python entrypoint.
@@ -117,6 +117,9 @@ fi
 
 echo "${BACKEND} rollout on LIBERO (comparison environment)"
 cd "$REPO_ROOT"
+# The run manifest records the command the user typed (runs/README.md).
+export FRANKA_RUN_ENTRY="$(printf '%q ' "$0" "$@")"
+export FRANKA_RUN_ENTRY_PID=$$
 STATUS=0
 PORT_ARG=()
 [[ -n "$PORT" ]] && PORT_ARG=(--port "$PORT")

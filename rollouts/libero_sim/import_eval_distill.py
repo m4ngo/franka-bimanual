@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import franka_config as fc  # noqa: E402
@@ -30,11 +31,26 @@ from rollouts.libero_sim.rollout import SimEpisode  # noqa: E402
 from rollouts.libero_sim.sim_env import task_names  # noqa: E402
 
 
-def import_run(path: Path, root: Path, train_dataset: str | None, sweep: str | None) -> Path:
+def _output_args(argv: list[str], flag: str) -> list[str]:
+    """`--output-root X` / `--output-root=X` from argv, for `command.output_args`."""
+    found: list[str] = []
+    for i, tok in enumerate(argv):
+        if tok == flag and i + 1 < len(argv):
+            found += [tok, argv[i + 1]]
+        elif tok.startswith(flag + "="):
+            found.append(tok)
+    return found
+
+
+def import_run(path: Path, root: Path | None, train_dataset: str | None, sweep: str | None) -> Path:
     doc = json.loads(path.read_text())
     hz = float(fc.control_fps())
     resolved = rr.resolve_train_dataset(train_dataset, doc["base_policy"].get("train_dataset"))
-    run_dir = rr.RunDir(resolved["repo_id"], doc["method"], root=root)
+    # Imports a finished comparison file; nothing here touches the arm.
+    run_dir = rr.RunDir(resolved["repo_id"], doc["method"], root=root, moves_arm=False)
+    if root is not None:
+        run_dir.run.manifest["command"]["output_args"] = _output_args(sys.argv, "--output-root")
+    run_dir.run.add_input("comparison", path, "file")
     record = rr.RunRecord(run_dir, doc["method"], resolved, sweep=sweep)
     record.set("policy",
                source=str(path),
@@ -84,14 +100,15 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("files", nargs="+", type=Path, help="eval_distill comparison*.json")
-    p.add_argument("--output-root", type=Path, default=None, help=f"default {rr.DEFAULT_ROOT}")
+    p.add_argument("--output-root", type=Path, default=None,
+                   help="the rollouts folder to file runs under (default: <data root>/rollouts)")
     p.add_argument("--train-dataset", default=None,
                    help="default: the id the dp server reported for the base")
     p.add_argument("--sweep-id", default=None,
                    help="tag the runs as one sweep, which is what rollout_report.py draws")
     args = p.parse_args()
     for f in args.files:
-        out = import_run(f.expanduser(), args.output_root or rr.DEFAULT_ROOT, args.train_dataset,
+        out = import_run(f.expanduser(), args.output_root, args.train_dataset,
                          args.sweep_id)
         print(f"{f} -> {out}")
     return 0

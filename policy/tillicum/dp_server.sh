@@ -12,7 +12,7 @@
 # The server runs in $DP_SIF (Dockerfile.dp: the LeRobot image plus pyzmq) out of
 # $FRANKA_SRC (sync.sh code), with $CLUSTER_HOME mounted at $WORKSTATION_HOME as
 # train_diffusion.slurm mounts it. So <checkpoint> is the path the training job
-# wrote, /home/franka/franka_data/policies/<dataset>/diffusion/<run>/checkpoints/last/pretrained_model,
+# wrote (cluster side, under $WORKSTATION_HOME: policies/<dataset>/diffusion/<run>/checkpoints/last/pretrained_model),
 # and the multi-fast run gets that same string as DP_BASE_CKPT: its base wrapper
 # refuses a server holding any other.
 

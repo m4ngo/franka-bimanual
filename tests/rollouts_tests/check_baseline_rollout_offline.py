@@ -37,6 +37,7 @@ from scipy.spatial.transform import Rotation
 import franka_config as fc
 from rollouts.baselines import bspline_rollout as bsp_rollout
 from rollouts.baselines import rollout_common as rc
+import runs
 from rollouts.baselines import run_record as rr
 from rollouts.baselines import sail_rollout
 from rollouts.baselines.policy_math import apply_lead
@@ -387,12 +388,12 @@ def _open_run(args, method):
     """Run directory for one check, under the harness's temp root.
 
     Never str(None): "None" is a truthy relative path, so open_run's
-    DEFAULT_ROOT fallback is skipped and runs land in ./None/ under the cwd.
+    default-root fallback is skipped and runs land in ./None/ under the cwd.
     """
     global _RUN_ROOT
     if _RUN_ROOT is None:
         import tempfile
-        _RUN_ROOT = Path(tempfile.mkdtemp(prefix="baseline-runs-")) / "outputs"
+        _RUN_ROOT = Path(tempfile.mkdtemp(prefix="baseline-runs-")) / "rollouts"
     args.outputs_root = str(_RUN_ROOT)
     train = {"repo_id": args.train_dataset, "resolved_from": "flag",
              "flag": args.train_dataset, "checkpoint_says": None, "agrees": None}
@@ -573,8 +574,8 @@ def check_outputs(res: Results) -> None:
         dirs[method], _ = _open_run(a, method)
     parents = {d.path.parent for d in dirs.values()}
     res.check(len(parents) == 1
-              and parents.pop() == _RUN_ROOT / "HuskyMango" / "pickup-bowl",
-              "all three methods land under outputs/<org>/<task>",
+              and parents.pop() == _RUN_ROOT / "HuskyMango__pickup-bowl",
+              "all three methods land under rollouts/<org>__<task>",
               ", ".join(sorted(d.run_id for d in dirs.values())))
     res.check(all(d.run_id.endswith(f"-{m}") for m, d in dirs.items()),
               "each run is timestamped and names its method")
@@ -593,11 +594,11 @@ def check_outputs(res: Results) -> None:
     # A task id with no org still produces a single level.
     plain, _ = _open_run(_args(train_dataset="pickup-bowl"), "sail")
     res.check(plain.path.parent == _RUN_ROOT / "pickup-bowl",
-              "an un-namespaced dataset id gives one level")
+              "an un-namespaced dataset id gives one segment")
 
     # Path separators in a dataset id cannot escape the outputs root.
     evil, _ = _open_run(_args(train_dataset="../../etc/passwd"), "sail")
-    res.check(_RUN_ROOT.resolve() in evil.path.resolve().parents,
+    res.check(evil.path.parent.parent == _RUN_ROOT,
               "a dataset id cannot escape the outputs root",
               str(evil.path.relative_to(_RUN_ROOT)))
 
@@ -610,14 +611,16 @@ def check_outputs(res: Results) -> None:
     record.add_episode(rc.Episode(episode=0, success=True, verdict="success",
                                   wall_time_s=8.4, steps=840, inferences=53))
     record.finish("completed")
-    doc = json.loads(run_dir.manifest_path.read_text())
-    want = {"schema_version", "run", "train_dataset", "environment", "policy",
-            "parameters", "outputs", "summary"}
+    doc = runs.read_manifest(run_dir.manifest_path)
+    want = {"schema", "run", "train_dataset", "environment", "policy",
+            "parameters", "outputs", "summary", "status", "git", "machine", "moves_arm"}
     res.check(want <= set(doc), "manifest carries every section",
               ", ".join(sorted(want - set(doc))) or "all present")
-    res.check(doc["run"]["status"] == "completed"
+    res.check(doc["status"] == "done"
               and doc["run"]["method"] == "sail"
-              and doc["environment"]["git"]["commit"],
+              and "status" not in doc["run"] and "git" not in doc["environment"]
+              and doc["git"]["commit"] and doc["kind"] == "rollouts"
+              and doc["moves_arm"] is True,
               "manifest records status, method and the code that produced it")
     res.check(doc["summary"]["successes"] == 1
               and doc["summary"]["success_rate"] == 1.0
@@ -1323,7 +1326,7 @@ def main() -> int:
     global _RUN_ROOT
     import shutil
     import tempfile
-    _RUN_ROOT = Path(args.tmp or tempfile.mkdtemp(prefix="baseline-runs-")) / "outputs"
+    _RUN_ROOT = Path(args.tmp or tempfile.mkdtemp(prefix="baseline-runs-")) / "rollouts"
 
     res = Results()
     if args.only in (None, "pure"):

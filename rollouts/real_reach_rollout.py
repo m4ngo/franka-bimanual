@@ -8,7 +8,8 @@ code path against a fake arm.
   python rollouts/real_reach_rollout.py --episodes 5
   python rollouts/real_reach_rollout.py --episodes 1 --dry-run   # no motion
 
-Traces land in ~/franka_data/real_reach/<timestamp>/ (never in the repo), as
+Traces land in <data root>/rollouts/<rig>/<timestamp>-real_reach/ (never in the repo,
+with a manifest.json beside them), as
 episodes.hdf5 (base frame, see EPISODE_HDF5.md; run metadata in its root attrs)
 plus one animated episode_NNN.html per episode. viz/plot_episodes.py
 re-renders it.
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
+import runs
 import franka_config as fc  # noqa: E402
 from lerobot.robots.utils import make_robot_from_config  # noqa: E402
 from lerobot_robot_bimanual_franka import (  # noqa: E402
@@ -105,6 +107,30 @@ def flush(run_dir: Path, episodes: list, meta: dict, producer: str) -> Path:
 		root_attrs={"meta": meta, "arm": meta["arm"]}, producer=producer))
 
 
+def out_args(argv: list[str], flag: str = "--out") -> list[str]:
+	"""The argv items naming an output folder (`--out X` or `--out=X`), for the
+	manifest's `command.output_args`: rerun drops them to get a fresh folder."""
+	found: list[str] = []
+	for i, tok in enumerate(argv):
+		if tok == flag and i + 1 < len(argv):
+			found += [tok, argv[i + 1]]
+		elif tok.startswith(flag + "="):
+			found.append(tok)
+	return found
+
+
+def open_rollout_run(rig: str, label: str, out: str | None, moves_arm: bool) -> "runs.Run":
+	"""The dated folder `<root>/rollouts/<rig>/<ts>-<label>/` and its manifest.
+
+	`out`, when given, is the rollouts folder to file under instead of
+	`<data root>/rollouts`. The caller leaves the run (`with` or `__exit__`) so
+	its status is set. `moves_arm` is true only when the arm is commanded.
+	"""
+	return runs.new_run("rollouts", rig, label, moves_arm=moves_arm,
+						kind_dir=Path(out).expanduser() if out else None,
+						output_args=out_args(sys.argv))
+
+
 def warn_off_limits(pos_w: np.ndarray, floor: float, keep_out) -> None:
 	"""Say so when the measured EE is somewhere the sampler promised it never
 	would be -- under the floor means ActionSafetyScreen fired and the executed
@@ -139,7 +165,8 @@ def main() -> int:
 	ap.add_argument("--seed", type=int, default=0)
 	ap.add_argument("--dry-run", action="store_true",
 					help="connect and sample, but never send an action")
-	ap.add_argument("--out", default=str(Path.home() / "franka_data" / "real_reach"))
+	ap.add_argument("--out", default=None,
+					help="rollouts folder to file the run under (default: <data root>/rollouts)")
 	ap.add_argument("--rig", choices=sorted(single_arm_profiles()), default=fc.default_single_arm_profile(),
 					help="rig profile; which physical arm it drives is in config/rig.yaml")
 	ap.add_argument("--no-viz", action="store_true",
@@ -161,6 +188,7 @@ def main() -> int:
 	robot = make_robot_from_config(SingleArmFrankaConfig(rig_profile=args.rig,
 														 control_mode=ControlMode.EE_DELTA))
 	robot.connect()
+	run = None
 	try:
 		env = RealReach(robot, arm=arm, arm_key="r", seed=args.seed)
 		base = build_base(cfg)
@@ -173,8 +201,9 @@ def main() -> int:
 			print(f"keep-out: {np.round(keep_out[0], 3)} (world) r={keep_out[1]:.3f} m\n"
 				  f"         CONFIRM the other arm is where this assumes before proceeding.")
 
-		run_dir = Path(args.out) / datetime.now().strftime("%Y%m%d_%H%M%S")
-		run_dir.mkdir(parents=True, exist_ok=True)
+		# --dry-run never sends an action, so only a real run moves the arm.
+		run = open_rollout_run(args.rig, "real_reach", args.out, moves_arm=not args.dry_run)
+		run_dir = run.path
 		# Written before the arm moves, so a session that faults on episode 0 still
 		# says what it was running.
 		meta = run_metadata(arm, args.seed)
@@ -221,6 +250,9 @@ def main() -> int:
 			write_viz(run_dir, args.viz_stride)
 	finally:
 		robot.disconnect()
+		if run is not None:
+			# Sets done / failed / interrupted from the exception in flight.
+			run.__exit__(*sys.exc_info())
 	return 0
 
 

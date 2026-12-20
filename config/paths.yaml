@@ -1,0 +1,3 @@
+# Where run outputs live. Read through franka_config (fc.data_root(), key
+# paths.data_root); the FRANKA_DATA_ROOT environment variable overrides it (tests).
+data_root: ~/franka_data

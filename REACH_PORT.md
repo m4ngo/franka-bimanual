@@ -289,7 +289,7 @@ but every goal `send_action` would compose, driven by the real
    Connects, homes, samples, prints goals in both frames, sends nothing.
 5. **First hardware run** — `--episodes 5`, operator at the e-stop. Watch that
    the trace tracks the curve and that no `!! EE under floor` line prints.
-   Traces land in `~/franka_data/real_reach/<timestamp>/`, as `episodes.hdf5`
+   Traces land in `<data root>/rollouts/<rig>/<ts>-real_reach/`, as `episodes.hdf5`
    plus one `episode_epNNN.html` each — open those to see the measured trail
    against the commanded curve, the commanded-vs-reached gap, and the floor
    clearance over time. The file is base frame (`EPISODE_HDF5.md`); the figure
@@ -318,7 +318,7 @@ was actually *dispatched* (post `clip_delta`, post fudge, post
 ```
 python rollouts/real_reach_rollout.py --episodes 5
 cd sysid/multi-fast && ~/franka_ws/sysid/multi-fast/scripts/reach/replay_goals_in_sim.sh \
-    ~/franka_data/real_reach/<ts> --episode 0 [--plant sysid_2026_08_28]
+    <data root>/rollouts/<rig>/<ts>-real_reach --episode 0 [--plant sysid_2026_08_28]
 # the comparison is rendered at the end; plot_episodes.py <run> re-renders it
 ```
 

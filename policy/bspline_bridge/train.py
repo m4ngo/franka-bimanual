@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train B-Spline Policy on a converted recording.
 
-    python -m policy.bspline_bridge.train ~/franka_data/baseline_prep/<dataset>/bspline.hdf5
+    python -m policy.bspline_bridge.train ~/franka_data/training/<dataset>/<ts>-prep/bspline.hdf5
 
 Upstream trains through hydra with a task config that names the observation
 keys, their shapes and the HDF5 (policy/BSPLINE_POLICY.md). Its shipped task
@@ -42,7 +42,7 @@ import h5py
 
 from policy import diffusion_recipe as recipe
 from policy.interpreters import python_for
-from policy.train_common import crop_size, policies_dir, stream
+from policy.train_common import begin_training, check_output, crop_size, preview_dir, stream
 
 logger = logging.getLogger("policy.bspline.train")
 
@@ -189,7 +189,7 @@ def main() -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("hdf5", type=Path, help="bspline.hdf5 from policy/prepare_baseline_datasets.py")
     p.add_argument("--output-dir", type=Path, default=None,
-                   help="default ~/franka_data/policies/<train-dataset>")
+                   help="default: a new <data root>/training/<train-dataset>/<ts>-bspline/ run")
     p.add_argument("--name", default="bspline", help="a subdirectory of --output-dir")
     p.add_argument("--resume", type=Path, default=None, metavar="RUN_DIR",
                    help="continue this earlier run (<output-dir>/<name>/<timestamp>) from its "
@@ -240,10 +240,20 @@ def main() -> int:
     logger.info("dataset %s: %d demos, cameras %s at %dx%d, trained on %r",
                 args.hdf5, info.demos, images, h, w, info.source_repo_id)
 
-    output_dir = policies_dir(info.source_repo_id, args.output_dir)
     if args.resume is not None:
+        # Continue beside the checkpoint: <output-dir>/<name>/<timestamp> -> <output-dir>, <name>.
         run_dir = args.resume.resolve()
+        override, run_name = args.output_dir or run_dir.parents[1], run_dir.parent.name
     else:
+        override, run_name = args.output_dir, args.name
+    check_output(info.source_repo_id, override)
+    if args.dry_run:
+        run = None
+        output_dir = override.expanduser() if override is not None else preview_dir(info.source_repo_id, "bspline")
+    else:
+        run, output_dir = begin_training(info.source_repo_id, override, "bspline", run_name,
+                                         inputs=[("hdf5", args.hdf5, "file")])
+    if args.resume is None:
         run_dir = output_dir / args.name / time.strftime("%Y%m%d_%H%M%S")
     hydra_dir = run_dir / "hydra"
     task_text = task_yaml(info, meta)
@@ -286,27 +296,34 @@ def main() -> int:
         logger.info("[dry-run] cd %s && %s", PROJECT, " ".join(cmd))
         return 0
 
-    (hydra_dir / "task").mkdir(parents=True, exist_ok=True)
-    (hydra_dir / "task" / f"{TASK_NAME}.yaml").write_text(task_text)
-    if args.steps is not None:
-        epochs = epochs_for_steps(args.steps, python, hydra_dir, overrides, env)
-        overrides.append(f"training.num_epochs={epochs}")
-    cmd = [*python, str(TRAIN_SCRIPT), *resume, "--config-dir", str(hydra_dir),
-           "--config-name", WORKSPACE_CONFIG, *overrides]
-    logger.info("%s %s", "resuming" if resume else "run directory", run_dir)
-    t0 = time.time()
-    rc, finished = stream(cmd, PROJECT, env=env, watch="nothing to do")
-    ckpt = run_dir / "checkpoints" / "latest.ckpt"
-    if rc == 0 and finished and ckpt.is_file():
-        logger.info("%s already holds the whole run:\n  %s", run_dir, ckpt)
+    def train() -> int:
+        (hydra_dir / "task").mkdir(parents=True, exist_ok=True)
+        (hydra_dir / "task" / f"{TASK_NAME}.yaml").write_text(task_text)
+        if args.steps is not None:
+            epochs = epochs_for_steps(args.steps, python, hydra_dir, overrides, env)
+            overrides.append(f"training.num_epochs={epochs}")
+        cmd = [*python, str(TRAIN_SCRIPT), *resume, "--config-dir", str(hydra_dir),
+               "--config-name", WORKSPACE_CONFIG, *overrides]
+        logger.info("%s %s", "resuming" if resume else "run directory", run_dir)
+        t0 = time.time()
+        rc, finished = stream(cmd, PROJECT, env=env, watch="nothing to do")
+        ckpt = run_dir / "checkpoints" / "latest.ckpt"
+        if rc == 0 and finished and ckpt.is_file():
+            logger.info("%s already holds the whole run:\n  %s", run_dir, ckpt)
+            return 0
+        if rc != 0 or not ckpt.is_file() or ckpt.stat().st_mtime < t0:
+            logger.error("training failed (exit %d); no new %s", rc, ckpt)
+            return rc or 1
+        logger.info("trained in %.0fs; checkpoint:\n  %s", time.time() - t0, ckpt)
+        logger.info("roll it out with:\n  ./rollouts/baselines/bspline_rollout.sh --start-server --ckpt %s "
+                    "--rig=single_arm_right --speed-up-times 1.0", ckpt)
         return 0
-    if rc != 0 or not ckpt.is_file() or ckpt.stat().st_mtime < t0:
-        logger.error("training failed (exit %d); no new %s", rc, ckpt)
-        return rc or 1
-    logger.info("trained in %.0fs; checkpoint:\n  %s", time.time() - t0, ckpt)
-    logger.info("roll it out with:\n  ./rollouts/baselines/bspline_rollout.sh --start-server --ckpt %s "
-                "--rig=single_arm_right --speed-up-times 1.0", ckpt)
-    return 0
+
+    with run:
+        rc = train()
+        if rc != 0:
+            run.finish("failed", f"exit {rc}")
+    return rc
 
 
 if __name__ == "__main__":

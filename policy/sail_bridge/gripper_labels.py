@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SAIL precision labels from gripper events, in place of its AWE + DBSCAN pass.
 
-    python -m policy.sail_bridge.gripper_labels ~/franka_data/baseline_prep/<dataset>/sail.hdf5
+    python -m policy.sail_bridge.gripper_labels ~/franka_data/training/<dataset>/<ts>-prep/sail.hdf5
 
 The paper gives two ways to find the steps to execute slowly (Sec. 4.3): DBSCAN
 over AWE waypoints, which is what the repo's label_awe_trajectory_precision.py

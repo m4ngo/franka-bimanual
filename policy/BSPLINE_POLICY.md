@@ -88,7 +88,7 @@ command in `.venv-bspline` with a task config generated from the file
 (`shape_meta` with our camera keys and image size, the dataset path, a
 `cache_suffix` keyed by the file's size and mtime) placed in the run directory
 and reached through hydra's `--config-dir`, plus `hydra.run.dir` pointed at
-`~/franka_data/policies/<dataset>/bspline/<timestamp>/`. Nothing is written into
+`<data root>/training/<dataset>/<ts>-bspline/bspline/<timestamp>/`. Nothing is written into
 the submodule. This workspace config is the reference for the recipe SAIL and
 our LeRobot policy share (`policy/diffusion_recipe.py`). The bridge still
 passes every recipe value as an override, so the recipe module is what a run is

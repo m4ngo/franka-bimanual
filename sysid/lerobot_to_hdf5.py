@@ -78,6 +78,7 @@ import numpy as np
 
 
 from sysid.multifast import add_to_path  # noqa: E402
+from sysid.run_folder import open_run  # noqa: E402
 
 add_to_path()
 
@@ -328,7 +329,7 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dataset", help="dataset root, or a repo id resolved under ~/franka_data")
     p.add_argument("--out", default=None,
-                   help="output file (default ~/sysid/outputs/<name>/ee_pose/<name>.hdf5)")
+                   help="output file (default <data root>/sysid/<name>/<ts>-ee_pose/<name>.hdf5)")
     p.add_argument("--episodes", default=None, help="comma-separated episode indices")
     p.add_argument("--trim-start", default="auto",
                    help="'auto' (drop non-physical leading rows) or a row count")
@@ -344,11 +345,27 @@ def main() -> int:
 
     root = resolve_root(args.dataset)
     episodes = {int(x) for x in args.episodes.split(",")} if args.episodes else None
-    out = Path(args.out).expanduser() if args.out else (
-        Path.home() / "sysid/outputs" / root.name / "ee_pose" / f"{root.name}.hdf5")
+    run = None
+    if args.out:
+        out = Path(args.out).expanduser()
+    elif args.dry_run:
+        out = Path(f"{root.name}.hdf5")     # named in the dry-run log, never written
+    else:
+        run = open_run("ee_pose", root.name, moves_arm=False, inputs=[("dataset", root, "dataset")],
+                       output_args=[])
+        out = run.path / f"{root.name}.hdf5"
 
-    return convert(args.dataset, out, episodes=episodes, trim_start=args.trim_start,
-                    max_trim=args.max_trim, min_steps=args.min_steps, dry_run=args.dry_run)
+    try:
+        code = convert(args.dataset, out, episodes=episodes, trim_start=args.trim_start,
+                       max_trim=args.max_trim, min_steps=args.min_steps, dry_run=args.dry_run)
+    except BaseException as exc:
+        if run:
+            run.finish("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                       f"{type(exc).__name__}: {exc}")
+        raise
+    if run:
+        run.finish("done" if code == 0 else "failed", None if code == 0 else f"exit {code}")
+    return code
 
 
 if __name__ == "__main__":

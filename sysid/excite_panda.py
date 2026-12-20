@@ -4,7 +4,7 @@
     python sysid/excite_panda.py --yes
     python sysid/excite_panda.py --dry-run --tag smoke
     python sysid/excite_panda.py --selftest            # port fidelity, no hardware
-    python sysid/excite_panda.py --verify ~/sysid/outputs/<run>/
+    python sysid/excite_panda.py --verify <data root>/sysid/<rig>/<run>/
     python sysid/excite_panda.py --gain-amp 0.3 --tag panda_excite_gain --yes   # oscillating gains
     python sysid/excite_panda.py --kp 0.3 --kd -0.2 --tag panda_excite_kp0.3 --yes  # fixed gains
     python sysid/excite_panda.py --validate step5c --yes   # names *_train / step5c_validate
@@ -107,6 +107,7 @@ from sysid.run_sysid import (  # noqa: E402
     _sha256,
     _write_run_json,
 )
+from sysid.run_folder import open_run  # noqa: E402
 from utils.sysid import episode_hdf5  # noqa: E402
 
 logger = logging.getLogger("excite_panda")
@@ -908,7 +909,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--track-abort-rad", type=float, default=None,
                    help="Override the spec's orientation abort")
     # Output / modes
-    p.add_argument("--out-root", type=str, default="~/sysid/outputs")
+    p.add_argument("--out-root", type=str, default=None,
+                   help="parent for the dated run folder; default sysid/<rig>/<ts>-<tag>/ under the data root")
     p.add_argument("--tag", type=str, default="panda_excite")
     p.add_argument("--flush-every", type=int, default=100)
     p.add_argument("--dry-run", action="store_true", help="kinematic mock, no hardware")
@@ -997,8 +999,10 @@ def main() -> int:
     if not args.yes and input("proceed? [y/N] ").strip().lower() not in ("y", "yes"):
         return 1
 
-    run_dir = Path(args.out_root).expanduser() / (
-        f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{args.tag}")
+    # The arm moves unless --dry-run swaps in the kinematic mock.
+    run = open_run(args.tag, _PROFILE, moves_arm=not args.dry_run, out_root=args.out_root,
+                   output_args=[args.out_root] if args.out_root else [])
+    run_dir = run.path
     meta = _run_metadata(args, specs, s)
     _write_run_json(run_dir, meta)
     logger.info("run directory: %s", run_dir)
@@ -1142,6 +1146,9 @@ def main() -> int:
     except KeyboardInterrupt:
         status = "aborted"
         logger.warning("interrupted")
+    except BaseException as exc:
+        run.finish("failed", f"{type(exc).__name__}: {exc}")
+        raise
     finally:
         robot.disconnect()
 
@@ -1155,7 +1162,12 @@ def main() -> int:
         logger.info("verifying the two action spaces describe the same goals...")
         if not verify_run(run_dir):
             logger.error("verification FAILED")
+            run.finish("failed", "verification failed")
             return 1
+    if status == "aborted":
+        run.finish("interrupted", "KeyboardInterrupt")
+    else:
+        run.finish("done")
     logger.info("run directory: %s", run_dir)
     return 0
 

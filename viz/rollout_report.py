@@ -52,9 +52,9 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.transforms import offset_copy  # noqa: E402
 
-from rollouts.baselines.run_record import (
-    DEFAULT_ROOT, force_summary, osc_settings, osc_text,
-)
+from rollouts.baselines.run_record import force_summary, osc_settings, osc_text
+from runs import data_root, read_manifest
+from viz._eval_out import dataset_of, out_folder
 
 # Light-surface roles from the data-viz reference palette.
 SURFACE = "#fcfcfb"
@@ -113,9 +113,9 @@ KNOBS = {
 def load_runs(root: Path, sweep: str) -> list[dict]:
     """Every run tagged `sweep`, with its episodes attached, task order preserved."""
     out = []
-    for manifest in sorted(root.rglob("manifest.json")):
+    for manifest in sorted(root.glob("*/*/manifest.json")):
         try:
-            doc = json.loads(manifest.read_text())
+            doc = read_manifest(manifest)
         except Exception as exc:
             print(f"  ! unreadable {manifest}: {exc}", file=sys.stderr)
             continue
@@ -158,7 +158,7 @@ def load_real_runs(dirs: list[Path], labels: list[str] | None) -> dict[str, dict
     string becomes `environment.task`, which the per-task panels key on."""
     out: dict[str, dict] = {}
     for i, d in enumerate(dirs):
-        doc = attach(json.loads((d / "manifest.json").read_text()), d)
+        doc = attach(read_manifest(d / "manifest.json"), d)
         # The training dataset, not the run's own task string: each method writes
         # its own ("sail rollout", ...), which would split one task into several.
         doc["environment"]["task"] = ((doc.get("train_dataset") or {}).get("repo_id")
@@ -206,8 +206,8 @@ def load_forces(run_dir: Path) -> dict[int, tuple[np.ndarray, np.ndarray]]:
 def resolve_sweep(root: Path, name: str) -> str | None:
     if name != "latest":
         return name
-    ids = {s for m in root.rglob("manifest.json")
-           if (s := (json.loads(m.read_text()).get("run") or {}).get("sweep"))}
+    ids = {s for m in root.glob("*/*/manifest.json")
+           if (s := (read_manifest(m).get("run") or {}).get("sweep"))}
     return max(ids) if ids else None
 
 
@@ -621,10 +621,10 @@ def params_panel(ax, runs, sweep):
         rows.append(("prompt", f'"{server["task_instruction"]}"'))
     if server.get("train_dataset"):
         rows.append(("trained on", str(server["train_dataset"]).split("/")[0] + "/<task>"))
-    git = (env.get("git") or {})
+    git = r0.get("git") or {}
     if git.get("commit"):
         rows.append(("git", f"{str(git['commit'])[:9]}{' dirty' if git.get('dirty') else ''}"))
-    rows.append(("started", str(r0["run"].get("started_at", ""))[:19].replace("T", " ")))
+    rows.append(("started", str(r0.get("created_at") or "")[:19].replace("T", " ")))
     param_rows(ax, rows)
 
 
@@ -676,10 +676,10 @@ def real_params_panel(ax, runs):
         ("residual mag", field(lambda r: res(r).get("residual_mag", "-")
                                if pol(r).get("residual_enabled") else "-")),
         ("trained on", field(lambda r: (r.get("train_dataset") or {}).get("repo_id"))),
-        ("git", field(lambda r: f"{str((env(r).get('git') or {}).get('commit'))[:9]}"
-                                f"{' dirty' if (env(r).get('git') or {}).get('dirty') else ''}")),
-        ("started", " | ".join(str(r["run"].get("started_at", ""))[11:16] for r in runs)
-         + f"  {str(runs[0]['run'].get('started_at', ''))[:10]}"),
+        ("git", field(lambda r: f"{str((r.get('git') or {}).get('commit'))[:9]}"
+                                f"{' dirty' if (r.get('git') or {}).get('dirty') else ''}")),
+        ("started", " | ".join(str(r.get("created_at") or "")[11:16] for r in runs)
+         + f"  {str(runs[0].get('created_at') or '')[:10]}"),
     ]
     param_rows(ax, rows)
 
@@ -1227,20 +1227,22 @@ def main() -> int:
                    help="real-arm run directories instead of a sweep, one column each")
     p.add_argument("--labels", nargs="+", default=None,
                    help="--runs only: column names, default base / base + residual")
-    p.add_argument("--root", default=None, help=f"default {DEFAULT_ROOT}")
+    p.add_argument("--root", default=None, help="default <data root>/rollouts")
     p.add_argument("--out-dir", type=Path, default=None,
-                   help="default <root>/reports")
+                   help="default <data root>/eval/<dataset>/<timestamp>-rollout_report/")
     p.add_argument("--no-comparison", action="store_true",
                    help="skip the cross-sweep sheet")
     args = p.parse_args()
 
     if bool(args.sweep) == bool(args.runs):
         p.error("pass --sweep or --runs")
-    root = Path(args.root or DEFAULT_ROOT).expanduser()
-    out = (args.out_dir or root / "reports").expanduser()
-    out.mkdir(parents=True, exist_ok=True)
+    root = Path(args.root).expanduser() if args.root else data_root() / "rollouts"
     if args.runs:
-        return real_report([d.expanduser() for d in args.runs], args.labels, out)
+        dirs = [d.expanduser() for d in args.runs]
+        first = read_manifest(dirs[0] / "manifest.json")
+        with out_folder(args.out_dir, dataset_of(first, dirs[0]), "rollout_report",
+                        [(f"run:{d.name}", d / "manifest.json") for d in dirs]) as out:
+            return real_report(dirs, args.labels, out)
 
     found: dict[str, list[dict]] = {}
     for name in args.sweep:
@@ -1256,19 +1258,23 @@ def main() -> int:
 
     if not found:
         return 1
-    for key, runs in found.items():
-        path = sweep_sheet(key, runs, out)
-        st = stats(runs)
-        print(f"{path}  ({st['n_tasks']} tasks, {st['n_eps']} episodes, "
-              f"{100 * st['rate']:.1f}% success)")
-    # Compared within a suite only: the per-task grid needs the same tasks.
-    by_suite: dict[str, dict[str, list[dict]]] = {}
-    for key, runs in found.items():
-        by_suite.setdefault(suite_of(runs[0]), {})[key] = runs
-    for suite, sheets in by_suite.items():
-        if len(sheets) > 1 and not args.no_comparison:
-            name = "comparison" if len(by_suite) == 1 else f"comparison.{suite}"
-            print(f"{comparison_sheet(sheets, out, name)}  ({len(sheets)} sheets compared)")
+    every = [r for rs in found.values() for r in rs]
+    inputs = [(f"run:{r['_dir'].name}", r["_dir"] / "manifest.json") for r in every]
+    with out_folder(args.out_dir, dataset_of(every[0], every[0]["_dir"]), "rollout_report",
+                    inputs) as out:
+        for key, runs in found.items():
+            path = sweep_sheet(key, runs, out)
+            st = stats(runs)
+            print(f"{path}  ({st['n_tasks']} tasks, {st['n_eps']} episodes, "
+                  f"{100 * st['rate']:.1f}% success)")
+        # Compared within a suite only: the per-task grid needs the same tasks.
+        by_suite: dict[str, dict[str, list[dict]]] = {}
+        for key, runs in found.items():
+            by_suite.setdefault(suite_of(runs[0]), {})[key] = runs
+        for suite, sheets in by_suite.items():
+            if len(sheets) > 1 and not args.no_comparison:
+                name = "comparison" if len(by_suite) == 1 else f"comparison.{suite}"
+                print(f"{comparison_sheet(sheets, out, name)}  ({len(sheets)} sheets compared)")
     return 0
 
 

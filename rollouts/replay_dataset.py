@@ -75,7 +75,7 @@ from lerobot_robot_bimanual_franka import ControlMode, SingleArmFrankaConfig  # 
 from lerobot_robot_bimanual_franka.action_noise import configured_scales  # noqa: E402
 from lerobot_robot_bimanual_franka.ee_goals import OSCGoalBuilder, delta_rotvec  # noqa: E402
 from lerobot_robot_bimanual_franka.franka_fk import franka_fk  # noqa: E402
-from lerobot_robot_bimanual_franka.lerobot_source import action_space  # noqa: E402
+from lerobot_robot_bimanual_franka.lerobot_source import DatasetRun, action_space  # noqa: E402
 from lerobot_robot_bimanual_franka.safety import ActionSafetyScreen  # noqa: E402
 from sysid.lerobot_to_hdf5 import flange_quat_to_o_t_ee  # noqa: E402
 from scipy.spatial.transform import Rotation  # noqa: E402
@@ -212,7 +212,9 @@ def main() -> int:
     p.add_argument("--source-repo-id", required=True)
     p.add_argument("--target-repo-id", required=True)
     p.add_argument("--mode", choices=("delta", "ee_pose"), required=True)
-    p.add_argument("--output-dir", required=True, help="local root for the new dataset")
+    p.add_argument("--output-dir", default=None,
+                   help="local root for the new dataset (default: the dataset/ folder of a new "
+                        "<data root>/recordings/<target repo id>/<ts>-replay run)")
     p.add_argument("--source-root", default=None, help="local root of the source dataset")
     p.add_argument("--task", default=None, help="single_task string; default: the source's")
     p.add_argument("--episodes", type=int, nargs="*", default=None,
@@ -341,13 +343,25 @@ def main() -> int:
     # Before touching the arm: a partial output dir from an earlier failed run makes
     # LeRobotDataset.create build on top of stale metadata. Caught here rather than
     # after 35 minutes of replay.
-    out_dir = Path(args.output_dir).expanduser()
-    if out_dir.exists() and any(out_dir.iterdir()):
+    explicit = Path(args.output_dir).expanduser() if args.output_dir else None
+    if explicit is not None and explicit.exists() and any(explicit.iterdir()):
         if not args.overwrite:
-            p.error(f"{out_dir} exists and is not empty. Pass --overwrite to replace it, "
+            p.error(f"{explicit} exists and is not empty. Pass --overwrite to replace it, "
                     f"or choose a different --output-dir.")
-        logger.warning("removing existing %s", out_dir)
-        shutil.rmtree(out_dir)
+        logger.warning("removing existing %s", explicit)
+        shutil.rmtree(explicit)
+
+    # The replay drives the arm. An explicit --output-dir still wins and gets its
+    # manifest once LeRobot has created it.
+    with DatasetRun("replay", args.target_repo_id, explicit, moves_arm=True,
+                    inputs=[("source", source.root, "dataset")],
+                    output_args=["--output-dir", args.output_dir] if explicit else []
+                    ) as dataset_run:
+        return _replay_all(args, dataset_run, cfg, fps, episodes)
+
+
+def _replay_all(args, dataset_run, cfg, fps, episodes) -> int:
+    out_dir = dataset_run.root
 
     robot = make_robot_from_config(cfg)
     _, _, robot_obs_proc = make_default_processors()
@@ -368,6 +382,7 @@ def main() -> int:
         image_writer_threads=4 * n_cams, batch_encoding_size=1, vcodec="auto",
         streaming_encoding=True, encoder_queue_maxsize=8, encoder_threads=2,
     )
+    dataset_run.attach()
 
     robot.connect()
     try:
@@ -380,7 +395,7 @@ def main() -> int:
     if args.push_to_hub:
         logger.info("pushing %s ...", args.target_repo_id)
         dataset.push_to_hub(private=args.private)
-    logger.info("done: %d episodes at %s", dataset.num_episodes, args.output_dir)
+    logger.info("done: %d episodes at %s", dataset.num_episodes, out_dir)
     return 0
 
 
