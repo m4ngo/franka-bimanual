@@ -12,11 +12,6 @@ get buried as this file grows. **Map:** `MAP.md`.
 
 ## Open Questions
 
-### Q3: Fix the multi-fast comparison-page bug here
-- **Context:** MAP.md item 7: two path errors in the submodule's `episode_hdf5.py`; fixing
-  needs a commit in the multi-fast repo and a pin bump here.
-- **Recommendation:** fix it here, since the new library changes that call anyway.
-
 ### Q4: What happens to the old scripts
 - **Context:** Many callers and docs name them (MAP.md item 6).
 - **Recommendation:** one `viz` command with subcommands; old documented script names stay
@@ -50,6 +45,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 5 | New viz outputs written into a fresh folder go through `viz/_eval_out.out_folder` | MAP.md item 5: provenance already solved there | defaulted |
 | 6 | Every rollout writes one shared per-episode file (today's `episodes.hdf5` layout, extended with optional fields); the episode page reads only that file. A converter brings existing real runs stored as LeRobot datasets into it | Picked on the card: one file, plus convert old runs | user |
 | 7 | LIBERO sim rollouts (`rollouts/libero_sim/rollout.py`) also write the shared per-episode file, so sim and real pages match and overlay. Sim runs recorded before this get a reduced page (video, force, outcome) | Picked on the card: record it | user |
+| 8 | Sim-vs-real comparison pages are built by this repo's viz command from the `sim_replay.hdf5` beside a run's episode file; the multi-fast submodule is not changed or re-pinned, and its replay scripts keep printing "plot skipped" | Picked on the card: build them from this repo | user |
 
 ## Spec
 
@@ -64,6 +60,10 @@ To be written in full as decisions land. Settled so far:
 - **LIBERO sim.** `rollouts/libero_sim/rollout.py` writes the same per-episode file
   (EE path, gripper, goals, force each step). Sim runs recorded before this change, which
   have no per-step arm data, get a reduced episode page: video, force and outcome only.
+- **Sim-vs-real comparison.** The viz command builds the comparison pages and the
+  per-step error file (today's `compare_*.html`, `errors.json`) for a run folder whose
+  episode file has a `sim_replay.hdf5` beside it. Nothing in `sysid/multi-fast` is edited
+  and its pin does not move; docs tell the user to run the viz command after a sim replay.
 
 ## Accepted Risks
 
