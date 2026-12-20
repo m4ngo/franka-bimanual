@@ -12,12 +12,6 @@ get buried as this file grows. **Map:** `MAP.md`.
 
 ## Open Questions
 
-### Q5: Sysid pages
-- **Context:** `sysid_plot_common.py` draws sim-vs-real fit pages, close to an episode page
-  with an overlay.
-- **Recommendation:** sysid uses the shared episode page with its overlay; fit-specific
-  panels stay as extra sections.
-
 ### Q6: Agree the mockups
 - Episode page and summary sheet, from the designer.
 
@@ -25,7 +19,7 @@ get buried as this file grows. **Map:** `MAP.md`.
 
 | # | Noticed | What needs looking into | Raised to user? | Outcome |
 |---|---------|-------------------------|-----------------|---------|
-| 1 | Old residual runs kept only HTML | IDEA constraint "runs on disk stay viewable": those keep their old HTML; confirm that satisfies it | no | |
+| 1 | Old residual runs kept only HTML | IDEA constraint "runs on disk stay viewable": those keep their old HTML; confirm that satisfies it | no | Decision 11 |
 
 ## Decision Log
 
@@ -42,6 +36,8 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 7 | LIBERO sim rollouts (`rollouts/libero_sim/rollout.py`) also write the shared per-episode file, so sim and real pages match and overlay. Sim runs recorded before this get a reduced page (video, force, outcome) | Picked on the card: record it | user |
 | 8 | Sim-vs-real comparison pages are built by this repo's viz command from the `sim_replay.hdf5` beside a run's episode file; the multi-fast submodule is not changed or re-pinned, and its replay scripts keep printing "plot skipped" | Picked on the card: build them from this repo | user |
 | 9 | One `viz` command with subcommands replaces the plot scripts; every old script is deleted and every caller, test and doc is switched to the new command or library | Picked on the card: one command, delete the old | user |
+| 10 | Sysid fit pages use the shared episode page with the sim overlay, plus fit-specific sections (per-gain error, sweep scores); `sysid_plot_common.py` is deleted | Picked on the card: shared page plus fit panels | user |
+| 11 | Old residual runs that kept per-step data only inside their HTML keep that HTML; nothing rebuilds them (no data to read). This satisfies "runs on disk stay viewable" | No data to convert; Watch List 1 | defaulted |
 
 ## Spec
 
@@ -65,6 +61,10 @@ To be written in full as decisions land. Settled so far:
   are deleted, not wrapped. Every code caller (MAP.md item 6), every test under
   `tests/viz_tests/` and the other layers, `tests/run_all.py`'s registry, and every doc
   that names an old script is switched over in this change.
+- **Sysid.** `sysid/run_sysid.py` and the sysid plots build the shared episode page with
+  sim drawn over real, plus fit-specific sections (per-gain error, sweep scores).
+  `viz/sysid_plot_common.py`, `sysid_viz.py` and `sysid_aggregate.py` are folded in and deleted.
+- **Old runs.** Runs whose per-step data lives only inside an old HTML page keep that page.
 
 ## Accepted Risks
 
