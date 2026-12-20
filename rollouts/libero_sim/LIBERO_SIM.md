@@ -989,7 +989,7 @@ wrist sensor after each env step. It is the same reading multi-fast's
 `eval_fast.py` takes
 ([libero.py:406](../../sysid/multi-fast/utils/envs/libero.py#L406)), read by
 [`SimTask.wrench`](sim_env.py#L256) and recorded by
-[`Stepper._advance`](rollout.py#L180). It lands in three places:
+[`Stepper._advance`](rollout.py#L327). It lands in three places:
 
 | where | what |
 |---|---|
@@ -1056,7 +1056,7 @@ one of two plants, each with its own gripper:
 
 Both use the suite's own start states and 10 settle steps with the gripper
 commanded open. The rollout runs the plant the policy's demos were recorded on
-([`demos_env`](rollout.py#L196)): the stamp a re-recorded training
+([`demos_env`](rollout.py#L348)): the stamp a re-recorded training
 file carries, or the stock plant for an unstamped one. `--plant` names one
 explicitly, and a plant other than the demos' is refused. In eval_distill the
 `_dp` task suffix gives a base trained on `<suite>_default/task_<i>` robosuite's
@@ -1436,7 +1436,7 @@ re-estimated per episode in
 [`SimTask.start`](sim_env.py#L222). Skip that transform and nothing
 errors; it just commands a goal rotated ~90°. The delta is recomputed every env
 step against that step's measured pose
-([`Stepper.send`](rollout.py#L162)), matching `EE_POS` on the arm,
+([`Stepper.send`](rollout.py#L301)), matching `EE_POS` on the arm,
 and out-of-range targets saturate like `scale_action` does. pi05 skips all of it
 ([`Stepper.send_raw`](rollout.py#L175)).
 
@@ -1449,7 +1449,7 @@ that file. Episode time is simulated seconds, written to `wall_time_s` so
 `python -m viz summary` reads it unchanged, with real time beside it as
 `clock_time_s`.
 
-**SAIL** ([`sail_episode`](rollout.py#L253),
+**SAIL** ([`sail_episode`](rollout.py#L404),
 [`sail_settings`](rollout.py#L235)) implements upstream's three eval
 mechanisms:
 
@@ -1509,7 +1509,7 @@ differences from the baselines:
   in-process. `rollout.SERVED` ([:71](rollout.py#L71)) is the list
   that needs one.
 - **No action-space inverse** -- it emits LIBERO's own seven normalised deltas.
-- **No receding horizon** -- [`pi05_episode`](rollout.py#L427)
+- **No receding horizon** -- [`pi05_episode`](rollout.py#L573)
   replans every `chunk_size` (5) steps, matching `sysid/multi-fast/scripts/libero/eval_pi05.py`.
 
 `load` sets `XLA_PYTHON_CLIENT_PREALLOCATE=false` before the first JAX import,
@@ -1521,7 +1521,7 @@ task instruction comes from the LIBERO benchmark API via multi-fast's loader.
 50 ([`SimTask.start`](sim_env.py#L222) -- LIBERO's standard eval
 states, the ones `eval_pi05.py` uses); ten settle steps; estimate the tool
 transform; then loop observe / infer / convert / step
-([`Stepper`](rollout.py#L99)) until the env's own `done` -- LIBERO
+([`Stepper`](rollout.py#L234)) until the env's own `done` -- LIBERO
 scores the task itself, which is the whole reason to run this in sim -- or the
 400-step budget. Each episode appends to `episodes.jsonl` and rewrites the
 manifest.
