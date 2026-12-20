@@ -12,11 +12,6 @@ get buried as this file grows. **Map:** `MAP.md`.
 
 ## Open Questions
 
-### Q4: What happens to the old scripts
-- **Context:** Many callers and docs name them (MAP.md item 6).
-- **Recommendation:** one `viz` command with subcommands; old documented script names stay
-  as thin wrappers for one release, the rest are deleted.
-
 ### Q5: Sysid pages
 - **Context:** `sysid_plot_common.py` draws sim-vs-real fit pages, close to an episode page
   with an overlay.
@@ -46,6 +41,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 6 | Every rollout writes one shared per-episode file (today's `episodes.hdf5` layout, extended with optional fields); the episode page reads only that file. A converter brings existing real runs stored as LeRobot datasets into it | Picked on the card: one file, plus convert old runs | user |
 | 7 | LIBERO sim rollouts (`rollouts/libero_sim/rollout.py`) also write the shared per-episode file, so sim and real pages match and overlay. Sim runs recorded before this get a reduced page (video, force, outcome) | Picked on the card: record it | user |
 | 8 | Sim-vs-real comparison pages are built by this repo's viz command from the `sim_replay.hdf5` beside a run's episode file; the multi-fast submodule is not changed or re-pinned, and its replay scripts keep printing "plot skipped" | Picked on the card: build them from this repo | user |
+| 9 | One `viz` command with subcommands replaces the plot scripts; every old script is deleted and every caller, test and doc is switched to the new command or library | Picked on the card: one command, delete the old | user |
 
 ## Spec
 
@@ -64,6 +60,11 @@ To be written in full as decisions land. Settled so far:
   per-step error file (today's `compare_*.html`, `errors.json`) for a run folder whose
   episode file has a `sim_replay.hdf5` beside it. Nothing in `sysid/multi-fast` is edited
   and its pin does not move; docs tell the user to run the viz command after a sim replay.
+- **Entry point.** One `python -m viz <subcommand>` command (episode, summary, compare,
+  coverage, package, and any others the old scripts covered). The old scripts in `viz/`
+  are deleted, not wrapped. Every code caller (MAP.md item 6), every test under
+  `tests/viz_tests/` and the other layers, `tests/run_all.py`'s registry, and every doc
+  that names an old script is switched over in this change.
 
 ## Accepted Risks
 
