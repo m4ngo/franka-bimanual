@@ -99,6 +99,10 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
     run keeps writing `chunks.npz` only if something other than viz reads it, else stops);
     `rollouts/libero_sim/rollout.py` (sim, `frame = base_sim`,
     `ee_convention = robosuite_grip_site`, `source = sim`).
+  - Required fields the new writers must source: `qpos` from the same state read each
+    row; `qvel` from that read's measured joint velocity (`qvel_source = measured`), or,
+    where a path has none, a central difference of `qpos` (`qvel_source =
+    central_difference`); `init_qpos` = the joints read before the first action.
   - New writers use `action_format = absolute_pose_quat` with `action` and
     `eef_goal_*` = the OSC goal actually dispatched that step (real: `_last_osc_goal`;
     sim: robosuite's controller goal), `obs_timing = post_period`, and the policy's own
@@ -109,6 +113,8 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
   `action` rows `[x y z qx qy qz qw gripper kp kd]`) and optional `chunks.npz`, the way
   `viz/rollout_viz.py:71-100` reads them today. It refuses (exit 1, says why) when the run
   already has `episodes.hdf5`, unless `--force`. EE pose comes from FK of the joints.
+  The file is `obs_timing = pre_action`, `source = dataset`; `init_qpos` = row 0's joints;
+  `qvel` = central difference of the joints, `qvel_source = central_difference`.
 - **No per-step data.** A run with neither file nor `dataset/` (LIBERO sim runs recorded
   before this change) gets the reduced page (S3). A run whose only per-step record is an
   old `episode_NNN.html` (old `run_residual` runs) keeps that HTML; viz does not overwrite
@@ -137,6 +143,9 @@ reach, residual, SAIL, B-Spline, LIBERO sim, sysid.
 - World frame: real data through `robot_base_in_world`; sim (`base_sim`) through the same
   transform the sim replay comparison uses today. One FK, one pose-axes helper, one colour
   set in the library (the copies listed in `docs/maps/viz.md` "Copied helpers" go).
+- `rollouts/libero_sim/rollout.py` runs under the LIBERO interpreter (`LIBERO_PY`), which
+  has h5py and the submodule but not necessarily plotly: it writes the files only and
+  renders no page; pages come from `python -m viz episode <run>` in the workstation venv.
 - Rollout writers that render a page at run end today (`real_reach_rollout.py`,
   `run_residual.py`, `reach_residual.py`, `sail_rollout.py`, `bspline_rollout.py`) call the
   library after writing their files, so the page appears where it does now.
@@ -151,13 +160,23 @@ today. Error numbers (`compute_trajectory_errors`, `errors.json`) are unchanged 
 
 ### S5. Summary sheet
 
-`python -m viz summary <task-or-run-dirs...> [--json] [--out DIR]`:
+`python -m viz summary`, keeping every way the two old tools were called:
+
+- From `rollout_summary.py`: positional `task` (a training-dataset id, its segment under
+  `--root`, or `<segment>/<timestamp>-<method>` for one run), `--all`, `--sweep <id>|latest`,
+  `--root`, `--json`; the same rule that one of `task`, `--all`, `--sweep` or `--runs` is
+  required.
+- From `rollout_report.py`: `--sweep` takes one or more ids; `--runs <dir...>` with
+  `--labels <name...>` for run directories as given; `--out-dir`; `--no-comparison` skips
+  the cross-sweep section.
+- `rollouts/libero_sim/evaluate.py` (its subprocess call at `:71` and the printed hints at
+  `:15,101,130,215`) switches to `python -m viz summary --sweep ...` and still works.
 
 - **Finding runs.** A new `runs.iter_runs(kind, dataset=None, root=None)` yields
   `(path, manifest)` for every run folder of that kind (all datasets, or one), newest
   last, reading with `runs.read_manifest`. Every viz tool that globs `*/*/manifest.json`
   today uses it (decision 4). A task argument is a training-dataset id; run-dir arguments
-  are taken as given.
+  (`--runs`) are taken as given.
 - **Sim or real.** `RunRecord` and the reach writers record `run.domain` = `sim` or `real`.
   Without it: `environment.physical_arm` → real; `environment.suite` or `environment.task`
   → sim; reach run folder (has `episodes.hdf5`, `source = arm`) → real; otherwise
@@ -176,7 +195,7 @@ today. Error numbers (`compute_trajectory_errors`, `errors.json`) are unchanged 
 - **Sweeps.** When the runs share a `run.sweep` (LIBERO), the sheet adds a per-task outcome
   table and the OSC-parameter columns `rollout_report.py` shows today, in the sheet's style.
 - Output: `summary.html` in a new `eval/<dataset>/<ts>-summary/` run via
-  `viz/_eval_out.out_folder` (decision 5), or `--out`. The text table `rollout_summary.py`
+  `viz/_eval_out.out_folder` (decision 5), or `--out-dir`. The text table `rollout_summary.py`
   prints today stays on stdout; `--json` prints its JSON.
 - The PNG sheets of `rollout_report.py` are replaced by this page.
 
@@ -195,7 +214,9 @@ deleted:
 | `plot_dataset_coverage.py`, `plot_joint_saturation.py`, `stitch_videos.py` | `coverage`, `saturation`, `stitch`: same outputs |
 | `visualize_episode.py` / `.sh` | `rerun` |
 
-`viz/_eval_out.py` stays as a library module. Library code lives in `viz/` as modules
+`viz/_eval_out.py` stays as a library module. Subcommand modules import their heavy
+dependencies (plotly, h5py, pandas, lerobot, rerun) inside the functions that use them, so
+`python -m viz <subcommand> --help` works with numpy only. Library code lives in `viz/` as modules
 (the split is the builder's choice); `viz/__main__.py` is the command. Subcommands whose
 outputs are "same" keep their flags and file names. `--help` lists every subcommand.
 
@@ -205,7 +226,8 @@ Every caller switches in this change: the code callers and test imports in MAP.m
 (add the companion file), `REACH_PORT.md`, `TRAIN_AND_EVAL.md`,
 `NEW_DIFFUSION_POLICY_ARCH.md`, `policy/README.md`, `rollouts/baselines/ROLLOUT.md`,
 `rollouts/libero_sim/LIBERO_SIM.md` (drop the `#L` anchors into deleted files),
-`sysid/SYSID.md`, and the `CLAUDE.md` lines that name viz scripts (only those lines; the
+`sysid/SYSID.md`, `rollouts/libero_sim/evaluate.py` (S5), the comment at
+`config/control.yaml:88`, and the `CLAUDE.md` lines that name viz scripts (only those lines; the
 CLAUDE.md rewrite is part 7). A note in `EPISODE_HDF5.md` and `ROLLOUT.md` says to run
 `python -m viz episode <run>` after a sim replay, since multi-fast still prints "plot
 skipped".
@@ -226,11 +248,17 @@ New offline checks in `tests/viz_tests/`, each registered in `tests/run_all.py`'
   case, skipped with the reason when missing).
 - `test_convert.py`: a tiny LeRobot-shaped parquet run converts to a file that passes
   `episode_hdf5.validate`. Needs `pandas`, `h5py`, the submodule.
-- `tests/runs_tests/`: `runs.iter_runs` on a temp tree.
-- The existing `check_reach_compare_offline.py` and `test_rollout_summary.py` are moved
-  onto the new API; the three offline rollout checks (`check_real_reach_offline.py`,
-  `check_baseline_rollout_offline.py`, `check_residual_executor_offline.py`) assert the
-  rollout now leaves a valid `episodes.hdf5`.
+- `tests/runs_tests/_runs_check_iter.py`: `runs.iter_runs` on a temp tree, called from
+  `check_runs_offline.py` like the other `_runs_check_*` helpers (no new registry entry).
+- `test_viz_cli.py`: for every subcommand in S6, `python -m viz <subcommand> --help` exits
+  0 and lists its flags; needs numpy only.
+- `check_reach_compare_offline.py` is moved onto the new API. `test_rollout_summary.py`
+  is folded into `test_summary_sheet.py` and deleted; its `REGISTRY` entry and the
+  `CLAUDE.md` line naming it are updated.
+- The four offline rollout checks (`check_real_reach_offline.py`,
+  `check_baseline_rollout_offline.py`, `check_residual_executor_offline.py`,
+  `check_libero_sim_rollout.py`) assert the rollout now leaves an `episodes.hdf5` that
+  passes `episode_hdf5.validate`.
 
 ### S8. Validation commands
 
@@ -265,6 +293,12 @@ A check skipped for a missing need is not a pass; the verifier says which were s
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| R1 | major | S5 dropped `rollout_summary`/`rollout_report` flags; `evaluate.py` shells out with `--sweep` | upheld | S5 keeps every old flag; `evaluate.py` switched (checked `evaluate.py:71`, `rollout_summary.py:198-208`) |
+| R1 | minor | S8 grep hits `test_rollout_summary.py` and `config/control.yaml:88` | upheld | test folded into `test_summary_sheet.py`; control.yaml comment added to S6 callers |
+| R1 | minor | `qvel`, `init_qpos` not sourced for new writers and converter | upheld | S2 names the rule for both |
+| R1 | minor | LIBERO writer: page at run end? interpreter deps? no validity check | upheld | S3: files only, page from workstation; S7 adds `check_libero_sim_rollout.py` |
+| R1 | minor | `iter_runs` test wiring unclear | upheld | S7: `_runs_check_iter.py` helper |
+| R1 | minor | no offline coverage of ported subcommands | upheld | S6 lazy imports; S7 `test_viz_cli.py` |
 
 ## Implementation Tasks
 
