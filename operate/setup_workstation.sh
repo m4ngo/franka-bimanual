@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # One-command workstation setup: builds <repo>/.venv (Python 3.12, uv) with the pinned
-# packages (lerobot v0.5.1 comes from requirements.txt), the robot extras, FRAMOS
-# pyrealsense2 (skipped with a warning if ~/librealsense2 is not built), the six local
-# packages and the repo root, checks that config/ loads, then builds the SAIL and
+# packages (lerobot v0.5.1 comes from requirements.txt), plotly and open3d, the robot
+# extras, FRAMOS pyrealsense2 (skipped with a warning if ~/librealsense2 is not built),
+# the six local packages, the repo root and openpi-client (skipped with a warning if
+# ../openpi is not checked out), checks that config/ loads, then builds the SAIL and
 # B-Spline baseline venvs.
 #
 #   operate/setup_workstation.sh [--no-baselines] [--dry-run] [--help]
@@ -16,12 +17,15 @@
 # is installed WITHOUT compat mode: the default editable install exposes only those
 # packages, while compat mode would put the whole repo root on sys.path (tests, robot,
 # config as namespace packages). The repo root is never installed with its dependencies:
-# pyproject.toml points openpi-client at a missing ../openpi.
+# pyproject.toml points openpi-client at ../openpi, which may be missing. The packages
+# pyproject.toml lists beyond requirements.txt are installed by name instead (step 3,
+# and openpi-client at the end of step 6).
 #
 # Uninstall:
 #   uv pip uninstall franka-ws franka_config lerobot_camera_arv lerobot_camera_framos \
 #                    lerobot_robot_bimanual_franka \
-#                    lerobot_teleoperator_gello lerobot_teleoperator_spacemouse
+#                    lerobot_teleoperator_gello lerobot_teleoperator_spacemouse \
+#                    openpi-client
 #
 # multi-fast's interpreter is Python 3.11 and cannot install the workspace (it needs
 # 3.12). Give it the same two paths an editable install would, in a .pth file:
@@ -62,6 +66,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV="$REPO_ROOT/.venv"
 PY="$VENV/bin/python"
 LIBREALSENSE_DIR="${LIBREALSENSE_DIR:-$HOME/librealsense2}"
+OPENPI_CLIENT_DIR="$REPO_ROOT/../openpi/packages/openpi-client"
 
 SUMMARY=()
 note() { SUMMARY+=("$1"); }
@@ -135,6 +140,12 @@ if run uv pip install --python "$PY" -r "$REPO_ROOT/requirements.txt"; then
 else
     fatal "pinned packages" "installing requirements.txt failed"
 fi
+# In pyproject.toml but not requirements.txt; same version bounds.
+if run uv pip install --python "$PY" "plotly>=6.9.0" "open3d>=0.19.0"; then
+    note "plotly, open3d: done"
+else
+    fatal "pinned packages" "installing plotly, open3d failed"
+fi
 
 # 4. Robot extras (PyGObject is step 7: it builds from source)
 header "robot extras"
@@ -180,6 +191,18 @@ if run uv pip install --python "$PY" --no-deps -e "$REPO_ROOT"; then
     note "local packages: done"
 else
     fatal "local packages" "editable install of the repo root failed"
+fi
+# Only rollouts/openpi_client_franka.py uses it; never fatal.
+if [[ -f "$OPENPI_CLIENT_DIR/pyproject.toml" ]]; then
+    if run uv pip install --python "$PY" -e "$OPENPI_CLIENT_DIR"; then
+        note "openpi-client: done"
+    else
+        warn "installing openpi-client from $OPENPI_CLIENT_DIR failed"
+        note "openpi-client: failed (only rollouts/openpi_client_franka.py needs it)"
+    fi
+else
+    warn "openpi-client not found at $OPENPI_CLIENT_DIR; rollouts/openpi_client_franka.py will not run until ../openpi is checked out and this command is re-run"
+    note "openpi-client: skipped (../openpi not checked out)"
 fi
 
 # 7. ARV camera libraries (never fatal)
