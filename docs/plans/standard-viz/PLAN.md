@@ -12,16 +12,6 @@ get buried as this file grows. **Map:** `MAP.md`.
 
 ## Open Questions
 
-### Q1: One step-by-step file for every rollout
-- **Context:** Only the reach task writes `episodes.hdf5` (sim twin `sim_replay.hdf5`).
-  Base-policy / residual runs and real SAIL / B-Spline keep per-step data only in a
-  LeRobot dataset or inside the HTML; LIBERO sim keeps none (MAP.md item 2).
-- **Options:** (a) every rollout writes `episodes.hdf5`, the layout extended with optional
-  fields (gains, chunks, forecasts); the page reads only that. (b) the page reads each
-  path's native files through per-path readers. (c) (a) for new runs plus readers that
-  convert old LeRobot-dataset runs.
-- **Recommendation:** (c).
-
 ### Q2: LIBERO sim episode pages
 - **Context:** LIBERO sim runs record no arm path, only videos, force and outcome.
 - **Options:** record the arm path in the sim rollout so the page matches real; or a reduced
@@ -64,10 +54,18 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 3 | Sim vs real is recorded in the manifest as a new `run.domain` (`sim` / `real`); older runs fall back to today's rule (`environment.physical_arm` real, `environment.suite`/`task` LIBERO sim) | MAP.md item 4: tools guess today | defaulted |
 | 4 | Run listing ("find every run manifest under a root or task") moves into `runs/` as one function the viz tools share | MAP.md item 3: five copies | defaulted |
 | 5 | New viz outputs written into a fresh folder go through `viz/_eval_out.out_folder` | MAP.md item 5: provenance already solved there | defaulted |
+| 6 | Every rollout writes one shared per-episode file (today's `episodes.hdf5` layout, extended with optional fields); the episode page reads only that file. A converter brings existing real runs stored as LeRobot datasets into it | Picked on the card: one file, plus convert old runs | user |
 
 ## Spec
 
-To be written as decisions land.
+To be written in full as decisions land. Settled so far:
+
+- **Episode data.** One per-episode file format for every rollout path, sim and real:
+  the `episodes.hdf5` / `sim_replay.hdf5` layout in `EPISODE_HDF5.md`, extended with
+  optional fields for what the diffusion paths have (gains, chunks, forecasts). Every
+  rollout writer (reach, `run_residual.py`, real SAIL / B-Spline) writes it. The episode
+  page reads only this format. A converter turns an existing run that kept its per-step
+  data in a LeRobot dataset (`dataset/*.parquet`) into this file so it gets the same page.
 
 ## Accepted Risks
 
