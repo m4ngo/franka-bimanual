@@ -101,9 +101,10 @@ class RealStateOSC(osc_mod.OperationalSpaceController):
         return np.array(self._state["coriolis"])
 
 
-def our_pipeline(state, action_dpos_norm, action_drot_norm, a_kp, a_kd, goal_ori_held):
+def our_pipeline(state, action_dpos_norm, action_drot_norm, a_kp, a_kd, goal_ori_held, kp_scale=1.0):
     """BimanualFranka._osc_goal_delta -> server run_controller, for one policy step."""
     kp, kd = resolve_gains(a_kp, a_kd)
+    kp = kp * kp_scale  # negative trial only: 1.0 leaves the gain untouched
     # BimanualFranka receives deltas already in output units (the teleop/policy
     # scales them), where robosuite scales normalized ones inside set_goal.
     dpos = np.array(action_dpos_norm) * DELTA_POS_MAX
@@ -117,7 +118,10 @@ def our_pipeline(state, action_dpos_norm, action_drot_norm, a_kp, a_kd, goal_ori
         goal_r = goal_ori_held
     goal_p = np.array(state["ee_pos"]) + dpos
 
-    ctrl = OSCTorqueController(num_joints=7, ee_force_max=np.inf, ee_moment_max=np.inf)  # robosuite has no cap
+    ctrl = OSCTorqueController(  # robosuite has no wrench cap, no rcond, no cross-coupling term
+        num_joints=7, ee_force_max=np.inf, ee_moment_max=np.inf,
+        lambda_rcond=0.0, uncouple_pos_ori=True, cross_coupling_compensation=False,
+    )
     ctrl.set_goal(goal_p, goal_r.as_matrix(), kp, kd, np.array(state["q"]))
     tau = ctrl.run_controller(
         state["ee_pos"], state["ee_ori_mat"], state["ee_pos_vel"], state["ee_ori_vel"],
@@ -164,6 +168,23 @@ _o = (tuple(float(x) for x in _s.model.mass(_st)), tuple(float(x) for x in _s.mo
             "ee_ori_mat": R, "ee_pos_vel": (J @ dq)[:3], "ee_ori_vel": (J @ dq)[3:]}
 
 
+def _robosuite_tau(state, dpos_n, drot_n, a_kp, a_kd):
+    rs = RealStateOSC(
+        state, input_max=1, input_min=-1,
+        output_max=(DELTA_POS_MAX,) * 3 + (DELTA_ROT_MAX,) * 3,
+        output_min=(-DELTA_POS_MAX,) * 3 + (-DELTA_ROT_MAX,) * 3,
+        kp=150, damping_ratio=1, impedance_mode="variable",
+        kp_limits=(0, 1500), damping_ratio_limits=(0, 10),
+        control_ori=True, control_delta=True, uncouple_pos_ori=True,
+    )
+    rs.initial_joint = np.array(state["q"])
+    # The libero wrapper's exponential remap is what produces robosuite's raw gains.
+    kp_raw = np.full(6, 150.0 * 10.0 ** a_kp)
+    damp_raw = np.full(6, 1.0 * 10.0 ** a_kd)
+    rs.set_goal(np.concatenate([damp_raw, kp_raw, dpos_n, drot_n]))
+    return rs.run_controller()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--live", action="store_true", help="use one state read off the arm")
@@ -181,19 +202,7 @@ def main() -> None:
         drot_n = np.zeros(3) if t % 2 == 0 else rng.uniform(-1, 1, 3)
         a_kp, a_kd = rng.uniform(-1, 1), rng.uniform(-1, 1)
 
-        rs = RealStateOSC(
-            state, input_max=1, input_min=-1,
-            output_max=(DELTA_POS_MAX,) * 3 + (DELTA_ROT_MAX,) * 3,
-            output_min=(-DELTA_POS_MAX,) * 3 + (-DELTA_ROT_MAX,) * 3,
-            kp=150, damping_ratio=1, impedance_mode="variable",
-            kp_limits=(0, 1500), damping_ratio_limits=(0, 10),
-            control_ori=True, control_delta=True, uncouple_pos_ori=True,
-        )
-        # The libero wrapper's exponential remap is what produces robosuite's raw gains.
-        kp_raw = np.full(6, 150.0 * 10.0 ** a_kp)
-        damp_raw = np.full(6, 1.0 * 10.0 ** a_kd)
-        rs.set_goal(np.concatenate([damp_raw, kp_raw, dpos_n, drot_n]))
-        tau_rs = rs.run_controller()
+        tau_rs = _robosuite_tau(state, dpos_n, drot_n, a_kp, a_kd)
 
         tau_ours, _ = our_pipeline(state, dpos_n, drot_n, a_kp, a_kd, None)
         err = float(np.max(np.abs(tau_ours - tau_rs)))
@@ -205,7 +214,19 @@ def main() -> None:
         print(f"{label:<46}{err:>20.3e}  {'OK' if ok else 'MISMATCH'}")
 
     print("\n" + ("END-TO-END EQUIVALENT" if not fails else f"MISMATCH on trials {fails}"))
-    raise SystemExit(1 if fails else 0)
+
+    # Negative trial: our kp is 1% off, so the check must report a mismatch.
+    # It is not an equivalence trial and never joins `fails`.
+    state = synthetic_state(np.random.default_rng(7))
+    dpos_n, drot_n = np.array([0.5, -0.5, 0.5]), np.array([0.3, 0.3, -0.3])
+    tau_rs = _robosuite_tau(state, dpos_n, drot_n, 0.0, 0.0)
+    tau_bad, _ = our_pipeline(state, dpos_n, drot_n, 0.0, 0.0, None, kp_scale=1.01)
+    err = float(np.max(np.abs(tau_bad - tau_rs)))
+    detected = err / max(float(np.max(np.abs(tau_rs))), 1.0) >= 1e-6
+    print(f"negative trial (kp x1.01): max err {err:.3e}")
+    print("NEGATIVE TRIAL DETECTED" if detected
+          else "NEGATIVE TRIAL NOT DETECTED: check is insensitive")
+    raise SystemExit(1 if fails or not detected else 0)
 
 
 if __name__ == "__main__":

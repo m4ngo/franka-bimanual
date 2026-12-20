@@ -2388,19 +2388,36 @@ def main() -> int:
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]
     failed = []
+    skipped = []
+    reasons = []
     for name, fn in tests:
         try:
             note = fn()
-            print(f"  PASS  {name}" + (f"   [{note}]" if note else ""))
+            if isinstance(note, str) and note.startswith("skipped:"):
+                skipped.append(name)
+                reason = note[len("skipped:"):].strip()
+                if reason not in reasons:
+                    reasons.append(reason)
+                print(f"  SKIP  {name}   [{note}]")
+            else:
+                print(f"  PASS  {name}" + (f"   [{note}]" if note else ""))
         except AssertionError as e:
             failed.append(name)
             print(f"  FAIL  {name}: {e}")
         except Exception as e:  # noqa: BLE001
             failed.append(name)
             print(f"  ERROR {name}: {type(e).__name__}: {e}")
-    print(f"\n{len(tests) - len(failed)}/{len(tests)} passed"
+    passed = len(tests) - len(failed) - len(skipped)
+    print(f"\n{passed}/{len(tests)} passed"
+          + (f", {len(skipped)} skipped" if skipped else "")
           + (f"  FAILED: {failed}" if failed else ""))
-    return 1 if failed else 0
+    if failed:
+        return 1
+    if skipped:
+        print(f"SKIP: {len(skipped)} of {len(tests)} tests skipped: "
+              + "; ".join(reasons))
+        return 77
+    return 0
 
 
 if __name__ == "__main__":

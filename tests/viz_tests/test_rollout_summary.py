@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""viz/rollout_summary.find_runs finds run folders with a manifest and ignores the rest.
+"""viz/rollout_summary.find_runs lists `<root>/<dataset>/<run>/` folders with a manifest and ignores the rest.
 
 Run: python tests/viz_tests/test_rollout_summary.py
 """
@@ -24,27 +24,29 @@ def _make(root: Path, rel: str, manifest: bool = True) -> Path:
     return d
 
 
-def test_find_runs_groups_runs_by_task_and_ignores_non_runs():
+def test_find_runs_groups_runs_by_dataset_and_ignores_non_runs():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        a1 = _make(root, "suite/task_a/20260101_000000-sail")
-        a2 = _make(root, "suite/task_a/20260102_000000-bspline")
-        b1 = _make(root, "suite/task_b/20260101_000000-sail")
-        _make(root, "suite/task_a/empty_run", manifest=False)
+        a1 = _make(root, "org__task_a/20260101_000000-sail")
+        a2 = _make(root, "org__task_a/20260102_000000-bspline")
+        b1 = _make(root, "org__task_b/20260101_000000-sail")
+        _make(root, "org__task_a/empty_run", manifest=False)
+        _make(root, "org__task_a/20260103_000000-sail/nested")  # nested runs are not listed
         runs = rollout_summary.find_runs(root, None)
-        assert set(runs) == {"suite/task_a", "suite/task_b"}, sorted(runs)
-        assert runs["suite/task_a"] == [a1, a2]  # sorted, newest last
-        assert runs["suite/task_b"] == [b1]
+        assert set(runs) == {"org__task_a", "org__task_b"}, sorted(runs)
+        assert runs["org__task_a"] == [a1, a2]  # sorted, newest last
+        assert runs["org__task_b"] == [b1]
 
 
-def test_find_runs_narrows_to_a_task_prefix_and_handles_missing():
+def test_find_runs_narrows_to_a_dataset_or_one_run_and_handles_missing():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        _make(root, "suite/task_a/run1")
-        _make(root, "other/task_c/run1")
-        runs = rollout_summary.find_runs(root, "suite")
-        assert set(runs) == {"suite/task_a"}
+        a1 = _make(root, "org__task_a/run1")
+        _make(root, "org__task_c/run1")
+        assert rollout_summary.find_runs(root, "org/task_a") == {"org__task_a": [a1]}  # repo id
+        assert rollout_summary.find_runs(root, "org__task_a/run1") == {"org__task_a": [a1]}
         assert rollout_summary.find_runs(root, "nope") == {}
+
 
 def main() -> int:
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]

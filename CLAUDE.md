@@ -396,9 +396,9 @@ single-arm instances; per-arm calibrations live in `{id}_left.json` /
     rig; a `-1` on top of it swaps X and Y rather than mirroring one axis.
     `_validate_device_map()` rejects a reflection at import so a channel can
     never end up mirror-imaged.
-  - Full deflection is exactly a normalized ±1 policy action (`translation_scale`
-    / `rotation_scale` are osc_pose.json's `output_max`), so teleop and policy
-    drive the controller through identical units.
+  - Full deflection is one per-step delta of `translation_scale` / `rotation_scale`,
+    which must not exceed osc_pose.json's `output_max` (`torque.delta.pos_max_m` /
+    `rot_max_rad`); the rig runs below it for a gentler feel.
 
 ## Camera stack
 
@@ -521,7 +521,7 @@ within `ee_pos_lead` of the measured pose, recorded per step in
 owns the working bound. An
 integrating leader has none by construction: the SpaceMouse advances its target
 `translation_scale` per tick whether or not the arm follows, so a held stick ran
-the goal away at 1.0 m/s and `kp·error` grew without limit. `SpaceMouse.bind_pose_source`
+the goal away at `translation_scale × fps` and `kp·error` grew without limit. `SpaceMouse.bind_pose_source`
 is the anti-windup — it holds the target within `teleop.spacemouse.max_lead_*` of
 the measured pose. `EE_DELTA` needs none of this: the goal is rebuilt from the
 measured pose every step, so the lead is structurally one clipped delta.
@@ -660,7 +660,8 @@ checkpoint) as its own process and ends with passed / failed / skipped. A check
 whose needs are missing is skipped with the reason, never passed; a
 `test_*.py` / `check_*.py` file not registered in `run_all.py` fails the run.
 Flags: `--layer <name>` (repeatable), `--list` (each check's needs and whether
-they are met), `-v`. No pytest needed. See [tests/README.md](tests/README.md).
+they are met), `-v`, `--jobs N` (checks at once; default min(CPUs, 4), 1 is serial),
+`--strict` (a skip exits 1 too). No pytest needed. See [tests/README.md](tests/README.md).
 
 The checks sit one folder per layer: `repo_tests` (layout and doc links),
 `config_tests`, `control_tests`, `calibration_tests`, `policy_tests`,

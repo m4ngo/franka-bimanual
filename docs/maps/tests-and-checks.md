@@ -1,118 +1,139 @@
-# Map: every test and offline check, what each needs, how it is run
+# Map: the offline test suite, the runner, what each check needs
 
-Checked against: `a31905e` (origin/main, 2026-12-19, after the directory-layout merge). Covers: `tests/*`, `calibration/check_*`, `operate/check_*`, `policy/check_*`, `rollouts/residual/check_ee_vel.py`, the `--selftest` flags in `sysid/`, and every doc that names them.
+Checked against: `668501c` (origin/main, 2026-12-19, after the test-suite and workstation-setup merges). Covers: `tests/run_all.py`, `tests/*_tests/`, `tests/check_setup_workstation.py`, `tests/README.md`, `config/teleop.yaml`, the SpaceMouse package, `sysid/multifast.py`, and the pure modules named under "Coverage candidates". Replaces the pre-test-suite version (checked against `a31905e`, which listed `tests/*.py` at the top level and had no runner).
 
 ## What this machine could and could not run
 
-The worktree machine is not the workstation: system Python 3.10.12 (the repo wants >= 3.12, `pyproject.toml:9`), numpy 1.21, no `~/.venv`, no `lerobot`, `torch`, `zmq`, `h5py`, `plotly`, `rpyc`, `pytest`; the three submodules (`sysid/multi-fast`, `policy/sail`, `policy/bspline_policy`) are empty. So only two checks ran to a result; the rest failed at import for the reason in the "Blocked by" column. Nothing here touched a robot.
+This worktree machine cannot run the suite: system Python 3.10.12, no `~/.venv`, no repo `.venv`, no `~/franka_ws`, no `~/.libero`, empty submodules (`sysid/multi-fast` is empty). I ran nothing from `tests/`. Everything below about test behaviour comes from reading code and git history, and says so where it is a guess.
 
-Run results (with `PYTHONPATH` = repo root + `config/franka_config` + the five `robot/*` folders):
+## How the runner works (`tests/run_all.py`, 330 lines)
 
-| Command | Result | Time |
+```
+parse args (--layer, --list, -v)            :239-250
+  -> pick REGISTRY entries, sorted by LAYER_ORDER           :251-253
+  -> probe modules: one child per interpreter, find_spec()  :124-161
+  -> missing_need(entry): first unmet need -> SKIP (reason) :164-183
+  -> no `after` prerequisite passed -> SKIP                 :276-281
+  -> run entry as its own process, kill group on timeout    :207-236
+       exit 0 = PASS, anything else = FAIL (+ last 40 lines)
+  -> unregistered test_*/check_* in tests/*_tests/ = FAIL   :194-204, :314-316
+  -> "N passed, M failed, K skipped", skips grouped by reason :319-325
+  -> exit 1 if any FAIL, else 0 (skips never change it)     :326
+```
+
+- The needs registry is `REGISTRY` (`:71-103`), a list of `Entry(layer, file, needs, args, timeout, interpreter, after)` (`:52-60`). A need is `("module", name)`, `("submodule",)`, `("interpreter", path)` or `("path", "~/...")` (`:38`). `SUBMODULE` is true only if `sysid/multi-fast/robosuite/robosuite/__init__.py` exists (`:33`, `:175`). `ROBOT_PKG` is `numpy, scipy, yaml, lerobot, rpyc` (`:48`).
+- A check passes if its process exits 0. The runner reads nothing from the check's output. Skips are counted separately and never fail the run. There is no `--strict`.
+- Counting: `counts` has PASS/FAIL/SKIP (`:270`); a skip inside a child process is invisible to the runner (see "skipped: ..." below).
+- `--strict` would need: a flag in `main()` (`:244`), and a change at `:326` to `return 1 if counts["FAIL"] or (a.strict and counts["SKIP"]) else 0`. `--list` (`:259-266`) prints state but never exits non-zero.
+- Parallel runs would need: replace the serial loop at `:303-310` with a pool; `execute()` is recursive for `after` (`:276-281`) and writes shared dicts (`results`, `counts`, `skips`), so it needs a lock or a two-phase plan; output ordering and `-v` streaming (`:228-229`) interleave. `viz/check_reach_compare_offline` depends on `rollouts/check_real_reach_offline` via `after` (`:99-101`) and both share the one `{tmp}` dir (`:84`, `:100`), so that pair must stay ordered.
+- Collisions for parallel runs (found by grep of `tests/*/*.py`):
+  - `rollouts_tests/check_baseline_rollout_offline.py` binds fixed ZMQ ports: `--base-port` default 5701 (`:1309`), and the sub-checks use `base`, `base+10`, `base+20` (`:1338-1342`) plus offsets up to +4 inside each (`:925-1146`), so ports 5702-5704, 5711-5715, 5721-5723 get bound (`tcp://*:{port}`, `:175`). A second run_all, or another process on those ports, would fail to bind. Inside one run_all only this check uses them.
+  - `control_tests/test_grippers.py:278` binds port 0 (an OS-picked free port): safe.
+  - Temp dirs: baseline check uses `tempfile.mkdtemp` (`:394`, `:1320`); `check_residual_executor_offline`, `test_rollout_summary` use `TemporaryDirectory`: safe. Only the real_reach/compare pair shares `{tmp}`.
+  - `rollouts_tests/check_libero_sim_rollout.py` reads `~/libero_data` and `~/franka_data/baseline_prep` (`:42-43`), read only.
+  - Not checked: whether any check writes under `~/` or the repo (I did not read every check end to end).
+- `tests/check_setup_workstation.py` is at `tests/` root, not in a `*_tests/` folder, and is **not in `REGISTRY`**, so `run_all.py` neither runs it nor flags it (`unregistered()` globs only `*_tests`, `:198`). `tests/README.md` also does not list it. It runs `operate/setup_workstation.sh --dry-run` and is stdlib only (`:1-12`).
+
+## Registry today
+
+| Layer | Check | Needs (as registered) |
 |---|---|---|
-| `python3 tests/check_layout.py` | `check_layout: ok (299 tracked files)`, exit 0 | 2.1 s |
-| `python3 tests/check_doc_refs.py` | 72 refs checked, 34 problems, exit 1. All 34 are "missing file" inside `sysid/multi-fast/` (empty submodule); none are in this repo's own files | 0.05 s |
-| `python3 -c "import franka_config"` and `fc.control_fps()` | works, 20 | n/a |
-| everything else | import error (table below) | under 1 s each |
+| repo | `check_layout.py` | none |
+| repo | `check_doc_refs.py` | submodule |
+| config | `test_config.py` | yaml, numpy, scipy |
+| control | `test_osc_stack.py`, `test_spacemouse_action.py` | submodule + ROBOT_PKG (+ pyspacemouse), timeout 1200 |
+| control | `test_grippers.py` | ROBOT_PKG |
+| control | `check_osc_parity.py`, `check_osc_e2e.py` | submodule + ROBOT_PKG |
+| calibration | `test_camera_calibration_math.py` | cv2, numpy, scipy, yaml |
+| policy | `test_policy_helpers.py` | none |
+| rollouts | `check_reach_workspace.py` | ROBOT_PKG |
+| rollouts | `check_real_reach_offline.py` | submodule + ROBOT_PKG + h5py |
+| rollouts | `check_baseline_rollout_offline.py` | ROBOT_PKG + zmq, cv2, pandas, pyspacemouse |
+| rollouts | `check_residual_executor_offline.py` | submodule + ROBOT_PKG + torch, zmq, cv2, pandas, plotly, omegaconf, **stable_baselines3**, h5py, pyspacemouse |
+| rollouts | `check_libero_sim_rollout.py` | interpreter `sysid/multi-fast/.venv/bin/python`, `~/libero_data`, `~/franka_data/baseline_prep`, submodule, modules probed in that interpreter |
+| sysid | `test_identify_bias.py`, `test_identify_payload.py` | ROBOT_PKG |
+| sysid | `test_excite_panda.py` | submodule + numpy, yaml, cv2, h5py, tqdm, plotly, scipy |
+| sysid | `test_panda_traj.py` | numpy |
+| viz | `check_reach_compare_offline.py` | submodule + ROBOT_PKG + plotly, h5py; after real_reach |
+| viz | `test_rollout_summary.py` | numpy, cv2 |
 
-## The one fact that shapes the suite
+Hardware tools stay beside their code and are not in the suite: `operate/check_*`, `calibration/check_camera_calibration.py`, `rollouts/residual/check_ee_vel.py`, `policy/check_policy_server.py`, `policy/check_rtc_sampler.py` (`tests/README.md`).
 
-`import lerobot_robot_bimanual_franka` (even for a pure module like `franka_fk`) runs the package `__init__`, which imports `lerobot` (`from lerobot.cameras.camera import Camera` fails first). So every check that touches the robot package needs the full workstation venv with lerobot (and so torch), even when it never touches hardware. Pure code that does **not** go through that package import works with only numpy/scipy/yaml: `franka_config`, `rollouts/baselines/policy_math.py`, `sail_schedule.py`, `force_log.py`, `viz/rollout_summary.py`, `policy/interpreters.py`, `policy/train_common.py`, `policy/diffusion_recipe.py`, `sysid/panda_traj.py`, `calibration/camera_calibration.py` (needs cv2). I imported each of these here without error (Python 3.10).
+## Problem 1: test_spacemouse_action fails because the scales were lowered
 
-## Inventory
+- `config/teleop.yaml:23-24` is `translation_scale: 0.03`, `rotation_scale: 0.1`. `config/control.yaml:208-209` is `torque.delta.pos_max_m: 0.05`, `rot_max_rad: 0.5`. The tests compare against the latter (`DELTA_POS_MAX`/`DELTA_ROT_MAX`, `osc_torque_controller.py:67-68`).
+- **History:** commit `6bc2186` (2026-10-02, "Tillicum scripts...") changed `translation_scale` 0.05 -> 0.03 and `rotation_scale` 0.5 -> 0.1 in `teleop.yaml`. Nothing else was updated: the yaml comment at `:19-22` still says "These are robosuite osc_pose.json's output_max ... full deflection is exactly a normalized +/-1 policy action", the code and docs below still say it, and the tests still assert it. So the rig was retuned on purpose and the claim and tests were left behind. Rotation is off by 5x (0.1 vs 0.5), position by 1.67x.
+- Tests that assert the equality (my reading; not run, no venv): `test_full_deflection_equals_one_normalized_policy_action` (`:65-73`, position and rotation), `test_absolute_mode_integrates_the_same_deltas` (`:320-340`, expected step is `DELTA_POS_MAX`/`DELTA_ROT_MAX`), `test_ee_pos_target_cannot_run_away_from_the_arm` (last assert `:387`, `step == DELTA_POS_MAX`; its lead-cap asserts at `:366-377` do not depend on it). These are the three the brief names. The other tests divide by `DELTA_*_MAX` on both sides (`:163`, `:199`, `:252`) or only assert `<=` (`:159-160`), so they hold at any scale <= max (inferred, not run). Fixing only translation to 0.05 would leave rotation failing; both must be settled.
+- Every place that assumes scale == output_max:
+  - `CLAUDE.md:399-401` ("Full deflection is exactly a normalized ±1 policy action (`translation_scale` / `rotation_scale` are osc_pose.json's `output_max`)"); `CLAUDE.md:523` ("advances its target `translation_scale` per tick") is about the integrator and is true at any value.
+  - `config/teleop.yaml:19-22` (comment).
+  - `robot/lerobot_teleoperator_spacemouse/.../spacemouse.py:13-17` (docstring says defaults are 0.05 m / 0.5 rad) and `:180` ("1.0 m/s at the defaults": at 0.03 and 20 fps it is 0.6 m/s).
+  - `config_spacemouse.py:32-37` reads the yaml via `_sm(...)` with no default of its own, so the yaml is the only value.
+  - `tests/control_tests/test_spacemouse_action.py:66,144,158,349-351`.
+  - Code that uses the scale: only `spacemouse.py:312,316` (`delta_pos = lin_norm * translation_scale`). `clip_delta` (`osc_torque_controller.py:325-326`) clips at the control.yaml max, so a smaller scale just never reaches it.
+- Decision for the lead, not mine: either restore 0.05/0.5 in the yaml (behaviour change on the rig), or keep 0.03/0.1 and make the tests and docs say "scale <= output_max" and compute the expected step from `cfg.translation_scale`. The yaml comment says raising past 0.05/0.5 "only saturates earlier", which fits the second.
 
-"Offline" = needs no arm, NUC, camera or device. How each is run: plain `python <file>` (none uses pytest). Exit code is nonzero on failure unless noted.
+## Problem 2: check_osc_e2e.py disagrees with robosuite on every trial
 
-| File | Layer | What it does | Offline? | Needs | Run as | Passes today? |
-|---|---|---|---|---|---|---|
-| `tests/test_osc_stack.py` (2407 lines, 62 `def test_*`) | control | send_action -> goal -> tau vs robosuite's real OSC; limits, friction, gain remap; structural "only `_enforce_limits` scales tau" test (`:2387` `main` collects `test_*` from `globals()`) | yes | lerobot, scipy, `sysid/multi-fast/robosuite` source (loaded without mujoco, `:47-75` fails at import if the submodule is empty), `tests/_panda_plant.py` | `python tests/test_osc_stack.py` | not run: `FileNotFoundError ...multi-fast/robosuite/robosuite/utils/numba.py` (matches the recorded base failure in the directory-layout report). Last recorded pass: 56/56 (`RIGHT_ARM_RIG_HANDOFF.md:275`); the file now has 62 tests |
-| `tests/test_spacemouse_action.py` (459, 16 tests) | control | stick deflection -> torque equals sim policy | yes | same as above, plus `from test_osc_stack import` (`:20`) | `python tests/test_spacemouse_action.py` | not run, same failure. Last recorded 15/15 |
-| `tests/test_grippers.py` (437, 10 tests) | control | WSG move coalescing and fault recovery against a loopback fake socket | yes | lerobot only (`:23`); no robosuite | `python tests/test_grippers.py` | not run: no `lerobot`. Last recorded 8/8 |
-| `tests/check_osc_parity.py` (182) | control | element-wise diff of `osc_torque_controller` vs robosuite `osc.py`/`control_utils.py` | yes | multi-fast submodule source, lerobot package | `python tests/check_osc_parity.py` | not run. **Runs at import time, no `main()`** (`:55-182`), ends `sys.exit(1 if FAILS else 0)`, so it cannot be collected by pytest as is |
-| `tests/check_osc_e2e.py` (212) | control | same, through `send_action` -> server path | default yes; `--live` reads one state over RPyC from `192.168.3.10:18812` (NUC, hardware) | multi-fast source, lerobot | `python tests/check_osc_e2e.py [--live] [--trials N]` | not run. Loads robosuite at import (`:60`) |
-| `tests/_panda_plant.py` (241) | control | fixture, not a test: robosuite Panda mass matrix and bias in numpy; only `test_osc_stack` imports it by bare name | n/a | numpy | imported | n/a |
-| `tests/check_reach_workspace.py` (141) | rollouts | offline sampler validation for the reach task | yes | lerobot (via `ee_kinematics`), `franka_config` | `python tests/check_reach_workspace.py --arm right -n 20000` | not run: no lerobot |
-| `tests/check_real_reach_offline.py` (242) | rollouts | real base policy vs fake arm; writes `episodes.hdf5` | yes | lerobot, multi-fast `utils.*` via `add_to_path` (`:24-38`), torch, h5py | `python tests/check_real_reach_offline.py -n 20 [--out DIR]` | not run |
-| `tests/check_reach_compare_offline.py` (210) | rollouts + viz | real-vs-sim comparison on a synthesised sim record | yes, but needs a run dir argument (`run` positional) normally produced by the check above | lerobot, plotly (via `viz.plot_episodes`) | `python tests/check_reach_compare_offline.py <run>` | not run. Not standalone: docstring (`:9-10`) chains it after `check_real_reach_offline --out /tmp/fake_run` |
-| `tests/check_baseline_rollout_offline.py` (1357) | rollouts / policy | both baseline loops against a fake arm and a real ZMQ REP server on a thread; `--only pure,outputs,dispatch,schedule,home,timing`, `--base-port 5701` (`:1307-1310`) | yes (localhost sockets, ports from 5701) | lerobot, zmq, scipy, franka_config; stubs robomimic (`:1193`) | `python tests/check_baseline_rollout_offline.py [--only X]` | not run: `No module named 'zmq'` |
-| `tests/check_residual_executor_offline.py` (476) | rollouts | residual executor vs `reach_residual.py` and a fake arm | yes | torch (`policy.lerobot_inference`), multi-fast `add_to_path` (`:26`), lerobot | `python tests/check_residual_executor_offline.py` | not run: no torch |
-| `tests/check_libero_sim_rollout.py` (181) | rollouts | replays recorded LIBERO demos through the sim executor | no (sim): mujoco + libero | `sysid/multi-fast/.venv`, `~/libero_data` (`:42`), `~/franka_data/baseline_prep` (`:43`) | `sysid/multi-fast/.venv/bin/python tests/check_libero_sim_rollout.py --task 9` (`--task` required) | not run, cannot run here |
-| `tests/check_layout.py` (393) | repo | AST and text checks of the layout: no `sys.path` edits outside `sysid/multifast.py`, imports resolve, no old paths, path literals in `.py/.sh/.yaml/.md/Dockerfile` exist | yes | stdlib + `git ls-files` | `python3 tests/check_layout.py` (any cwd) | **passes, 2.1 s** |
-| `tests/check_doc_refs.py` (76) | repo / docs | `file.py#L<n>` links in three docs land on the symbol they name; `DEFAULT_DOCS` at `:22` | yes | stdlib | `python3 tests/check_doc_refs.py [doc...]` | **34 problems, all inside the empty multi-fast submodule**; would likely pass with the submodule checked out (not verified) |
-| `sysid/identify_bias.py --selftest` (`:226`) | sysid | known bias through the real fit path | yes | lerobot package (via `identify_payload`, `:60`), franka_config | `python sysid/identify_bias.py --selftest` | not run: no lerobot |
-| `sysid/identify_payload.py --selftest` (`:105`) | sysid | recovers a synthetic payload | yes | lerobot package (`:37`) | `python sysid/identify_payload.py --selftest` | not run |
-| `sysid/excite_panda.py --selftest` (`:682`, flag `:915`) | sysid | port fidelity of the Panda excitation trajectory | yes (said "no hardware" in its docstring `:6`; deps not read) | not checked | `python sysid/excite_panda.py --selftest` | not run |
-| `operate/filter_noop_actions.py --dry-run` | operate | counts no-op frames from parquet only | yes, but needs a dataset on disk | lerobot dataset | n/a | not a test; listed because it reads no video |
-| `policy/check_policy_server.py` (191) | policy | handshake + one synthetic inference against a **running** SAIL/B-Spline server | no: needs a server on `localhost` (ZMQ, ports from `policy.yaml`) and a checkpoint | `.venv-sail`/`.venv-bspline` server, zmq | `python policy/check_policy_server.py sail\|bspline [--port N] [--eag]` | not run |
-| `policy/check_rtc_sampler.py` (154) | policy | RTC sampler on a real checkpoint: parity, guidance, timing | no: GPU torch, a checkpoint and a LeRobot dataset | torch, lerobot, `--ckpt`, `--dataset` (both required) | `python policy/check_rtc_sampler.py --ckpt ... --dataset ...` | not run |
-| `calibration/check_camera_calibration.py` (177) | calibration | live FRAMOS point clouds into a Plotly HTML | no: cameras | FRAMOS cameras, plotly, writes `~/franka_data/calib_check/` (`:119`) | `python calibration/check_camera_calibration.py [--cameras ...] [--arm]` | hardware |
-| `operate/check_franka_gripper.py` (600) | operate | open/close the Franka Hand and time it | no: NUC, pylibfranka, RPyC | arm hardware | `python operate/check_franka_gripper.py --arm left [--stack\|--bench\|--watch]` | hardware |
-| `operate/check_osc_axes.py` (431) | operate | moves the arm one OSC axis at a time | no: hardware (`--server-ip 192.168.3.11` default `:261`) | arm | `python operate/check_osc_axes.py [--yes]` | hardware |
-| `operate/check_spacemouse.py` (88) | operate | prints raw SpaceMouse channels | no: HID device (`--hidraw /dev/hidraw3`) | SpaceMouse | `python operate/check_spacemouse.py` | hardware |
-| `rollouts/residual/check_ee_vel.py` (115) | rollouts | moves a joint, compares J@dq to pose differences | no: hardware (homes the arm) | arm | `python rollouts/residual/check_ee_vel.py` | hardware |
+Both `check_osc_e2e.py` and `test_osc_stack.py` compare this stack's controller with robosuite's real `OperationalSpaceController`. They differ in how carefully each side is pinned. I could not run either (no submodule), so the cause below is ranked by reading, not measured.
 
-Not checks, ignored on purpose: `policy/_wait_policy_server.py` (a wait helper), `calibration/frames.py`, `calibration/live_feed.py` (camera tools), `sysid/measure_vibration.py` and friends (hardware drivers). Submodules hold their own tests (`policy/bspline_policy/.../tests/test_cuda_graph_ddim.py` is named at `policy/BSPLINE_POLICY.md:196`); they are empty here and not part of this repo's suite.
-
-## Path references and imports (what a move to `tests/<layer>/` touches)
-
-How a test finds code today. There are **no `sys.path` edits** in any test (only `sysid/multifast.py:11-29` may edit it; `tests/check_layout.py:58` enforces that). Imports work because:
-
-- the repo root is an editable install, so `operate`, `calibration`, `policy`, `rollouts`, `sysid`, `viz` import as packages (`pyproject.toml:188-191`: `include` has no `tests*`, so `tests` is never a package and has no `__init__.py`);
-- `lerobot_*` and `franka_config` are separate editable installs;
-- **tests import each other by bare name**, which works only because Python puts the script's own folder first on `sys.path`: `test_spacemouse_action.py:20` does `from test_osc_stack import ...`, and `test_osc_stack.py:111` does `import _panda_plant`.
-- multi-fast code (`utils.*`, robosuite) is reached through `sysid.multifast.add_to_path()` (`check_real_reach_offline.py:24`, `check_residual_executor_offline.py:26`) or `MULTIFAST_DIR` (`check_osc_parity.py:18`, `check_osc_e2e.py:27`, `test_osc_stack.py:37,471`).
-
-Path arithmetic that depends on the file's depth under the repo:
-
-| Where | What | Breaks if the file moves down one folder |
+| Pin | `test_osc_stack.py` | `check_osc_e2e.py` |
 |---|---|---|
-| `tests/test_osc_stack.py:39` | `_REPO = Path(__file__).resolve().parents[1]`, used at `:1667` for `operate/measure_joint_friction.py` | yes: needs `parents[2]` |
-| `tests/check_doc_refs.py:21` | `_REPO_ROOT = ...parents[1]`, and `DEFAULT_DOCS` `:22` | yes |
-| `tests/check_layout.py:38` | `ROOT = ...parents[1]`; allowlist key `"tests/check_layout.py"` (`:142`); `own_folder == "tests"` (`:274`) | yes (all three) |
-| `check_*.py` docstrings | usage lines with `python tests/<file>.py` | text only |
+| rig tuning knobs (`kp/kd_*_scale`, fudges, noise) via `_SIM_PARITY_KNOBS` (`test_osc_stack.py:261-271`) | pinned at sim values | not used: `our_pipeline` (`:105-129`) builds `OSCTorqueController` directly, no robot config, so tuning (`friction_kc` etc.) cannot reach it. Not a cause. |
+| `lambda_rcond` | pinned 0.0 (`make_session`, `:305-331`) | **not pinned**: `OSCTorqueController(num_joints=7, ee_force_max=inf, ee_moment_max=inf)` (`:121`) takes the default `LAMBDA_RCOND` = `control.yaml osc.lambda_rcond` = 0.005 (`:196`, `osc_torque_controller.py:79`) |
+| `cross_coupling_compensation` | pinned off | not pinned: default from yaml (`control.yaml:176` is `false`, so equal today by luck of the yaml) |
+| `uncouple_pos_ori` | passed explicitly | not pinned: default from yaml (`:136`, true), robosuite side is hard-coded true (`:176`) |
+| nullspace reference | `ctrl.initial_joint = case["q"]` on the robosuite side (`:420`) | **robosuite side never sets `initial_joint`** (`RealStateOSC`, `:84-111`; `run` at `:164-181`); ours is given `state["q"]` as `initial_joint` (`:125`) |
+| torque/Coriolis, M, J | same | same |
 
-What `check_layout.py` will do to a `tests/<layer>/` tree (checked by reading it; not run against a trial tree):
+- Most likely cause (hypothesis): the nullspace term. `test_osc_stack` had to set `initial_joint` on the robosuite side explicitly; `check_osc_e2e` did not, and gives our side `q` as the reference. If robosuite's `initial_joint` is left as `None` or at a different value, the nullspace posture/damping torque differs by amounts of the order seen (0.3-12 Nm on random 7-joint states, mass matrix `A A^T + 1.5 I`). Cheapest check on the workstation: set `rs.initial_joint = state["q"]` after construction and rerun; if the error drops to ~1e-12 that is the whole story. I could not read robosuite's `osc.py`/`base_controller.py` (empty submodule), so what `initial_joint` defaults to there is unverified.
+- Second candidate: `lambda_rcond` 0.005. CLAUDE.md says it only matters with `uncouple_pos_ori: false`, and e2e uses true, so this is unlikely to explain all 8 trials. Pin it to 0.0 anyway.
+- The file was last changed only by layout moves (`git log`: `f38ce43`, `fc3f7a9`, `abfe381`); its logic predates the nullspace/conditioning/cross-coupling work that `test_osc_stack` tracked. So it likely went stale rather than regressed.
+- `--live` (`:144-165`) reads a state off `192.168.3.10:18812`: hardware. Not to be run offline; the default `synthetic_state` path is offline.
 
-- **Check 4 (`check_names`, `:281-296`) flags any path segment named like a workspace package.** `CLASH_NAMES` (`:65`) includes `operate`, `calibration`, `policy`, `rollouts`, `sysid`, `viz`. So `tests/policy/`, `tests/rollouts/`, `tests/sysid/`, `tests/viz/`, `tests/calibration/` fail the layout check even with no `__init__.py`. `tests/config/` and `tests/control/` are fine. Either rename the folders (e.g. `tests/test_policy/`) or change `CLASH_NAMES` for the `tests/` prefix.
-- **Check 3 (`:274`) only forgives bare sibling imports when the file is exactly in `tests/`.** `test_spacemouse_action -> test_osc_stack` and `test_osc_stack -> _panda_plant` would be flagged from `tests/control/`. Fix by keeping those three in one folder and widening the rule to `tests/*`, or a `conftest.py`.
-- **Checks 5/6 verify every `tests/...` path written in any `.py/.sh/.yaml/.md`.** So moving a file without updating its doc mentions makes `check_layout` fail: a safety net, and the list below is what to update.
+## Problem 3: "skipped" tests count as passes
 
-Files that name these paths (all must change with a move):
+- `test_osc_stack.py:509` and `:536` (`test_gain_constants_match_the_sim_controller_config`, `test_default_kp_matches_the_sim_plant`) `return "skipped: multi-fast not checked out"` when `_sim_controller_block()` is None. `main()` (`:2387-2403`) prints any returned value as a note after `PASS` (`:2394`) and counts it as passed (`:2401`). So the file prints `62/62 passed` with two silent no-ops.
+- `run_all` sees only the exit code (`:236`), so those skips are PASS in the runner too. The file as a whole is already skipped when the submodule is missing (`SUBMODULE` need), so the inner skip fires only if the submodule is present but its `cfg/` files are missing/unreadable (`_sim_controller_block` reads `cfg/fast_default.yaml` and `cfg/plant/*`, docstring at `:466-480`; not read in full).
+- `test_spacemouse_action.py`'s `main()` (`:~440`) also prints returned notes; no "skipped" strings in it (grep: only `test_osc_stack.py` has them).
+- To report them as skips: `main()` would count a return value starting `skipped:` as SKIP and print it; to show it through `run_all` it would need either a distinct exit code (e.g. 77) with `run_entry` (`:207-236`) mapping it to SKIP, or the runner parsing output. Neither exists.
 
-- `CLAUDE.md:162` (tree comment), `:231,233` (`check_osc_parity`, `test_osc_stack`), `:471-476`, `:488-495` (script table), `:644-651` (the "Tests" section with the three `python tests/...` commands).
-- `ENTRYPOINTS.md:42-49,95,134-143` (test table rows).
-- `EPISODE_HDF5.md:113,158`; `OSC_TORQUE_STACK.md:259,349-351`; `REACH_PORT.md:57-58,150-151,161,420-421`; `RIGHT_ARM_RIG_HANDOFF.md:118,275-277`.
-- `README.md:138` (`policy/check_policy_server.py`).
-- `policy/README.md:213,338-347`; `rollouts/baselines/ROLLOUT.md:84,117,453,524-574`; `rollouts/libero_sim/LIBERO_SIM.md:1128,1132,1586,1661`; `sysid/SYSID.md:11,255`.
-- Source comments and strings: `robot/.../reach_record.py:4`, `rollouts/real_reach_rollout.py:5` (and `tests/check_real_reach_offline.py:232`, which writes its own path into run metadata), `robot/.../spacemouse.py:71-72`, `config/control.yaml:38`, `operate/measure_joint_friction.py:833`, `robot/.../config_single_arm_franka.py:71`, `sysid/lerobot_to_hdf5.py:29`, `rollouts/residual/run_residual.py:1064,1070`.
-- `tests/check_doc_refs.py:22` (`DEFAULT_DOCS`) names `rollouts/libero_sim/LIBERO_SIM.md`, `policy/README.md`, `ENTRYPOINTS.md`; line-number links in those docs must still resolve.
-- **Not referencing any of them:** `Dockerfile` (no `tests`/`check_` match), `docker_instruct.md`, `.vscode/settings.json` (only `python.analysis.extraPaths`, the six package folders), `.gitmodules`, `pyproject.toml`, `requirements.txt`.
+## Problem 4: check_libero_sim_rollout and the LIBERO config
 
-## Runner, pytest, CI
+- The check runs in `sysid/multi-fast/.venv/bin/python` (`run_all.py:49`, `:93`). It imports `rollouts.libero_sim.sim_env`, which puts the LIBERO folder on the path (`sim_env.py:108-109`, `add_to_path("LIBERO")`) and calls `libero.libero.get_libero_path("bddl_files")` at `sim_env.py:188`.
+- Where LIBERO's own config is found is **not in this repo**: nothing in the repo (excluding the empty submodule) mentions `~/.libero`, `LIBERO_CONFIG_PATH` or `benchmark_root` (grep). From my knowledge of upstream LIBERO (not verifiable here): it reads `~/.libero/config.yaml` (or `$LIBERO_CONFIG_PATH`) when `libero.libero` is imported and writes defaults if absent. That file holds absolute paths (`benchmark_root`, `bddl_files`, `init_states`, `datasets`, `assets`). A stale path, such as `/home/franka/franka_ws/multi-fast` (before the directory move to `sysid/multi-fast`), makes `get_libero_path(...)` return a folder that does not exist, and the failure appears only inside the check (at `:188` when it opens the bddl file), as a missing-file error far from the cause.
+- What `run_all` verifies today for this check: the interpreter exists, `~/libero_data` and `~/franka_data/baseline_prep` exist, the submodule is checked out, and the modules h5py/numpy/cv2/scipy/zmq/yaml import in the multi-fast interpreter (`:91-93`). It does **not** check `libero`, the config file, or its paths.
+- A new need kind would be added in three places in `run_all.py`: a branch in `missing_need` (`:164-183`), one in `describe_needs` (`:189`), and an update to the need-tuple comment (`:38`). It would read `${LIBERO_CONFIG_PATH:-~/.libero}/config.yaml` with `yaml` (stdlib has none: `run_all.py` is stdlib only, `:13`; so either parse the simple `key: path` lines by hand, or run a tiny probe in the multi-fast interpreter like `PROBE`, `:124`) and report the first listed path that is not a directory. Also the probe would not find `libero` via `find_spec` unless it is pip-installed in that venv; `add_to_path("LIBERO")` is what makes it importable at run time (unverified which is true on the workstation).
 
-- No `.github/`, no `Makefile`, no `pytest.ini`/`tox.ini`/`setup.cfg`/`conftest.py`, no `[tool.pytest]` in `pyproject.toml` (checked: `git ls-files` for those names returns only `.vscode/settings.json`).
-- `pytest` is in neither `pyproject.toml` nor `requirements.txt` (grep), and not installed on this machine. `CLAUDE.md:646` says "No pytest needed". Whether it is in the workstation `~/.venv` could not be checked (the venv is not on this machine).
-- Each `tests/test_*.py` has its own `main()` that collects `test_*` from `globals()` and prints PASS/FAIL (`test_osc_stack.py:2387`, `test_grippers.py:421`). Pytest could collect these three files, with two catches: many tests **return a note string** (`"skipped: multi-fast not checked out"`, `test_osc_stack.py:509,536`), which pytest reports as a warning and counts as a pass, not a skip; and `test_osc_stack` fails at import without the submodule (`:74`), so the whole file errors at collection instead of skipping.
-- `check_*` files are scripts, not pytest tests; `check_osc_parity.py` has no function to call. Wrapping them needs either a subprocess runner (each as `python tests/...`, exit code = result) or small `test_*` wrappers.
-- A common runner would be new: nothing today runs "everything offline".
+## Problem 5: stable_baselines3 can never be "found"
 
-## Layers with no offline test today, and cheap pure-function candidates
+- `check_residual_executor_offline` is registered with `("module", "stable_baselines3")` (`run_all.py:88-89`). The probe is `importlib.util.find_spec` in a child with `PYTHONPATH` = repo root + `config/franka_config` + `robot/*` (`child_env`, `:106-113`; `PROBE`, `:124-134`).
+- In this repo `stable_baselines3` is **not a pip dependency**: it is not in `requirements.txt` or `pyproject.toml` (grep for `stable`: no match), and `operate/setup_workstation.sh` installs only `requirements.txt`, the robot extras (`net_franky pyspacemouse dynamixel-sdk`, `:141`), FRAMOS, the six packages and the repo root. It is a folder inside the multi-fast submodule, `sysid/multi-fast/stable-baselines3/stable_baselines3/`, put on the path at run time by `add_to_path("stable-baselines3")` (`rollouts/residual/reach_residual.py:33`, `sysid/multifast.py:14-29`; the check itself calls `add_to_path` at `:26`).
+- So on a workstation set up with `setup_workstation.sh`, the probe will report it missing and the check will always SKIP "needs the Python module 'stable_baselines3'", unless someone `pip install`ed it by hand. Not verified on the workstation (no venv here). The right need is a path into the submodule (`("path", "sysid/multi-fast/stable-baselines3/stable_baselines3/__init__.py")`), not a module and not a pip install. Adding it to `requirements.txt` would give a different copy than the submodule's `FAST` fork (`reach_residual.py:45` imports `FAST`, which upstream stable-baselines3 does not have), so that would be wrong.
+- Same shape for the other submodule-provided modules the check imports through `add_to_path`: not audited here.
 
-Verified importable here with numpy/scipy only unless noted. Inputs are small arrays; none needs a robot.
+## Coverage candidates (all read, none run)
 
-- **config** (no test; only `check_layout` reads config paths): `franka_config/transforms.py` (`quat_wxyz_to_matrix`/`matrix_to_quat_wxyz` round trip, `quat_wxyz_to_xyzw` vs scipy, `Pose` compose/inverse, the wxyz rule in `CLAUDE.md`); load every `config/*.yaml` through `franka_config` and check required keys exist; `fc.home_q()` returns 7 numbers inside FR3 limits for each `config/home_poses/*.json`; `control_fps() == 20`; `friction_kc * kc_joint <= 1` (the invariant `config/control.yaml:38` says `test_osc_stack` enforces, check it is not only there); `rig.yaml` profiles resolve to arms/cameras that exist in `arms.yaml`/`cameras.yaml`. `python3 -c "import franka_config; fc.control_fps()"` ran here, so these need no lerobot.
-- **calibration** (only a live camera check): `camera_calibration.py` has pure helpers: `axis_remap_matrix` (`:125`), `average_rotations` (`:418`), `rotmat_to_quaternion` / `quaternion_to_rotmat` (`:443`, `:472`) round trip, `normalize_charuco` (`:279`). Needs cv2 (present here).
-- **policy** (only server/GPU checks): `rollouts/baselines/policy_math.py` (`slowdown_mode`, `rot6d_to_quat_xyzw`, `propagate_pose`, `apply_lead`, `lead_goal`) is already exercised inside `check_baseline_rollout_offline` but needs zmq there; `policy/train_common.crop_size` (`:21`), `policy/diffusion_recipe.py` (`sail_mismatches`, `fingerprint`, `lerobot_args`, `bspline_overrides`), `policy/interpreters.python_for` (`:34`), `policy/common.canonical_rotvec`/`parse_image_size` (needs h5py).
-- **rollouts**: `sail_schedule.ScheduledPlan` (spline fit on a synthetic chunk), `force_log.force_stats`/`WrenchTrace`; `viz/rollout_summary.py` `find_runs`/`sweep_of` on a temp folder (all imported fine here).
-- **sysid**: `panda_traj.build_chirp_trajectory`/`ramp_out_envelope` (shape, bounded joint limits), `lerobot_to_hdf5.leading_trim`/`steps_over_qvel_limit` (`:122,135`, but the module imports the robot package), the two `--selftest`s (already offline once lerobot is present), `merge_episodes` (imports multi-fast `utils`, so not cheap).
-- **visualization**: `viz/sysid_plot_common.py` (`compute_trajectory_errors` `:369`, `resolve_world_frame_offset` `:36`) needs plotly; a smoke test "render one figure from a synthetic episode to a temp HTML" is covered in part by `check_reach_compare_offline`.
-- **operate** (hardware scripts, no test): `operate/filter_noop_actions.py` mask logic and `operate/home_pose.py` file handling are pure but not separated from I/O; not checked beyond their `--dry-run` flag.
+| Candidate | Where | Pure and testable? | Needs |
+|---|---|---|---|
+| `leading_trim`, `steps_over_qvel_limit` | `sysid/lerobot_to_hdf5.py:122,135` | Yes: numpy arrays in, int out; only config read is `fc.control("franka.max_joint_velocity_rad_s")` (`:118-119`) | The module imports the robot package and `utils.sysid.episode_hdf5` at top (`:79-103`, via `add_to_path`), so: submodule + ROBOT_PKG. `policy/common.py:24` imports `leading_trim` from it, so `policy.common` also needs those + h5py (`:9`). A test of `leading_trim` alone is not cheap to import. |
+| `canonical_rotvec`, `pos_rotvec_gripper`, `parse_image_size` | `policy/common.py:62,87,100` | Yes, pure numpy/scipy | Same heavy import chain as above (module top). `parse_image_size` and `canonical_rotvec` are not importable without it |
+| `compute_trajectory_errors`, `resolve_world_frame_offset`, `_delta_error_distribution` etc. | `viz/sysid_plot_common.py:36,146,369` | Yes: dict of numpy arrays (`qpos`, `eef_pos`, quats) in, dict out. Docstring promises no robot imports (`:4`) | numpy, scipy, plotly, franka_config (`:12-16`); a figure smoke test (`save_comparison_html`, `:701`) needs plotly and a temp dir |
+| `force_stats`, `note`, `force_attrs` | `rollouts/baselines/force_log.py:22,37,44` | Yes, numpy only. `ForceLog`/`WrenchTrace`/`SaturationTrace` classes (`:51-151`) not read in detail | numpy; `rollouts/baselines/__init__.py` and `rollouts/__init__.py` did not print anything (empty or absent), so importing is light |
+| `ScheduledPlan` | `rollouts/baselines/sail_schedule.py:50` | Yes: rows in, spline fit, `pose/velocity/entry/index_at(t)`; raises below 4 rows (`:61-62`, `_DEGREE + 1`) | numpy, scipy, `policy_math.slowdown_mode` (pure) |
+
+Only `sail_schedule` and `force_log` also have the property that they import with numpy/scipy alone. `check_baseline_rollout_offline` already exercises `ScheduledPlan` (`:43`) but needs zmq and lerobot.
+
+## Path and import facts for tests
+
+- `tests/` is not a package (no `__init__.py`); each file runs as a script, so bare sibling imports work (`test_spacemouse_action.py:20`, `test_osc_stack.py:111`).
+- multi-fast is reached through `sysid.multifast.add_to_path()` (`sysid/multifast.py:14-29`) or `MULTIFAST_DIR` (`check_osc_e2e.py:25`, `check_osc_parity.py`). `SUBMODULE` in the runner tests only the robosuite marker (`run_all.py:33`), not `LIBERO` or `stable-baselines3`.
+- `check_layout.py` fails on `sys.path` edits outside `sysid/multifast.py` and on path literals in docs that do not exist; new test files that name `tests/...` paths in docs must exist.
 
 ## Not checked
 
-- I could not run any robosuite-based, lerobot-based, zmq, torch or h5py check; "passes today" for those rows is unknown, and the last recorded counts in `RIGHT_ARM_RIG_HANDOFF.md` are old (the file now has more tests).
-- Whether `pytest` is installed in the workstation `~/.venv`, and the workstation's Python version.
-- `sysid/excite_panda.py --selftest` imports and runtime needs, and every `sysid/*` and `viz/*` module's import needs beyond the ones listed.
-- The contents of the three submodules (empty here), including any tests they carry and whether `check_doc_refs` passes with them present.
-- A trial run of `check_layout.py` against a real `tests/<layer>/` tree; the findings above come from reading its code.
-- Line-by-line behaviour of individual tests; I mapped what they need and how they run, not what each asserts.
+- No test, runner or check was run (no venv, empty submodules, Python 3.10).
+- robosuite's `osc.py`/`base_controller.py` (what `initial_joint` defaults to); LIBERO's own config loader; `stable-baselines3` fork contents.
+- Whether the workstation `~/.venv` or `.venv` has `stable_baselines3`, `pytest`, or a stale `~/.libero/config.yaml`.
+- `check_doc_refs.py` and `check_layout.py` current behaviour (not rerun after the test-suite changes); `test_config.py`, `test_camera_calibration_math.py`, `test_policy_helpers.py` bodies beyond the head of the last.
+- The bodies of the other `check_*` files beyond the lines cited; `ForceLog`, `WrenchTrace`, `SaturationLog` internals; `sysid_plot_common` after line 400.
