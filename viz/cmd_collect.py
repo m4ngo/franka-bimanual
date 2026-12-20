@@ -24,13 +24,9 @@ def add_arguments(p) -> None:
     p.add_argument("sweeps", nargs="+", help="sweep ids (as evaluate.py prints them)")
 
 
-def osc_of(env: dict) -> dict | None:
-    osc = (env or {}).get("osc")
-    return osc or None
-
-
 def run(args) -> int:
     import runs
+    from rollouts.baselines.run_record import osc_settings
     from viz import summary as S
     from viz import summary_html, summary_text
 
@@ -71,7 +67,7 @@ def run(args) -> int:
         total += len(vids)
         s = doc.get("summary") or {}
         index.append({"sweep": sweep, "method": doc["run"]["method"], "task": task,
-                      "run": doc["run_id"], "run_dir": str(path), "osc": osc_of(doc.get("environment")),
+                      "run": doc["run_id"], "run_dir": str(path), "osc": osc_settings(doc.get("environment")),
                       **{k: s.get(k) for k in ("episodes", "successes", "success_rate",
                                                "mean_time_to_success_s", "median_time_to_success_s",
                                                "ee_force_n")},

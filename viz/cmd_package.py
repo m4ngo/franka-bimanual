@@ -23,6 +23,11 @@ replaced:
     videos/<label>/    episode_NNN_<verdict>.mp4 per episode and all_episodes.mp4, cut from
                        the dataset each run recorded, cameras side by side
 
+Only runs of the real domain (`runs.domain_of`) are picked; sim runs filed under the same
+dataset are ignored. `--runs` takes the directories as given.
+summary.html is built after the pages are rendered and copied, and links to the copies
+inside the bundle, so the folder and zip are self-contained.
+
 Reads only what the rollouts wrote; nothing here touches the robot.
 """
 
@@ -310,7 +315,12 @@ def run(args) -> int:
             path, _, label = spec.partition("=")
             d = Path(path).expanduser().resolve()
             doc = runs.read_manifest(d / "manifest.json")
-            picked[label or config_label(doc)] = d
+            label = label or config_label(doc) or d.name
+            if label in picked:
+                print(f"  ! label {label!r} is used twice; {d} is skipped "
+                      f"(give it its own with DIR=LABEL)", file=sys.stderr)
+                continue
+            picked[label] = d
     else:
         picked = pick_runs(args.repo_id, args.episodes, args.since, args.sail_speed)
         for label in order(args.sail_speed):
@@ -350,11 +360,6 @@ def package(args, picked: dict[str, Path], docs: dict[str, dict], records: list[
 
     items = [(d, docs[label]) for label, d in picked.items()]
     (out / "summary.txt").write_text(summary_text(args.repo_id, records, items))
-    infos = [S.load_run(d, docs[label]) for label, d in picked.items()]
-    for info, label in zip(infos, picked):
-        info.label = label
-    (out / "summary.html").write_text(
-        summary_html.render(f"Task: {args.repo_id}", infos, out, "the packaged runs"))
     (out / "stats").mkdir()
     (out / "stats" / "runs.json").write_text(json.dumps(records, indent=2) + "\n")
     for label, d in picked.items():
@@ -368,6 +373,18 @@ def package(args, picked: dict[str, Path], docs: dict[str, dict], records: list[
         for page in pages:
             link_or_copy(page, out / "viz" / slug(label) / page.name)
         print(f"viz {label}: {len(pages)} pages")
+
+    # The sheet is built last, from the pages as copied, so every episode link
+    # points inside the bundle (viz/<slug>/episode_*.html).
+    infos = []
+    for label, d in picked.items():
+        info = S.load_run(d, docs[label])
+        info.label = label
+        info.path = out / "viz" / slug(label)
+        info.episode_names = [p.stem[len("episode_"):] for p in sorted(info.path.glob("episode_*.html"))]
+        infos.append(info)
+    (out / "summary.html").write_text(
+        summary_html.render(f"Task: {args.repo_id}", infos, out, "the packaged runs"))
 
     if not args.no_videos:
         for label, d in picked.items():
