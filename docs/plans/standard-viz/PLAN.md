@@ -1,6 +1,6 @@
 ---
 slug: standard-viz
-status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
+status: approved   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -46,6 +46,21 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 
 The settled design. Read IDEA.md and MAP.md first; `docs/maps/viz.md` and
 `docs/maps/episode-data.md` carry line pointers for every file named here.
+
+### Flow
+
+```mermaid
+flowchart LR
+  R[Real rollouts: reach, residual, SAIL, B-Spline] --> E[episodes.hdf5 + episodes_extra.hdf5]
+  L[LIBERO sim rollouts] --> E
+  O[Old real runs: dataset/ parquet] -->|viz convert| E
+  SR[sim_replay.hdf5 from multi-fast] --> P
+  E --> P[viz episode: one page per episode, overlay when a sim replay exists]
+  N[Old sim runs: jsonl + force only] --> P2[Reduced page]
+  M[run manifests via runs.iter_runs] --> SS[viz summary: summary sheet]
+  E --> SS
+  P -.links.- SS
+```
 
 ### S1. Mockups
 
