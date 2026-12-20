@@ -1,6 +1,6 @@
 """Per-run policy chunk log: chunks.npz, written by the SAIL / B-Spline rollouts.
 
-Copied from rollout_viz.py, which stays until the old scripts are deleted.
+Moved here from the old rollout viz script.
 """
 
 from __future__ import annotations

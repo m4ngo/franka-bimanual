@@ -213,7 +213,7 @@ class LeRobotTrajSource:
 
     The reference "eef_pos"/"eef_quat" come from an EE feature when the dataset
     carries one and from FK of the reference qpos otherwise -- see
-    viz.sysid_plot_common.ee_path_from_qpos for the frame.
+    viz.sysid_sections.ee_path_from_qpos for the frame.
     """
 
     def __init__(self, repo_id: str, root: str | None, episodes: list[int] | None,

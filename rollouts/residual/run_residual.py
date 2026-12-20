@@ -892,37 +892,23 @@ def _save_extras(recorder: EpisodeRecorder, stem: str, residual: ResidualPolicy 
                  title: str, fps: float) -> None:
     """The latency timeline and the policy-input clouds, beside the episode page."""
     if recorder.latency_events:
-        try:
-            from viz.cmd_latency import save_latency_html
-        except ImportError:
-            from viz.residual_viz import save_latency_html
+        from viz.cmd_latency import save_latency_html
         save_latency_html(recorder.latency_events, stem + "_latency.html",
                           title=f"inference latency — {title}")
         print(f"saved latency timeline to {stem}_latency.html")
     if recorder.policy_pcd_events:
-        try:
-            from viz.cmd_pcd import save_policy_pcd_npz
-        except ImportError:
-            from viz.residual_viz import save_policy_pcd_npz
+        from viz.cmd_pcd import save_policy_pcd_npz
         centered = residual is not None and residual.center_on_eef
         save_policy_pcd_npz(recorder.policy_pcd_events, stem + "_policy_pcd.npz",
                             center_on_eef=centered, fps=fps)
-        print(f"saved policy-input clouds to {stem}_policy_pcd.npz (plot with plot_policy_pcd.py)")
+        print(f"saved policy-input clouds to {stem}_policy_pcd.npz (plot with `python -m viz pcd`)")
 
 
 def _save_viz(recorder: EpisodeRecorder, path: str, residual: ResidualPolicy | None,
               title: str, frame_stride: int, fps: float, rig_profile: str) -> None:
-    """The old per-episode HTML (save_rollout_html base only, save_episode_html residual),
-    plus the extras. run_residual_openpi.py and run_reach.py still write it this way."""
-    from viz.residual_viz import rig_frames, save_episode_html, save_rollout_html
-
-    frames = rig_frames(rig_profile)
-    if residual is None:
-        save_rollout_html(recorder, path, title=f"base policy — {title}",
-                          frame_stride=frame_stride, fps=fps, **frames)
-    else:
-        save_episode_html(recorder, path, title=f"residual — {title}",
-                          frame_stride=frame_stride, fps=fps, **frames)
+    """For the free-run writers (run_residual_openpi.py, run_reach.py), which file no run
+    folder and so have no episodes.hdf5 for `python -m viz episode` to read: only the
+    latency timeline and the policy-input clouds are written."""
     _save_extras(recorder, path.removesuffix(".html"), residual, title, fps)
 
 
@@ -1046,7 +1032,7 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--save-videos", action="store_true",
                         help="Write one time-aligned mp4 per camera into --viz-dir "
-                             "(frame index == control step; see stitch_videos.py)")
+                             "(frame index == control step; see `python -m viz stitch`)")
     parser.add_argument("--video-cams", nargs="+", default=None,
                         help="Camera obs keys to record (default: all connected cameras)")
     add_dump_obs_arg(parser)

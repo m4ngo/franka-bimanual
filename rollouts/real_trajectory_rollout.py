@@ -3,7 +3,7 @@
 
 Emits the same `episodes.hdf5` the reach rollout does (base frame, see
 EPISODE_HDF5.md), so `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` and
-`viz/plot_episodes.py` consume it unchanged. There is just no curve.
+`python -m viz episode` consume it unchanged. There is just no curve.
 `--episode N` records one episode; `--all` records every episode of the
 dataset into one file, as `ep000`, `ep001`, ... -- the input the plant fit
 wants, once `sysid/merge_episodes.py` has joined it with an excitation run.

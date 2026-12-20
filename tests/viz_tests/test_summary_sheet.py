@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The summary sheet (viz/summary*.py, `python -m viz summary`): row labels, sim/real
 placement, the domain fallback rule, reach runs without a summary, the "cannot be
-summarised" note, sweeps, and finding runs (the cases of the old test_rollout_summary).
+summarised" note, sweeps, and finding runs (the cases of the old summary test).
 
 Needs numpy; the reach-run case also needs h5py and skips with the reason without it.
 Run: python tests/viz_tests/test_summary_sheet.py
@@ -14,7 +14,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import runs
 from viz import summary as S

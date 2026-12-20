@@ -11,8 +11,6 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for p in (ROOT, ROOT / "config" / "franka_config", ROOT / "robot" / "lerobot_robot_bimanual_franka"):
-    sys.path.insert(0, str(p))
 
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -62,20 +60,18 @@ def _items(n=2):
     return out
 
 
-def test_errors_match_the_old_module():
-    from viz import sysid_plot_common as old
-
+def test_errors_are_repeatable_and_written_as_json():
     for name, ref, rec in _items():
-        new = ss.compute_trajectory_errors(ref, rec, name=name)
-        was = old.compute_trajectory_errors(ref, rec, name=name)
-        assert json.dumps(new, sort_keys=True) == json.dumps(was, sort_keys=True), name
-    assert new["position_error_m"]["mean"] > 0
+        a = ss.compute_trajectory_errors(ref, rec, name=name)
+        b = ss.compute_trajectory_errors(ref, rec, name=name)
+        assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True), name
+        assert a["position_error_m"]["mean"] > 0
     with tempfile.TemporaryDirectory() as td:
         errs = [ss.compute_trajectory_errors(r, c, name=n) for n, r, c in _items()]
         with contextlib.redirect_stdout(io.StringIO()):
             ss.save_errors_json(errs, f"{td}/a.json")
-            old.save_errors_json(errs, f"{td}/b.json")
-        assert Path(f"{td}/a.json").read_text() == Path(f"{td}/b.json").read_text()
+        doc = json.loads(Path(f"{td}/a.json").read_text())
+        assert isinstance(doc, dict) and doc, doc
 
 
 def test_pair_files_are_valid_episode_files():
