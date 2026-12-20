@@ -82,3 +82,8 @@ To be written as decisions land.
 |---|-----------|--------------------|------|-----------|------------|--------|
 
 ## Log
+
+- 2026-12-20: `.gitignore:9` (`*.html`) blocks committing the mockups under
+  `artifacts/`. They stay uncommitted in the worktree during planning; the Spec must
+  include adding `!docs/plans/*/artifacts/*.html` to `.gitignore` and committing the agreed
+  mockups as the build's first step.
