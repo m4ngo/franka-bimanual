@@ -40,7 +40,7 @@ from lerobot_robot_bimanual_franka.lerobot_source import EE_KEYS  # noqa: E402
 
 from rollouts.baselines import run_record as rr  # noqa: E402
 from rollouts.baselines.force_log import ForceLog, WrenchTrace, note as force_note  # noqa: E402
-from viz.rollout_viz import CHUNKS_FILE, ChunkLog  # noqa: E402
+from viz.chunklog import CHUNKS_FILE, ChunkLog  # noqa: E402
 from rollouts.baselines.policy_math import (  # noqa: E402,F401  re-exported for the entrypoints
     rot6d_to_quat_xyzw, slowdown_mode, tracking_error_low,
 )
@@ -453,7 +453,10 @@ class Dispatcher:
         self.steps = 0
         self.chunks: list[tuple[int, np.ndarray]] = []
         self.last_action: dict | None = None
-        # run_episodes points this at the recorder: rollout_viz draws chunks against recorded frames.
+        # (pos, quat_xyzw) the arm's safety screen actually dispatched for the last
+        # action (`_last_osc_goal`); the action's own pose where the arm keeps none.
+        self.last_goal: tuple[np.ndarray, np.ndarray] | None = None
+        # run_episodes points this at the recorder: the episode page draws chunks against recorded frames.
         self.frame_index = lambda: self.steps
         self._prev_send = 0.0
         self._all_gaps: list[float] = []
@@ -473,6 +476,7 @@ class Dispatcher:
             else:
                 self.controller.send_action(action, anchor=anchor)
             self.wrench.sample(self.controller)
+        self.last_goal = self._dispatched_goal(action)
         self.last_action = action
         self.steps += 1
         self._window_steps += 1
@@ -482,6 +486,13 @@ class Dispatcher:
             self._window_gaps.append(gap)
         self._prev_send = t_send
         self._log_window()
+
+    def _dispatched_goal(self, action: dict) -> tuple[np.ndarray, np.ndarray]:
+        goal = None if self.dry_run else getattr(self.controller, "_last_osc_goal", {}).get(ARM_KEY)
+        if goal is not None:
+            return np.array(goal[0], dtype=np.float64), np.array(goal[1], dtype=np.float64)
+        vals = np.array([action[k] for k in EE_ACTION_KEYS[:7]], dtype=np.float64)
+        return vals[:3], vals[3:]
 
     def chunk(self, poses) -> None:
         """Log a new plan, (N, 7) base-frame [xyz, quat_xyzw]."""
@@ -791,6 +802,8 @@ class Recorder:
         self.dispatcher = dispatcher
         self.fps = int(fps)
         self.buffer: list[tuple[dict, dict]] = []
+        # One per buffered frame: what the episode file needs besides the dataset row.
+        self.steps: list[dict] = []
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -816,8 +829,10 @@ class Recorder:
             k += 1
             snap = self.pump.peek()
             action = self.dispatcher.last_action
+            goal = self.dispatcher.last_goal
             if snap is not None and action is not None:
                 self.buffer.append((snap.obs, action))
+                self.steps.append({"m": snap.m, "kin": snap.kin, "action": action, "goal": goal})
 
     def flush(self, dataset, task: str, cameras, video_dir: Path | None, video_stem: str) -> int:
         """Write the buffered frames; returns how many went into `dataset`."""
@@ -835,6 +850,102 @@ class Recorder:
             for w in writers.values():
                 w.release()
         return len(self.buffer) if dataset is not None else 0
+
+
+# ---------------------------------------------------------------------------
+# Episode files (episodes.hdf5 + episodes_extra.hdf5)
+# ---------------------------------------------------------------------------
+
+def _chunk_fields(n: int, chunks: list) -> dict:
+    """Companion fields from an episode's plans: `chunk_index` (T,) is the plan in force at
+    each row (-1 before the first); `chunk_base` / `chunk_total` (T, H, 3) hold a plan's
+    positions on the row it took over at, NaN elsewhere. No residual here, so both agree."""
+    if not chunks:
+        return {}
+    horizon = max(len(c) for _, c in chunks)
+    forecast = np.full((n, horizon, 3), np.nan, np.float32)
+    index = np.full(n, -1, np.int64)
+    ordered = sorted(enumerate(chunks), key=lambda kc: kc[1][0])
+    for k, (step, poses) in ordered:
+        if step >= n:
+            continue
+        index[step:] = k
+        forecast[step, :len(poses)] = np.asarray(poses, dtype=np.float32)[:, :3]
+    return {"chunk_index": index, "chunk_base": forecast, "chunk_total": forecast.copy()}
+
+
+def render_pages(run_path: Path) -> list:
+    """The run's pages through the viz library. A missing plotly or a render error is a
+    warning: the run's data is already on disk and the rollout must not fail over a page."""
+    try:
+        import viz
+
+        return viz.render_run_pages(run_path)
+    except Exception as exc:
+        print(f"\r\nwarning: pages not rendered ({type(exc).__name__}: {exc})\r", flush=True)
+        return []
+
+
+def _arm_kin(kin):
+    """The arm's (q, dq, jacobian, ee_pos, ee_quat_xyzw, twist) from a kinematic read, or None."""
+    return None if kin is None else kin.get(ARM_KEY)
+
+
+def write_episode_files(run_path: Path, rig: str, method: str, recorder: Recorder,
+                        dispatcher: Dispatcher, init: Snapshot | None, ep, fps: float) -> str | None:
+    """Upsert this episode into `episodes.hdf5` and `episodes_extra.hdf5`; its name, or None.
+
+    One row per recorder frame: qpos, qvel, eef pose from that snapshot's own arm-state
+    read; the goal is the one dispatched (`_last_osc_goal`), `policy_action` the LeRobot
+    row [x y z qx qy qz qw gripper kp kd]. Row t is the state after goal t (post_period).
+    """
+    from lerobot_robot_bimanual_franka.reach_record import POLICY_ACTION_LEROBOT, EpisodeRecorder
+    from sysid.multifast import add_to_path
+    from viz.episode_files import write_companion_episode
+
+    add_to_path()
+    from utils.sysid import episode_hdf5
+
+    rows = recorder.steps
+    if not rows:
+        return None
+    arm = fc.profile(rig).arms[ARM_KEY]
+
+    kins = [_arm_kin(r["kin"]) for r in rows]
+    measured = all(k is not None and k[1] is not None for k in kins)
+    rec = EpisodeRecorder(arm, source="arm", policy_action_format=POLICY_ACTION_LEROBOT)
+    rec.fps = float(fps)
+    first = _arm_kin(init.kin) if init is not None else kins[0]
+    if first is None:
+        first = (rows[0]["m"].q, None, None, rows[0]["m"].pos, rows[0]["m"].quat_xyzw)
+    rec.begin(ep.episode, np.asarray(first[0]), np.asarray(first[4]), ee_pos0=np.asarray(first[3]),
+              qvel0=np.asarray(first[1]) if first[1] is not None else None,
+              extra={"method": method, "eef_source": "kinematic_read" if kins[0] else "franka_fk"})
+    gripper, gripper_goal = [], []
+    for row, k in zip(rows, kins):
+        m, action, (gpos, gquat) = row["m"], row["action"], row["goal"]
+        if k is not None:
+            q, dq, pos, quat = k[0], k[1], k[3], k[4]
+        else:
+            q, dq, pos, quat = m.q, None, m.pos, m.quat_xyzw
+        pa = [action[key] for key in EE_ACTION_KEYS] + [action["kp"], action["kd"]]
+        rec.record(m.pos, pos, quat, q, gpos, gquat, pos, pa,
+                   gain_action=(action["kp"], action["kd"]),
+                   qvel=dq if measured else None)
+        gripper.append(m.gripper)
+        gripper_goal.append(action[f"{ARM_KEY}_gripper"])
+    name, arrays, attrs, curve = rec.finish(dispatcher.steps, success=ep.verdict == "success")
+    attrs["verdict"] = ep.verdict
+    problems = episode_hdf5.validate_episode(name, arrays, attrs, curve, legacy_ok=False)
+    if problems:
+        raise ValueError("episode file not written: " + "; ".join(problems))
+    episode_hdf5.upsert_episodes(run_path / episode_hdf5.REAL_FILE, [(name, arrays, attrs, curve)],
+                                 root_attrs={"arm": arm, "method": method},
+                                 producer=f"rollouts/baselines/{method}_rollout.py")
+    fields = {"gripper": gripper, "gripper_goal": gripper_goal,
+              **_chunk_fields(len(rows), dispatcher.chunks)}
+    write_companion_episode(run_path, name, fields)
+    return name
 
 
 # ---------------------------------------------------------------------------
@@ -1203,9 +1314,10 @@ def run_episodes(args, controller, run_dir, record, episode_fn, *, nominal_hz: f
             recorder = Recorder(pump, dispatcher, record_fps(args))
             dispatcher.frame_index = lambda r=recorder: r.frames
             stopper = None
+            init = None
             interrupted = False
             try:
-                pump.start()
+                init = pump.start()
                 recorder.start()
                 stopper = Stopper(args.episode_time_s)
                 with raw_stdin():
@@ -1243,6 +1355,12 @@ def run_episodes(args, controller, run_dir, record, episode_fn, *, nominal_hz: f
                         dataset, args.task, controller.cameras,
                         run_dir.video_dir if args.save_videos else None,
                         f"{record.method}_ep{idx:03d}")
+                if not interrupted and not retry:
+                    try:
+                        write_episode_files(run_dir.path, args.rig, record.method, recorder,
+                                            dispatcher, init, ep, record_fps(args))
+                    except Exception:
+                        logger.exception("episode %d: episodes.hdf5 not written", idx)
                 if dataset is not None:
                     ep.dataset_episode_index = dataset.num_episodes if ep.frames_recorded else None
                 if not retry:
