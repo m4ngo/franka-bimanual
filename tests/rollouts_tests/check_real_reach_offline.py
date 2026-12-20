@@ -33,7 +33,8 @@ from lerobot_robot_bimanual_franka.real_reach import RealReach
 from lerobot_robot_bimanual_franka.real_reach_geometry import (
 	base_to_world, keep_out_sphere, reach_home_q, safety_z_floor_world,
 )
-from rollouts.real_reach_rollout import flush, run_metadata
+from rollouts.real_reach_rollout import flush, run_metadata, write_companion
+from viz.episode_files import read_companion
 from utils.base_policy_utils import ReachBaseWrapper
 from utils.sysid import episode_hdf5
 
@@ -226,14 +227,27 @@ def main() -> int:
 		print(f"min keep-out margin  : {min(keep_clear):+.4f} m outside the "
 		      f"{keep_out[1]:.3f} m sphere ({n_keep_bad} breaches)")
 
-	if args.out:
-		out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
-		meta = {**run_metadata(args.arm, args.seed), "fake_arm": True}
-		path = flush(out, results, meta, "tests/rollouts_tests/check_real_reach_offline.py")
-		print(f"\nwrote {len(results)} episodes -> {path}")
+	# The rollout's own writers leave episodes.hdf5 and the gripper companion; the
+	# file must pass the layout validator and the companion must join row for row.
+	import tempfile
+	out = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="reach-offline-"))
+	out.mkdir(parents=True, exist_ok=True)
+	meta = {**run_metadata(args.arm, args.seed), "fake_arm": True}
+	path = flush(out, results, meta, "tests/rollouts_tests/check_real_reach_offline.py")
+	for name, arrays, _, _ in results:
+		write_companion(out, name, {"gripper_goal": np.full(
+			len(arrays["qpos"]), float(cfg["task"]["gripper_norm"]))})
+	problems = episode_hdf5.validate(path, legacy_ok=False)
+	extra = read_companion(out)
+	extra_ok = (set(extra) == {r[0] for r in results}
+				and all(len(extra[n]["gripper_goal"]) == len(a["qpos"]) for n, a, _, _ in results))
+	file_ok = not problems and extra_ok
+	print(f"\nwrote {len(results)} episodes -> {path}")
+	print(f"episodes.hdf5        : {'validator clean' if not problems else problems[:5]}")
+	print(f"episodes_extra.hdf5  : {'joins every episode row for row' if extra_ok else 'MISSING or wrong length'}")
 
 	ok = (clipped == 0 and n_success == args.episodes and min(floor_clear) >= 0
-	      and keep_ok and force_ok)
+	      and keep_ok and force_ok and file_ok)
 	print("\nPASS" if ok else "\nFAIL")
 	return 0 if ok else 1
 

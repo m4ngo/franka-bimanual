@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import sys
+import tempfile
 from pathlib import Path
 
 import h5py
@@ -36,7 +37,7 @@ import numpy as np
 import franka_config as fc
 from rollouts.baselines.policy_math import slowdown_mode
 from rollouts.libero_sim import sim_env
-from rollouts.libero_sim.rollout import Stepper
+from rollouts.libero_sim.rollout import SimTrace, Stepper, write_sim_episode
 from rollouts.libero_sim.train import task_dirs
 
 DEFAULT_SOURCE = Path.home() / "libero_data"
@@ -84,6 +85,15 @@ def count_saturation(task: sim_env.SimTask, counts: dict) -> None:
     robot.control = counted
 
 
+def check_episode_file(out_dir: Path, stepper: Stepper, index: int, problems: list) -> None:
+    """Write this demo's episode as the rollout does; a refusal is recorded in `problems`."""
+    try:
+        write_sim_episode(out_dir, stepper.trace, index, stepper.control_freq,
+                          {"episode": index, "success": bool(stepper.done)}, {}, None)
+    except Exception as exc:
+        problems.append(f"demo {index}: {type(exc).__name__}: {exc}")
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -126,6 +136,8 @@ def main() -> int:
     print(f"{args.targets} targets; osc kp {live['kp'][0]:g} damping "
           f"{live['damping_ratio'][0]:g} step limit {100 * live['output_max'][0]:g} cm")
 
+    out_dir = Path(tempfile.mkdtemp(prefix="libero-episodes-"))
+    problems: list = []
     passed = failed = 0
     times_ok, lengths = [], []
     counts = {"substeps": 0, "saturated": 0}
@@ -139,6 +151,7 @@ def main() -> int:
             actions = d["actions"][()]
             budget = int(len(actions) * args.slack)
             stepper = Stepper(task, SHAPES, frame_stack=1, max_steps=budget)
+            stepper.trace = SimTrace()
             stepper.begin(0, state=d["states"][()][0])
             count_saturation(task, counts)
             errors = []
@@ -164,6 +177,7 @@ def main() -> int:
                 while not stepper.finished:
                     stepper.send(rows[-1, :3], rows[-1, 3:6], float(rows[-1, 6]), stepper.control_freq)
             ok = stepper.done
+            check_episode_file(out_dir, stepper, i, problems)
             passed += ok
             failed += not ok
             lengths.append(len(actions) / stepper.control_freq)
@@ -179,6 +193,22 @@ def main() -> int:
     print(f"\n{passed}/{total} demos succeeded in {np.mean(times_ok) if times_ok else float('nan'):.2f} "
           f"s sim on average (the demos are {np.mean(lengths):.2f} s long); a joint torque at "
           f"its limit on {counts['saturated'] / max(1, counts['substeps']):.1%} of control substeps")
+    # The rollout's own writer must leave an episodes.hdf5 the layout validator accepts,
+    # with a companion joining it row for row.
+    from sysid.multifast import add_to_path
+    add_to_path()
+    from utils.sysid import episode_hdf5
+    from viz.episode_files import read_companion
+
+    problems += episode_hdf5.validate(out_dir / episode_hdf5.REAL_FILE, legacy_ok=False)
+    extra = read_companion(out_dir)
+    n_eps = len(episode_hdf5.read_episodes(out_dir / episode_hdf5.REAL_FILE))
+    if len(extra) != n_eps:
+        problems.append(f"companion has {len(extra)} episodes, episodes.hdf5 {n_eps}")
+    print(f"episodes.hdf5 ({n_eps} episodes, {out_dir}): "
+          f"{'validator clean' if not problems else problems[:5]}")
+    if problems:
+        return 1
     if args.targets == "reached":
         return 0
     if failed:
