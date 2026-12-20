@@ -51,7 +51,7 @@ def import_run(path: Path, root: Path | None, train_dataset: str | None, sweep: 
     if root is not None:
         run_dir.run.manifest["command"]["output_args"] = _output_args(sys.argv, "--output-root")
     run_dir.run.add_input("comparison", path, "file")
-    record = rr.RunRecord(run_dir, doc["method"], resolved, sweep=sweep)
+    record = rr.RunRecord(run_dir, doc["method"], resolved, sweep=sweep, domain="sim")
     record.set("policy",
                source=str(path),
                base_policy=doc["base_policy"],

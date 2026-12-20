@@ -1269,7 +1269,7 @@ def _open_run(args, controller, base_action_space: str) -> tuple[rr.RunDir, rr.R
 def _fill_run(args, controller, base_action_space: str, run_dir: rr.RunDir,
               train_dataset: dict) -> tuple[rr.RunDir, rr.RunRecord]:
     _record_command_and_inputs(args, run_dir)
-    record = rr.RunRecord(run_dir, METHOD, train_dataset)
+    record = rr.RunRecord(run_dir, METHOD, train_dataset, domain="real")
     print(f"run directory: {run_dir.path}")
     if args.repo_id is None:
         args.repo_id = f"{Path(train_dataset['repo_id']).name}-{run_dir.run_id}"

@@ -159,6 +159,8 @@ class RunRecord:
     run_dir: RunDir
     method: str
     train_dataset: dict
+    # "sim" or "real", written as `run.domain`.
+    domain: str = field(kw_only=True)
     sections: dict = field(default_factory=dict)
     episodes: list[dict] = field(default_factory=list)
     # Set when this run is one rollout of a multi-task sweep, so the sweep can be
@@ -219,7 +221,7 @@ class RunRecord:
         run.manifest["updated_at"] = stamp()
         doc = {
             **run.manifest,
-            "run": {"method": self.method, "sweep": self.sweep},
+            "run": {"method": self.method, "sweep": self.sweep, "domain": self.domain},
             "train_dataset": _jsonable(self.train_dataset),
             **{k: v for k, v in self.sections.items()},
             "outputs": {

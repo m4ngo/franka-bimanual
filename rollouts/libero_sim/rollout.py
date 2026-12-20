@@ -602,7 +602,7 @@ def main() -> int:
     local = train_dataset.get("local") or {}
     if local.get("exists") and local.get("path"):
         run_dir.run.add_input("train_dataset", local["path"], "dataset")
-    record = rr.RunRecord(run_dir, args.backend, train_dataset, sweep=args.sweep_id)
+    record = rr.RunRecord(run_dir, args.backend, train_dataset, sweep=args.sweep_id, domain="sim")
     # Setup past open: a failure here finishes the run before it propagates.
     try:
         served = args.backend in SERVED
