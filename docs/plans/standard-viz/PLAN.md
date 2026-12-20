@@ -1,6 +1,6 @@
 ---
 slug: standard-viz
-status: approved   # planning | ready-for-review | approved | implementing | verifying | done
+status: implementing   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -390,6 +390,19 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
+| T1 | runs.iter_runs, RunRecord.domain + 4 callers, reach manifest `run`, iter test | runs/, tests/runs_tests/, run_record.py + named one-line edits | standard / claude-sonnet-5-5 |  | `check_runs_offline.py` | pending |
+| T2 | viz data layer (episodes_extra, ChunkLog, geometry), `python -m viz` skeleton `tricky` | viz/{episode_files,chunklog,geometry,cli,__main__,__init__}.py + 2 tests | standard / claude-sonnet-5-5 |  | own tests, `python -m viz --help` | pending |
+| T3 | Episode page: real, overlay, reduced, errors.json; `viz episode`; `viz.page.render_run_pages` `tricky` | viz/page*.py, viz/cmd_episode.py, check_reach_compare_offline.py, test_episode_page.py | standard / claude-sonnet-5-5 |  | test_episode_page, check_reach_compare | pending |
+| T4 | Summary sheet + `viz summary`, evaluate.py switch | viz/summary*.py, cmd_summary.py, test_summary_sheet.py, evaluate.py, _runs_check_viz.py | standard / claude-sonnet-5-5 |  | test_summary_sheet | pending |
+| T5 | Converter `viz convert` | viz/convert.py, cmd_convert.py, test_convert.py | standard / claude-sonnet-5-5 |  | test_convert | pending |
+| T6 | Port coverage, saturation, stitch, rerun, pcd, latency as subcommands | viz/cmd_{coverage,saturation,stitch,rerun,pcd,latency}.py (+helpers) | standard / claude-sonnet-5-5 |  | --help, compileall | pending |
+| T7 | Port demos, deviation as subcommands | viz/cmd_{demos,deviation}.py (+helpers) | standard / claude-sonnet-5-5 |  | --help, compileall | pending |
+| T8 | Writers: real_reach, real_trajectory, libero_sim rollout write episodes.hdf5 (+companion), call render | rollouts/real_reach_rollout.py, real_trajectory_rollout.py, libero_sim/rollout.py, their offline checks | standard / claude-sonnet-5-5 |  | check_real_reach_offline, check_libero_sim_rollout | pending |
+| T9 | Writers: run_residual, reach_residual, run_reach, run_residual_openpi | rollouts/residual/, check_residual_executor_offline.py | standard / claude-sonnet-5-5 |  | check_residual_executor_offline | pending |
+| T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 |  | check_baseline_rollout_offline | pending |
+| T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 |  | own check | pending |
+| T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 |  | --help | pending |
+| T13 | Delete old scripts, switch every grep hit, docs, run_all registry, test_viz_cli | viz/ old files, docs, tests/run_all.py, CLAUDE.md lines | standard / claude-sonnet-5-5 |  | S8 commands | pending |
 
 ## Log
 
@@ -397,3 +410,4 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
   `artifacts/`. They stay uncommitted in the worktree during planning; the Spec must
   include adding `!docs/plans/*/artifacts/*.html` to `.gitignore` and committing the agreed
   mockups as the build's first step.
+- 2026-12-20: Build started. Shared check venv (h5py, plotly, pandas, matplotlib, cv2) built in scratchpad; multi-fast source copied from the read-only clone per worker. Phases: T1+T2, then T3-T10, then T11-T12, then T13.
