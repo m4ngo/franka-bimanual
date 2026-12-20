@@ -390,7 +390,7 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | runs.iter_runs, RunRecord.domain + 4 callers, reach manifest `run`, iter test | runs/, tests/runs_tests/, run_record.py + named one-line edits | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker | `check_runs_offline.py` | in_progress |
+| T1 | runs.iter_runs, RunRecord.domain + 4 callers, reach manifest `run`, iter test | runs/, tests/runs_tests/, run_record.py + named one-line edits | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker | `check_runs_offline.py` | done |
 | T2 | viz data layer (episodes_extra, ChunkLog, geometry), `python -m viz` skeleton `tricky` | viz/{episode_files,chunklog,geometry,cli,__main__,__init__}.py + 2 tests | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-2 | own tests, `python -m viz --help` | in_progress |
 | T3 | Episode page: real, overlay, reduced, errors.json; `viz episode`; `viz.page.render_run_pages` `tricky` | viz/page*.py, viz/cmd_episode.py, check_reach_compare_offline.py, test_episode_page.py | standard / claude-sonnet-5-5 |  | test_episode_page, check_reach_compare | pending |
 | T4 | Summary sheet + `viz summary`, evaluate.py switch | viz/summary*.py, cmd_summary.py, test_summary_sheet.py, evaluate.py, _runs_check_viz.py | standard / claude-sonnet-5-5 |  | test_summary_sheet | pending |
@@ -411,3 +411,7 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
   include adding `!docs/plans/*/artifacts/*.html` to `.gitignore` and committing the agreed
   mockups as the build's first step.
 - 2026-12-20: Build started. Shared check venv (h5py, plotly, pandas, matplotlib, cv2) built in scratchpad; multi-fast source copied from the read-only clone per worker. Phases: T1+T2, then T3-T10, then T11-T12, then T13.
+- 2026-12-20 — T1 accepted (band: scout): validation re-run (check_runs_offline 8 modules ok with franka_config on PYTHONPATH).
+- 2026-12-20 — Choice: T1, runs/manifest.py: iter_runs and domain_of live beside read_manifest.
+- 2026-12-20 — Choice: T1, reach manifests: run block written once inside open_rollout_run (labels real_reach, real_traj_<source>, reach_residual), not in each of three files.
+- 2026-12-20 — Choice: T1, iter_runs: ordered by (folder name, dataset segment); unknown dataset or missing dir gives empty; dataset id or segment accepted; domain_of returns unknown when h5py missing.
