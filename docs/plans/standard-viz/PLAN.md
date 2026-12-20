@@ -107,6 +107,8 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
     row; `qvel` from that read's measured joint velocity (`qvel_source = measured`), or,
     where a path has none, a central difference of `qpos` (`qvel_source =
     central_difference`); `init_qpos` = the joints read before the first action.
+  - `kp`, `kd` (T, 6): the per-axis gains the step dispatched where the path has them,
+    else its scalar gains repeated across 6.
   - New writers use `action_format = absolute_pose_quat` with `action` and
     `eef_goal_*` = the OSC goal actually dispatched that step (real: `_last_osc_goal`;
     sim: robosuite's controller goal), `obs_timing = post_period`, and the policy's own
@@ -116,18 +118,25 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
   existing real run that has `dataset/` (LeRobot parquet: `observation.state` joints,
   `action` rows `[x y z qx qy qz qw gripper kp kd]`) and optional `chunks.npz`, the way
   `viz/rollout_viz.py:71-100` reads them today. It refuses (exit 1, says why) when the run
-  already has `episodes.hdf5`, unless `--force`. EE pose comes from FK of the joints.
+  already has `episodes.hdf5`, unless `--force`. EE pose comes from
+  `lerobot_robot_bimanual_franka.franka_fk.franka_fk(q)` (the `O_T_EE` pose, including the
+  hand offset; not `franka_fk_chain`'s flange), and `ee_convention = O_T_EE`.
   The file is `obs_timing = pre_action`, `source = dataset`; `init_qpos` = row 0's joints;
   `qvel` = central difference of the joints, `qvel_source = central_difference`.
   - EE_POS runs (`policy.control_mode == "EE_POS"`): `action_format = absolute_pose_quat`,
-    `action_space = EE_POS`, `action` and `eef_goal_*` = the row's pose columns.
+    `action_space = EE_POS`, `action` and `eef_goal_*` = the row's pose columns, both
+    sliced from the same float32 array so the validator's exact-equality check holds.
   - Any other control mode (EE_DELTA): `action_format = metric_quat`,
     `action_space = EE_DELTA`, `action` = the row's 7 delta columns, and `eef_goal_*` =
     that row's FK pose plus the delta (position added; the delta rotation applied to the
     FK orientation as `ee_goals.OSCGoalBuilder` applies it), without clip or fudge; the
     episode attr `goal_reconstructed = 1` says so.
-  - `ee_force` / `ee_torque` from that episode's `force_profiles.npz` arrays when their
-    row count equals `T`, else left out. `success` attr from `episodes.jsonl`'s verdict.
+  - `kp`, `kd`: the row's scalar `kp` / `kd` repeated across all 6 columns.
+  - Episodes are joined as `rollout_viz.py:64-68` does: the parquet's `episode_index`
+    maps to the run episode through `episodes.jsonl`'s `dataset_episode_index` (equal when
+    absent), and `force_profiles.npz` (`ee_force_<NNN>`, `ee_torque_<NNN>`) and
+    `episodes.jsonl` are keyed by that run episode. `ee_force` / `ee_torque` are copied when
+    their row count equals `T`, else left out. `success` attr from the verdict.
 - **No per-step data.** A run with neither file nor `dataset/` (LIBERO sim runs recorded
   before this change) gets the reduced page (S3). A run whose only per-step record is an
   old `episode_NNN.html` (old `run_residual` runs) keeps that HTML; viz does not overwrite
@@ -192,8 +201,8 @@ today. Error numbers (`compute_trajectory_errors`, `errors.json`) are unchanged 
   keeping `--root`'s current meaning. Every viz tool that globs `*/*/manifest.json`
   today uses it (decision 4). A task argument is a training-dataset id; run-dir arguments
   (`--runs`) are taken as given.
-- **Sim or real.** `RunRecord.__init__` gains a required keyword `domain` (`"sim"` or
-  `"real"`) written as `run.domain`; its callers pass it: `libero_sim/rollout.py:605` and
+- **Sim or real.** The `RunRecord` dataclass gains a keyword-only field `domain`
+  (`field(kw_only=True)`, no default; `"sim"` or `"real"`) written as `run.domain`; its callers pass it: `libero_sim/rollout.py:605` and
   `import_eval_distill.py:54` sim, `rollout_common.py:1083` and `run_residual.py:1272`
   real. The reach writers (`real_reach_rollout.py`, `real_trajectory_rollout.py`,
   `reach_residual.py`) add `run: {method: <label>, domain: "real"}` to their manifest.
@@ -239,8 +248,12 @@ dependencies (plotly, h5py, pandas, lerobot, rerun) inside the functions that us
 (the split is the builder's choice); `viz/__main__.py` is the command. Subcommands whose
 outputs are "same" keep their flags and file names. `--help` lists every subcommand.
 
-Every caller switches in this change: the code callers and test imports in MAP.md item 6
-(including `run_reach.py`'s private `_propagate_pose_traj` and
+Every hit of the S8 grep is switched in this change, comments and docstrings included;
+the S8 grep is the complete list. `tests/runs_tests/_runs_check_viz.py`'s
+`"rollout_report"` label becomes `"summary"`, matching the `out_folder` label S5 uses.
+Known callers: the code callers and test imports in MAP.md item 6
+and `run_residual_openpi.py:225,258` (including `run_reach.py`'s private
+`_propagate_pose_traj` and
 `rollout_common.py`'s `ChunkLog`), `ENTRYPOINTS.md`, `README.md`, `EPISODE_HDF5.md`
 (add the companion file), `REACH_PORT.md`, `TRAIN_AND_EVAL.md`,
 `NEW_DIFFUSION_POLICY_ARCH.md`, `policy/README.md`, `rollouts/baselines/ROLLOUT.md`,
@@ -351,6 +364,12 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| R3 | major | S8 grep cannot pass: several hits not named in S6 | downgraded to minor | S6 already says every caller and doc switches, and S8 says expect no hits; the obvious reading is to switch each hit. S6 now says the grep is the complete list and names the `out_folder` label |
+| R3 | minor | `kp`/`kd` source unstated | upheld | S2: scalar repeated to 6, per-axis where dispatched |
+| R3 | minor | Converter FK frame unnamed | upheld | S2: `franka_fk` O_T_EE (checked `franka_fk.py:34,45`) |
+| R3 | minor | `RunRecord` is a dataclass | upheld | S5: keyword-only field |
+| R3 | minor | EE_POS cast mismatch would fail exact equality | upheld | S2: same array |
+| R3 | minor | force/outcome episode key | upheld | S2: join rule from `rollout_viz.py:64-68` |
 
 ## Implementation Tasks
 
