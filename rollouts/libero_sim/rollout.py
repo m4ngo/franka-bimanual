@@ -91,6 +91,146 @@ class SimEpisode:
     notes: dict = field(default_factory=dict)
 
 
+# Gripper opening (finger qpos difference, m) that reads as fully open; the stock
+# Panda gripper's two fingers each travel 0.04 m.
+GRIPPER_OPEN_M = 0.08
+
+
+def _sign_continuous(q: np.ndarray, first: np.ndarray | None = None) -> np.ndarray:
+    """Flip quaternions whose sign jumped from the previous row, so a plot of them is smooth."""
+    q = np.array(q, dtype=np.float64)
+    prev = first
+    for i in range(len(q)):
+        if prev is not None and float(np.dot(prev, q[i])) < 0.0:
+            q[i] = -q[i]
+        prev = q[i]
+    return q
+
+
+class SimTrace:
+    """One episode's per-step record, in the episode HDF5 layout (EPISODE_HDF5.md).
+
+    Row t is the state AFTER step t (`obs_timing = post_period`); the start is in
+    `init_qpos` / `ee_pos0` / `ee_quat0` / `qvel0`. Positions are in the sim's base
+    frame (`base_sim`): world minus the robot base body. Orientations are the grip
+    site's, the frame robosuite's controller holds its goal in, so `ee_convention` is
+    `robosuite_grip_site`. `action` and `eef_goal_*` are the controller's own goal as
+    dispatched that step, read back after the step; the policy's output is kept apart
+    as `policy_action`.
+    """
+
+    def __init__(self) -> None:
+        self.rows: dict[str, list] = {}
+        self.start: dict = {}
+        self.base_pos = np.zeros(3)
+        self.policy_format: str | None = None
+
+    @staticmethod
+    def _robot(task):
+        env = task.env.env
+        return env, env.robots[0]
+
+    def _pose(self, task) -> tuple[np.ndarray, np.ndarray]:
+        env, robot = self._robot(task)
+        env.sim.forward()    # site_xpos is one physics substep stale after a step
+        pos = np.asarray(env.sim.data.site_xpos[robot.eef_site_id], dtype=np.float64)
+        mat = np.asarray(env.sim.data.site_xmat[robot.eef_site_id], dtype=np.float64).reshape(3, 3)
+        return pos - self.base_pos, Rotation.from_matrix(mat).as_quat()
+
+    def begin(self, task) -> None:
+        """Called once the env is reset and settled, before the first action."""
+        env, robot = self._robot(task)
+        self.base_pos = np.asarray(
+            env.sim.data.get_body_xpos(robot.robot_model.root_body), dtype=np.float64).copy()
+        pos, quat = self._pose(task)
+        self.start = {"init_qpos": np.asarray(robot._joint_positions, dtype=np.float64).copy(),
+                      "qvel0": np.asarray(robot._joint_velocities, dtype=np.float64).copy(),
+                      "ee_pos0": pos, "ee_quat0": quat}
+        self.rows = {k: [] for k in ("qpos", "qvel", "eef_pos", "eef_quat", "goal_pos", "goal_quat",
+                                     "kp", "kd", "policy_action", "gripper", "gripper_goal", "t_sim")}
+        self.policy_format = None
+
+    def record(self, task, raw: dict, policy_action, policy_format: str, gripper_cmd: float,
+               sim_time: float) -> None:
+        """Called after each env step."""
+        _, robot = self._robot(task)
+        ctrl = robot.controller
+        r = self.rows
+        pos, quat = self._pose(task)
+        r["eef_pos"].append(pos)
+        r["eef_quat"].append(quat)
+        r["goal_pos"].append(np.asarray(ctrl.goal_pos, dtype=np.float64) - self.base_pos)
+        r["goal_quat"].append(Rotation.from_matrix(
+            np.asarray(ctrl.goal_ori, dtype=np.float64).reshape(3, 3)).as_quat())
+        r["qpos"].append(np.asarray(robot._joint_positions, dtype=np.float64).copy())
+        r["qvel"].append(np.asarray(robot._joint_velocities, dtype=np.float64).copy())
+        # robosuite holds one gain per axis, or one scalar for all six.
+        r["kp"].append(np.broadcast_to(np.asarray(ctrl.kp, dtype=np.float64).reshape(-1), (6,)).copy())
+        r["kd"].append(np.broadcast_to(np.asarray(ctrl.kd, dtype=np.float64).reshape(-1), (6,)).copy())
+        r["policy_action"].append(np.asarray(policy_action, dtype=np.float64).reshape(-1))
+        self.policy_format = policy_format
+        g = np.asarray(raw.get("robot0_gripper_qpos", [np.nan, np.nan]), dtype=np.float64).reshape(-1)
+        # 1 = open, to match the real gripper's normalised width; LIBERO's command is -1 open, +1 closed.
+        r["gripper"].append(float(np.clip((g[0] - g[-1]) / GRIPPER_OPEN_M, 0.0, 1.0)))
+        r["gripper_goal"].append(float(np.clip((1.0 - gripper_cmd) / 2.0, 0.0, 1.0)))
+        r["t_sim"].append(float(sim_time))
+
+    def episode(self, name: str, fps: float, attrs: dict | None = None):
+        """(name, arrays, attrs, None) for episode_hdf5, plus the companion fields; None with no rows."""
+        r = self.rows
+        n = len(r.get("qpos", []))
+        if not n:
+            return None
+        quat = _sign_continuous(r["eef_quat"], self.start["ee_quat0"])
+        goal_quat = _sign_continuous(r["goal_quat"])
+        goal_pos = np.asarray(r["goal_pos"])
+        arrays = {
+            "action": np.concatenate([goal_pos, goal_quat], axis=1),
+            "eef_goal_pos": goal_pos, "eef_goal_quat": goal_quat,
+            "eef_pos": np.asarray(r["eef_pos"]), "eef_quat": quat,
+            "qpos": np.asarray(r["qpos"]), "qvel": np.asarray(r["qvel"]),
+            "kp": np.asarray(r["kp"]), "kd": np.asarray(r["kd"]),
+            "policy_action": np.asarray(r["policy_action"]),
+            "t_sim": np.asarray(r["t_sim"]),
+        }
+        at = {
+            "num_samples": n, "fps": float(fps), "frame": "base_sim", "quat_order": "xyzw",
+            "ee_convention": "robosuite_grip_site", "action_format": "absolute_pose_quat",
+            "action_space": "EE_POS", "obs_timing": "post_period", "source": "sim",
+            "qvel_source": "measured", "policy_action_format": self.policy_format,
+            "init_qpos": self.start["init_qpos"], "qvel0": self.start["qvel0"],
+            "ee_pos0": self.start["ee_pos0"], "ee_quat0": self.start["ee_quat0"],
+            **(attrs or {}),
+        }
+        extra = {"gripper": np.asarray(r["gripper"]), "gripper_goal": np.asarray(r["gripper_goal"])}
+        return (name, arrays, at, None), extra
+
+
+def write_sim_episode(run_dir: Path, trace: SimTrace, index: int, fps: float, attrs: dict,
+                      root_attrs: dict, video: str | None) -> Path | None:
+    """Upsert one finished episode into `<run>/episodes.hdf5`, then its companion.
+
+    Written at the end of every episode, so a killed run keeps the finished ones.
+    Imports only numpy / h5py / the multi-fast reader: this runs under LIBERO_PY,
+    which may have no plotly.
+    """
+    built = trace.episode(f"ep{index:03d}", fps, attrs)
+    if built is None:
+        return None
+    ep, extra = built
+    from sysid.multifast import add_to_path
+
+    add_to_path()
+    from utils.sysid import episode_hdf5
+    from viz.episode_files import write_companion_episode
+
+    path = Path(episode_hdf5.upsert_episodes(
+        Path(run_dir) / episode_hdf5.REAL_FILE, [ep], root_attrs=root_attrs,
+        producer="rollouts/libero_sim/rollout.py"))
+    write_companion_episode(run_dir, ep[0], extra, video=video)
+    return path
+
+
 class Stepper:
     """Drives the env, owns the episode's clock, and keeps the frame stack.
 
@@ -116,6 +256,8 @@ class Stepper:
         self.sim_time = 0.0
         self.done = False
         self._next_frame = 0.0
+        # Set by the driver to record every step; None records nothing.
+        self.trace: SimTrace | None = None
 
     def begin(self, episode: int, state=None) -> None:
         self.raw = self.task.start(episode, state=state)
@@ -128,6 +270,8 @@ class Stepper:
         self.ee_force.clear()
         self.ee_torque.clear()
         self.history.clear()
+        if self.trace is not None:
+            self.trace.begin(self.task)
         frame = self.task.observe(self.raw, self.shapes)
         # Seeded with copies, as the wrapper seeds its stack on reset.
         for _ in range(self.history.maxlen):
@@ -165,7 +309,10 @@ class Stepper:
         """
         if self.finished:
             return
-        self._advance(self.task.action(pos, rotvec, gripper), None if hz is None else 1.0 / hz)
+        self._advance(self.task.action(pos, rotvec, gripper), None if hz is None else 1.0 / hz,
+                      policy=(np.concatenate([np.asarray(pos, dtype=np.float64).reshape(3),
+                                              np.asarray(rotvec, dtype=np.float64).reshape(3),
+                                              [float(gripper)]]), "target_pos_rotvec_gripper7"))
 
     def send_raw(self, action) -> None:
         """One env step with a LIBERO action as given.
@@ -175,9 +322,9 @@ class Stepper:
         """
         if self.finished:
             return
-        self._advance(action)
+        self._advance(action, policy=(np.asarray(action, dtype=np.float64), "osc_delta_norm7"))
 
-    def _advance(self, action, dt: float | None = None) -> bool:
+    def _advance(self, action, dt: float | None = None, policy=None) -> bool:
         """One env step (of `dt` s, else the env's own period) and its bookkeeping;
         True when the task succeeded."""
         self.raw, _, done, _ = self.task.step(action, dt)
@@ -187,6 +334,10 @@ class Stepper:
         force, torque = self.task.wrench()
         self.ee_force.append(force)
         self.ee_torque.append(torque)
+        if self.trace is not None and policy is not None:
+            # The gripper command is the last element of the policy's own output.
+            self.trace.record(self.task, self.raw, policy[0], policy[1],
+                              float(policy[0][-1]), self.sim_time)
         self.history.append(self.task.observe(self.raw, self.shapes))
         self._capture()
         if done:
@@ -646,6 +797,7 @@ def main() -> int:
         frame_stack = int(meta.get("frame_stack") or meta.get("n_obs_steps") or 1)
         stepper = Stepper(task, shapes, frame_stack, budget,
                           args.video_stride if args.save_video else 0)
+        stepper.trace = SimTrace()
         forces = ForceLog(run_dir.force_profiles_path, control_freq=stepper.control_freq)
         record.set("outputs", force_profiles=str(run_dir.force_profiles_path))
 
@@ -690,10 +842,20 @@ def main() -> int:
             ep.ee_force_n = forces.add(i, stepper.ee_force, stepper.ee_torque, t=stepper.step_times)
             successes += int(ep.success)
             record.add_episode(ep)
+            video = None
             if args.save_video:
-                write_video(run_dir.video_dir / f"{args.backend}_ep{i:03d}_{ep.verdict}.mp4",
-                            stepper.video,
+                video_path = run_dir.video_dir / f"{args.backend}_ep{i:03d}_{ep.verdict}.mp4"
+                write_video(video_path, stepper.video,
                             stepper.control_freq / max(1, args.video_stride))
+                if stepper.video:
+                    video = video_path.relative_to(run_dir.path).as_posix()
+            write_sim_episode(
+                run_dir.path, stepper.trace, i, stepper.control_freq,
+                {"episode": i, "success": bool(ep.success), "init_state": init,
+                 "control_mode": "absolute_pose_target" if served else "osc_delta"},
+                {"meta": {"command": " ".join(sys.argv), "backend": args.backend,
+                          "suite": args.suite, "task": task.name, "plant": task.identity["plant"]}},
+                video)
             f = ep.ee_force_n or {}
             logger.info("ep %2d (init %2d): %-7s %3d steps  %5.2f s sim  %5.1f s clock  "
                         "|F| mean %5.1f p95 %6.1f max %6.1f N  [%d/%d = %.0f%%]",
