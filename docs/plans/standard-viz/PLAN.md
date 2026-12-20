@@ -390,8 +390,8 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | runs.iter_runs, RunRecord.domain + 4 callers, reach manifest `run`, iter test | runs/, tests/runs_tests/, run_record.py + named one-line edits | standard / claude-sonnet-5-5 |  | `check_runs_offline.py` | pending |
-| T2 | viz data layer (episodes_extra, ChunkLog, geometry), `python -m viz` skeleton `tricky` | viz/{episode_files,chunklog,geometry,cli,__main__,__init__}.py + 2 tests | standard / claude-sonnet-5-5 |  | own tests, `python -m viz --help` | pending |
+| T1 | runs.iter_runs, RunRecord.domain + 4 callers, reach manifest `run`, iter test | runs/, tests/runs_tests/, run_record.py + named one-line edits | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker | `check_runs_offline.py` | in_progress |
+| T2 | viz data layer (episodes_extra, ChunkLog, geometry), `python -m viz` skeleton `tricky` | viz/{episode_files,chunklog,geometry,cli,__main__,__init__}.py + 2 tests | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-2 | own tests, `python -m viz --help` | in_progress |
 | T3 | Episode page: real, overlay, reduced, errors.json; `viz episode`; `viz.page.render_run_pages` `tricky` | viz/page*.py, viz/cmd_episode.py, check_reach_compare_offline.py, test_episode_page.py | standard / claude-sonnet-5-5 |  | test_episode_page, check_reach_compare | pending |
 | T4 | Summary sheet + `viz summary`, evaluate.py switch | viz/summary*.py, cmd_summary.py, test_summary_sheet.py, evaluate.py, _runs_check_viz.py | standard / claude-sonnet-5-5 |  | test_summary_sheet | pending |
 | T5 | Converter `viz convert` | viz/convert.py, cmd_convert.py, test_convert.py | standard / claude-sonnet-5-5 |  | test_convert | pending |
