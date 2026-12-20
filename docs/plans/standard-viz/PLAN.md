@@ -76,7 +76,7 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
   `REQUIRED`/`OPTIONAL` lists, and multi-fast is not edited (decision 8), so nothing new
   goes in this file.
 - **Companion file.** Fields the page needs that the main layout does not allow go in
-  `<run>/episodes_extra.hdf5` (and `sim_replay_extra.hdf5` beside a sim replay): root group
+  `<run>/episodes_extra.hdf5`: root group
   `data/<episode>/`, the same episode names, datasets with the same row count `T` as the
   main episode. Root attr `schema = "franka_episodes_extra/1"`. Defined fields, each
   optional:
@@ -86,8 +86,11 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
     where no forecast was made that step.
   - `chunk_index` (T,) which policy chunk each row belongs to (SAIL / B-Spline `chunks.npz`).
   - attr `video` on an episode: path of its video relative to the run folder, when one exists.
-  The companion file is written atomically (temp file and rename), like the main one. A
-  run without it gets a page without those sections.
+  The companion file is written atomically (temp file and rename), like the main one,
+  after the main file. The page joins it per episode: an episode missing from the
+  companion, or whose companion row count differs from the main file's `T` (a run killed
+  between the two writes), gets its page without the companion sections and one printed
+  warning, never an error.
 - **Writers.** Each writes the main file plus the companion when it has companion fields,
   at the end of each episode (upsert), so a run killed midway keeps its finished episodes:
   - existing: `rollouts/real_reach_rollout.py`, `real_trajectory_rollout.py`,
@@ -95,8 +98,9 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
     gripper data);
   - new: `rollouts/residual/run_residual.py` (base and residual, method `multifast`) from
     its `EpisodeRecorder`; `rollouts/baselines/sail_rollout.py` and `bspline_rollout.py`
-    (`chunks.npz` content moves into the companion's `chunk_index` and forecasts; the
-    run keeps writing `chunks.npz` only if something other than viz reads it, else stops);
+    (they keep writing `chunks.npz` through `ChunkLog` as today, with `ChunkLog` and
+    `CHUNKS_FILE` moved into the viz library; at episode end the chunks also go into the
+    companion's `chunk_index` and forecasts);
     `rollouts/libero_sim/rollout.py` (sim, `frame = base_sim`,
     `ee_convention = robosuite_grip_site`, `source = sim`).
   - Required fields the new writers must source: `qpos` from the same state read each
@@ -115,6 +119,15 @@ One per-episode format for every rollout path, sim and real (decisions 6, 7).
   already has `episodes.hdf5`, unless `--force`. EE pose comes from FK of the joints.
   The file is `obs_timing = pre_action`, `source = dataset`; `init_qpos` = row 0's joints;
   `qvel` = central difference of the joints, `qvel_source = central_difference`.
+  - EE_POS runs (`policy.control_mode == "EE_POS"`): `action_format = absolute_pose_quat`,
+    `action_space = EE_POS`, `action` and `eef_goal_*` = the row's pose columns.
+  - Any other control mode (EE_DELTA): `action_format = metric_quat`,
+    `action_space = EE_DELTA`, `action` = the row's 7 delta columns, and `eef_goal_*` =
+    that row's FK pose plus the delta (position added; the delta rotation applied to the
+    FK orientation as `ee_goals.OSCGoalBuilder` applies it), without clip or fudge; the
+    episode attr `goal_reconstructed = 1` says so.
+  - `ee_force` / `ee_torque` from that episode's `force_profiles.npz` arrays when their
+    row count equals `T`, else left out. `success` attr from `episodes.jsonl`'s verdict.
 - **No per-step data.** A run with neither file nor `dataset/` (LIBERO sim runs recorded
   before this change) gets the reduced page (S3). A run whose only per-step record is an
   old `episode_NNN.html` (old `run_residual` runs) keeps that HTML; viz does not overwrite
@@ -172,12 +185,18 @@ today. Error numbers (`compute_trajectory_errors`, `errors.json`) are unchanged 
 - `rollouts/libero_sim/evaluate.py` (its subprocess call at `:71` and the printed hints at
   `:15,101,130,215`) switches to `python -m viz summary --sweep ...` and still works.
 
-- **Finding runs.** A new `runs.iter_runs(kind, dataset=None, root=None)` yields
-  `(path, manifest)` for every run folder of that kind (all datasets, or one), newest
-  last, reading with `runs.read_manifest`. Every viz tool that globs `*/*/manifest.json`
+- **Finding runs.** A new `runs.iter_runs(kind, dataset=None, kind_dir=None)` yields
+  `(path, manifest)` for every run folder of that kind (all datasets, or one dataset
+  segment), newest last, reading with `runs.read_manifest`. `kind_dir` is the kind
+  directory itself (default `runs.data_root() / kind`); `viz summary --root` passes it,
+  keeping `--root`'s current meaning. Every viz tool that globs `*/*/manifest.json`
   today uses it (decision 4). A task argument is a training-dataset id; run-dir arguments
   (`--runs`) are taken as given.
-- **Sim or real.** `RunRecord` and the reach writers record `run.domain` = `sim` or `real`.
+- **Sim or real.** `RunRecord.__init__` gains a required keyword `domain` (`"sim"` or
+  `"real"`) written as `run.domain`; its callers pass it: `libero_sim/rollout.py:605` and
+  `import_eval_distill.py:54` sim, `rollout_common.py:1083` and `run_residual.py:1272`
+  real. The reach writers (`real_reach_rollout.py`, `real_trajectory_rollout.py`,
+  `reach_residual.py`) add `run: {method: <label>, domain: "real"}` to their manifest.
   Without it: `environment.physical_arm` → real; `environment.suite` or `environment.task`
   → sim; reach run folder (has `episodes.hdf5`, `source = arm`) → real; otherwise
   `unknown`, shown as such (decision 3).
@@ -312,6 +331,13 @@ folded into `test_summary_sheet.py`, LIBERO check asserts a valid file.
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| R2 | major | Converter would copy EE_DELTA rows in as absolute goals | upheld | S2: per-mode rule; delta goal reconstructed from FK + delta, flagged (checked `rollout_viz.py:77`) |
+| R2 | minor | Kill between main and companion writes | upheld | S2: companion joined per episode; mismatch drops its sections with a warning |
+| R2 | minor | Converter has no source for force or outcome | upheld | S2: `force_profiles.npz` and `episodes.jsonl` |
+| R2 | minor | `RunRecord` has no `domain` parameter | upheld | S5: required keyword, callers named (checked the four `RunRecord(` calls) |
+| R2 | minor | `iter_runs` root meaning ambiguous | upheld | S5: `kind_dir` |
+| R2 | minor | `chunks.npz` keep-or-stop left open | upheld | S2: keep writing it; `ChunkLog` moves into the library |
+| R2 | minor | `sim_replay_extra.hdf5` unused | upheld | dropped |
 
 ## Implementation Tasks
 
