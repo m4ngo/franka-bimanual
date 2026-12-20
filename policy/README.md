@@ -20,7 +20,7 @@ with ours. Follow the steps in order.
                    ./rollouts/baselines/bspline_rollout.sh   --start-server --ckpt ...
                    python rollouts/residual/run_residual.py ...   (ours)
         |                 -> ~/franka_data/rollouts/<dataset>/<timestamp>-<method>/
-   4. compare      python viz/rollout_summary.py <dataset>
+   4. compare      python -m viz summary <dataset>
 ```
 
 Everything below assumes the workspace venv is active (`~/franka_ws/.venv`).
@@ -240,7 +240,7 @@ The run works out which task it belongs to from the checkpoint; pass
 ## 4. Compare
 
 ```bash
-python viz/rollout_summary.py pickup-bowl
+python -m viz summary pickup-bowl
 ```
 
 ```
@@ -277,7 +277,7 @@ python -m rollouts.libero_sim.evaluate $PREP \
     --save-video
 
 # read any sweep back later by its id
-python viz/rollout_summary.py --sweep latest
+python -m viz summary --sweep latest
 ```
 
 B-Spline's speed knob is swept the same way, one `--sweep-id` per setting so the
@@ -301,7 +301,7 @@ bash /gpfs/scrubbed/$USER/tillicum/submit_libero_eval.sh libero_goal --apply
 ```
 
 Steps 2 and 4 of the hardware pipeline above are reused unchanged -- the
-trainers and `rollout_summary.py` read the HDF5, not the robot. What differs:
+trainers and `python -m viz summary` read the HDF5, not the robot. What differs:
 
 - **The source is a LIBERO task**, and specifically what
   `sysid/multi-fast/scripts/libero/regenerate_libero_dataset.py` writes rather than
@@ -328,7 +328,7 @@ trainers and `rollout_summary.py` read the HDF5, not the robot. What differs:
   this and keeps full task names; indices find those too.
 - **One sweep is one id.** Every rollout an `evaluate` invocation starts is
   tagged with the same sweep id and recorded under `run.sweep`, so
-  `rollout_summary.py --sweep <id>` reads the whole set back months later and
+  `python -m viz summary --sweep <id>` reads the whole set back months later and
   pools it into one row per backend. That pooled row is the comparison; the
   per-task rows are for finding which task moved.
 - **`pi05` is a base policy, not multi-fast.** multi-fast is that base plus a

@@ -225,7 +225,7 @@ A run that stops early does not resume, so start it again.
 ## 7. Report and download
 
 ```bash
-python viz/package_real_eval.py $REPO
+python -m viz package $REPO
 ```
 
 The script does four things:
@@ -261,4 +261,4 @@ scp franka@deepblue:/home/franka/franka_data/eval/HuskyMango__filter-<name>/<tim
 | `squeue` shows `PD` for hours | read the REASON column: `QOSMaxGRESPerUser` is your GPU cap, so your other jobs have to finish first |
 | `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe) |
 | a SAIL or B-Spline rollout refuses the home pose | `$HOME_POSE` is not where the recording started; set it to the pose you recorded from |
-| `package_real_eval.py`: `no ... run with at least 20 episodes` | that condition has no finished 20-episode run yet; the report covers the rest |
+| `python -m viz package`: `no ... run with at least 20 episodes` | that condition has no finished 20-episode run yet; the report covers the rest |

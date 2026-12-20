@@ -19,8 +19,8 @@ are its own. Use it for policy questions: would this residual have done the same
 thing in sim, and where does its behaviour diverge once the plant differs.
 
 Both write `sim_replay.hdf5` beside the real `episodes.hdf5` and then render
-the comparison (`compare_*.html`, `errors.json`) through `viz/plot_episodes.py`
-in the workstation venv; `--no-viz` skips that, and `plot_episodes.py <run>`
+the comparison (`compare_*.html`, `errors.json`) through `python -m viz episode`
+in the workstation venv; `--no-viz` skips that, and `python -m viz episode <run>`
 re-renders on its own.
 
 ## The three data formats
@@ -39,7 +39,7 @@ re-renders on its own.
 | `operate/record_data.sh`, `ee_record_data.sh` `<repo_id> <n_eps> <task> <resume>` | GELLO teleop, bimanual | LeRobot dataset under `recordings/<repo>/<ts>-record/dataset/` | joint-mode / EE-mode |
 | `operate/lerobot_record_homed_single_arm.py` | one leader on one arm (`--teleop-mode` from `teleop_single_arm.py`'s table), homing between episodes | LeRobot dataset | the single-arm recorder |
 | `operate/rollout_policy.sh` | a trained LeRobot policy | LeRobot dataset | bimanual |
-| `rollouts/baselines/sail_rollout.sh`, `bspline_rollout.sh` | a baseline policy in its own venv, via a policy server | LeRobot dataset under `~/franka_data/rollouts/<train-dataset>/<ts>-<method>/`, the end-effector force in `force_profiles.npz`, every plan in `chunks.npz`, and an `episode_<NNN>.html` per episode | `check_policy_server.py` is the preflight; `python -m viz.rollout_viz <dir>` re-renders the pages for every real run under `<dir>` |
+| `rollouts/baselines/sail_rollout.sh`, `bspline_rollout.sh` | a baseline policy in its own venv, via a policy server | LeRobot dataset under `~/franka_data/rollouts/<train-dataset>/<ts>-<method>/`, the end-effector force in `force_profiles.npz`, every plan in `chunks.npz`, and an `episode_<NNN>.html` per episode | `check_policy_server.py` is the preflight; `python -m viz episode <run>` re-renders the pages of a run |
 | `rollouts/residual/run_residual.py --base-policy <ckpt> --residual-policy best.pt` | LeRobot base policy (EE_POS targets; a delta-trained checkpoint is refused) + point-cloud residual, executed as the reach path executes its base: targets composed relative to the chunk anchor, each dispatched as the one-step delta from the measured pose | LeRobot dataset + viz HTML + `force_profiles.npz` | `run_residual_openpi.py` is the same loop with an OpenPI base |
 | `rollouts/residual/run_residual.py --residual-policy <FAST .zip> --seed S` | analytic reach base + FAST residual (`--policy base\|residual\|both`) | `~/franka_data/rollouts/<rig>/<ts>-reach_residual/episodes.hdf5` + viz HTML | the run `rerun_policy_in_sim.py` twins |
 | `rollouts/real_reach_rollout.py` | analytic reach base policy only, seeded curve | `~/franka_data/rollouts/<rig>/<ts>-real_reach/episodes.hdf5` + HTML | the run `replay_goals_in_sim.py` replays |
@@ -87,16 +87,16 @@ model `regenerate_libero_dataset.py` recorded the demonstrations under.
 | `rollouts/libero_sim/libero_rollout.sh --backend pi05 --task <i>` | multi-fast's base policy (pi0.5) on the same env, init states and clock; loads in-process, no server | a run dir filed as `pi05` |
 | `sysid/multi-fast/scripts/distill/eval.sh libero_90_target libero.task_id=<i> plant=... student.log_dir=~/checkpoints student.id=<id>` | a ZAP student (`~/checkpoints/<id>`) on its pi0.5 base, on the sysid plant; see [A ZAP student from multi-fast](rollouts/libero_sim/LIBERO_SIM.md#a-zap-student-from-multi-fast) | success rate on stdout; with `save_video=True`, mp4s and point-cloud HTML under `~/checkpoints/<id>/<suite>_<i>/` |
 | `rollouts/libero_sim/evaluate.py <prep dir> --tasks-file ...` | that rollout for every task and all three backends; tags them all with one sweep id and prints the pooled table at the end. `--save-video` for an mp4 per episode (~145 KB), `--extra --speed-up-times N` to sweep B-Spline's speed | the same run dirs, each carrying `run.sweep` |
-| `viz/rollout_summary.py --sweep <id>\|latest` | one sweep's rollouts wherever they landed, plus a pooled row per backend | the comparison table |
-| `viz/rollout_report.py --sweep <id> [<id> ...]` | a 16:9 PNG summary sheet per sweep, method and suite (stat tiles, outcome per task, every episode, episode length, run parameters including the OSC gains and step limit, and for runs that recorded it the wrist force per task, peak force and every force profile overlaid) plus a comparison sheet per suite | `<root>/reports/*.png` |
-| `viz/rollout_report.py --runs <run-dir> [<run-dir> ...] --out-dir <dir>` | the same sheets for real-arm run directories: `summary.png` with one row per run ("base" / "base + residual" from `residual_enabled`) and tiles reading first run → second, and `comparison.png` with per-episode duration and force | `<dir>/summary.png`, `<dir>/comparison.png` |
-| `viz/stitch_videos.py --runs <base-run> <residual-run> -o <dir>` | episode N of each run stacked, cameras side by side, with a wall-clock timer and race bar per run; H.264 | `<dir>/episode_NNN.mp4`, `<dir>/all_episodes.mp4` |
-| `viz/package_real_eval.py <repo_id>` | the real comparison for one task: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP, their sheets, `rollout_summary.py` table, per-episode 3D pages and labelled clips (TRAIN_AND_EVAL.md) | `~/franka_data/eval/<dataset>/<ts>-real_eval/` and its `.zip` |
-| `viz/collect_rollout_report.sh <out-dir> <id> [<id> ...]` | those sheets, each sweep's `rollout_summary.py` table, and every rollout video, in one handover folder, videos split by outcome | `<out-dir>/*.png`, `<sweep>.summary.txt`, `videos/<sweep>/<task>/{success,timeout}/`, `index.json` |
+| `python -m viz summary --sweep <id>\|latest` | one sweep's rollouts wherever they landed, plus a pooled row per backend | the comparison table |
+| `python -m viz summary --sweep <id> [<id> ...]` | an HTML summary sheet per task, with a section per sweep (the same content: stat tiles, outcome per task, every episode, episode length, run parameters including the OSC gains and step limit, and for runs that recorded it the wrist force per task, peak force and every force profile overlaid) plus a methods table comparing the sweeps | `<root>/eval/<dataset>/<ts>-summary/` |
+| `python -m viz summary --runs <run-dir> [<run-dir> ...] --out-dir <dir>` | the same sheet for real-arm run directories, one row per run (`--labels` names them) | the summary sheet under `<dir>` |
+| `python -m viz stitch --runs <base-run> <residual-run> -o <dir>` | episode N of each run stacked, cameras side by side, with a wall-clock timer and race bar per run; H.264 | `<dir>/episode_NNN.mp4`, `<dir>/all_episodes.mp4` |
+| `python -m viz package <repo_id>` | the real comparison for one task: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP, their sheets, `python -m viz summary` table, per-episode 3D pages and labelled clips (TRAIN_AND_EVAL.md) | `~/franka_data/eval/<dataset>/<ts>-real_eval/` and its `.zip` |
+| `python -m viz collect <out-dir> <id> [<id> ...]` | those sheets, each sweep's `python -m viz summary` table, and every rollout video, in one handover folder, videos split by outcome | `<out-dir>/*.png`, `<sweep>.summary.txt`, `videos/<sweep>/<task>/{success,timeout}/`, `index.json` |
 | `tests/rollouts_tests/check_libero_sim_rollout.py --task <T> [--targets reached] [--osc-kp ...]` | replays a demo's own recorded targets through the executor; `--targets reached` replays SAIL's targets on SAIL's schedule instead, to measure a controller | pass/fail per demo, the delta-vs-recorded error, and the share of control steps at a torque limit |
 
 Episode time is reported in **simulated** seconds, in `wall_time_s`, so
-`rollout_summary.py` compares methods on a clock that does not depend on the
+`python -m viz summary` compares methods on a clock that does not depend on the
 machine; `clock_time_s` carries the real elapsed time beside it.
 
 `replay_goals_in_sim.py` and `rollout_fit.py` both track real goals open loop. The
@@ -110,7 +110,7 @@ task does.
 
 | script | compares | output |
 |---|---|---|
-| `viz/plot_episodes.py <run>` | `episodes.hdf5` against `sim_replay.hdf5`, episode by episode | `compare_<ep>.html` (3D + panels, gain row), `errors.json` (position, rotation, cursor lag, error by gain tercile) |
+| `python -m viz episode <run>` | `episodes.hdf5` against `sim_replay.hdf5`, episode by episode | `compare_<ep>.html` (3D + panels, gain row), `errors.json` (position, rotation, cursor lag, error by gain tercile) |
 | `sysid/multi-fast/scripts/sysid/rollout_fit.py --real-dir` | the fitted plant against the recording | per-trajectory HTML, `rollout_summary.yaml` |
 | `sysid/delta_sweep.py --compare`, `joint_id.py --compare` | the sim and real probe runs | tables: travel vs amplitude, per-joint inertia and friction |
 | `sysid/tune.py` | live, while sweeping knobs | per-step response ratios |
@@ -166,7 +166,7 @@ Reach task, goal replay (is the arm's response the sim's):
 ```
 python rollouts/real_reach_rollout.py --episodes 5
 cd sysid/multi-fast && .venv/bin/python scripts/reach/replay_goals_in_sim.py ~/franka_data/rollouts/<rig>/<ts>-real_reach --episode 0 --plant sysid_2026_09_12
-# compare_ep000.html + errors.json are rendered at the end; plot_episodes.py <run> re-renders
+# compare_ep000.html + errors.json are rendered at the end; python -m viz episode <run> re-renders
 ```
 
 Reach task, policy twin (would the residual have done the same in sim):

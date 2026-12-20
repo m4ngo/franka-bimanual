@@ -150,9 +150,9 @@ plant.
 - `tests/rollouts_tests/check_reach_workspace.py` — offline sampler validation.
 - `tests/rollouts_tests/check_real_reach_offline.py` — real base policy vs fake arm.
 - `rollouts/real_reach_rollout.py` — the hardware driver (`--dry-run` available).
-- `viz/plot_episodes.py` — animated HTML per episode, written by the
-  rollout and re-renderable offline from a run's `episodes.hdf5`. Modelled on
-  `viz/sysid_plot_common.py`: 3D scene plus time-series panels on one slider. A
+- `python -m viz episode <run>` — interactive HTML per episode, written by the
+  rollout and re-renderable offline from a run's `episodes.hdf5`. 3D scene plus
+  time-series panels on one slider. A
   `sim_replay.hdf5` in the run directory is overlaid and the per-episode
   summary written to `errors.json`.
 - `robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/reach_record.py` — the episode record, shared by
@@ -319,7 +319,7 @@ was actually *dispatched* (post `clip_delta`, post fudge, post
 python rollouts/real_reach_rollout.py --episodes 5
 cd sysid/multi-fast && ~/franka_ws/sysid/multi-fast/scripts/reach/replay_goals_in_sim.sh \
     <data root>/rollouts/<rig>/<ts>-real_reach --episode 0 [--plant sysid_2026_08_28]
-# the comparison is rendered at the end; plot_episodes.py <run> re-renders it
+# the comparison is rendered at the end; python -m viz episode <run> re-renders it
 ```
 
 A residual run (`rollouts/residual/run_residual.py --residual-policy <FAST .zip> --seed S`)

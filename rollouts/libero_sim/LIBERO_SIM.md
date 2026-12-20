@@ -206,7 +206,7 @@ python -m rollouts.libero_sim.import_eval_distill \
     ~/checkpoints/<the new student>/libero_90_9/comparison.json --sweep-id zap
 python -m rollouts.libero_sim.import_eval_distill \
     ~/checkpoints/<the new student>/libero_90_9/comparison_base.json --sweep-id dp
-python viz/rollout_summary.py libero_90_sysid_2026_09_16/task_9
+python -m viz summary libero_90_sysid_2026_09_16/task_9
 ```
 
 `libero.comparison_env=true` puts eval_distill in the environment the other three
@@ -220,8 +220,8 @@ at 0 ([the settle action](../../sysid/multi-fast/utils/envs/wrappers.py#L362)).
 `multifast` and `dp`, under LIBERO's own task name so the report lines them up
 with the other methods' rows, and with each episode's wrist force when the
 `comparison.json` has it (eval_distill writes it since 2026-10-29).
-`--sweep-id` tags them for `rollout_report.py` ([Read results](#read-results)),
-which draws nothing without one. `rollout_summary.py` tags each run with its
+`--sweep-id` tags them for `python -m viz summary --sweep` ([Read results](#read-results)),
+which draws nothing without one. `python -m viz summary` tags each run with its
 environment and prints `NOT COMPARABLE` when a table mixes two.
 
 Checked on task 9 before any training, with a 1000-step dp:
@@ -847,7 +847,7 @@ Back on the workstation, fetch the runs, then [read them](#read-results) as usua
 rsync -a --info=progress2 \
     atsai06@tillicum.hyak.uw.edu:$CLUSTER_DATA/outputs/libero_goal/ \
     ~/franka_data/rollouts/libero_goal__task_<i>/
-python viz/rollout_report.py --sweep ep50_pi05 ep50_sail_kp300_d050 ep50_bsp_2x
+python -m viz summary --sweep ep50_pi05 ep50_sail_kp300_d050 ep50_bsp_2x
 ```
 
 Other flags: `--methods`, `--sail-gains "kp:ratio ..."`, `--bspline-speeds`,
@@ -934,21 +934,21 @@ libero_90__KITCHEN_SCENE9_turn_on_the_stove/  libero_90: named, not numbered
 HuskyMango__<dataset>/                     hardware runs, same shape
 ```
 
-`rollout_summary.py`'s positional argument is any path prefix under that root.
+`python -m viz summary`'s positional argument is any path prefix under that root.
 A numbered task's header also prints its instruction.
 
 ```bash
-python viz/rollout_summary.py --all                     # everything
-python viz/rollout_summary.py libero_90                 # one suite
-python viz/rollout_summary.py libero_10/task_2          # one task (a repo id or its segment)
-python viz/rollout_summary.py \
+python -m viz summary --all                     # everything
+python -m viz summary libero_90                 # one suite
+python -m viz summary libero_10/task_2          # one task (a repo id or its segment)
+python -m viz summary \
     libero_90__KITCHEN_SCENE9_turn_on_the_stove/20260926_163435-bspline
 ```
 
 `--sweep <id>` picks one `evaluate` invocation's rollouts wherever they landed and
 adds a row per backend and suite pooling the sweep, plus an `all` row when a
 backend ran more than one suite
-([`render_sweep`](../../viz/rollout_summary.py#L89)). `--sweep latest` takes the
+(`python -m viz summary`). `--sweep latest` takes the
 newest. Every run recorded since 2026-10-01 shows the OSC it ran in its notes,
 e.g. `[kp 300, damping 0.5, step limit 5 cm]`
 ([`osc_text`](../baselines/run_record.py#L327)); the step limit is the largest position step
@@ -959,32 +959,24 @@ Success rate is the fraction where LIBERO's own goal predicate fired.
 Time-to-success is over successes only -- a failure's duration is just the
 timeout.
 
-For a PNG sheet instead of a table -- stat tiles, outcome per task, every episode
+For an HTML sheet instead of a table -- stat tiles, outcome per task, every episode
 as a dot, episode-length histogram, the run's parameters straight from the
 manifest, OSC gains and step limit included, and the wrist force
-([below](#wrist-force)) -- use
-[rollout_report.py](../../viz/rollout_report.py). It takes any number of sweep
-ids and draws one sheet per method and suite in each, so a sweep that ran all
-three gives `<sweep>.sail.png`, `<sweep>.bspline.png` and `<sweep>.pi05.png`,
-and one that ran both suites gives `<sweep>.libero_10.png` and
-`<sweep>.libero_90.png`. With more than one sheet in a suite it adds
-`comparison.png` (`comparison.<suite>.png` when there are several suites).
-Every sheet is 16:9 (3200 x 1800 px). Panels that list tasks sit side by side and
-share one column of task names. On the comparison sheet each method has one
-colour in every bar chart (pi05 green, SAIL amber, B-Spline indigo, base dp pink,
-base dp + ZAP dark green), and several sweeps of one method are shades of that
-colour, lightest first in speed-up order
-([`column_colors`](../../viz/rollout_report.py#L993)). The sheets call the
-imported `dp` and `multifast` runs "base dp" and "base dp + ZAP", and the header
+([below](#wrist-force)) -- use `python -m viz summary --sweep`. It takes any number
+of sweep ids and writes one `summary.html` under
+`<data root>/eval/<dataset>/<timestamp>-summary/`, with a section per sweep and, when
+there is more than one, a methods table comparing them (`--no-comparison` leaves it
+out). The sheet calls the imported `dp` and `multifast` runs "base dp" and
+"base dp + ZAP", and the header
 names the plant the runs recorded:
 
 ```bash
-python viz/rollout_report.py --sweep sail_100_20 bsp_1x bsp_2x bsp_4x bsp_8x
-./viz/collect_rollout_report.sh ~/franka_ws/libero_report sail_100_20 bsp_2x
-./viz/collect_rollout_report.sh ~/franka_ws/libero_report_sail_gains sail_kp300_z05
+python -m viz summary --sweep sail_100_20 bsp_1x bsp_2x bsp_4x bsp_8x
+python -m viz collect ~/franka_ws/libero_report sail_100_20 bsp_2x
+python -m viz collect ~/franka_ws/libero_report_sail_gains sail_kp300_z05
 ```
 
-The collect script copies the sheets, each sweep's `rollout_summary.py --sweep`
+`python -m viz collect` copies the summary sheet, each sweep's `python -m viz summary --sweep`
 table as `<sweep>.summary.txt`, and every rollout video into one folder, split by
 outcome as `videos/<sweep>/<task>/{success,timeout}/`, with an `index.json`
 giving each run's rates, video counts and OSC. That folder is data, so it
@@ -1015,18 +1007,16 @@ Where it shows up:
 
 - The rollout log: `|F| mean / p95 / max` on every episode line, and the run's
   averages after the success rate.
-- `rollout_summary.py`: an `|F| N avg/p95/max` column, per run and pooled per
+- `python -m viz summary`: an `|F| N avg/p95/max` column, per run and pooled per
   sweep.
-- The sweep sheet: a seventh tile (mean \|F\|, with p95 and max), each episode's
+- The sweep section: a seventh tile (mean \|F\|, with p95 and max), each episode's
   p95 as a dot per task (the third per-task panel in the top row), a histogram of
-  each episode's peak, and every episode's \|F\| profile overlaid on a log axis
-  ([`force_overlay`](../../viz/rollout_report.py#L520)). Colour is the task, in
-  sheet order. Shade is the episode, first lightest. Tasks 9-16 reuse the eight
-  colours dashed, and any beyond that are grey
-  ([`task_styles`](../../viz/rollout_report.py#L504)). A key beside the overlay
+  each episode's peak, and every episode's \|F\| profile overlaid on a log axis.
+  Colour is the task, in sheet order. Shade is the episode, first lightest. Tasks 9-16 reuse the eight
+  colours dashed, and any beyond that are grey. A key beside the overlay
   lists each task's p95 and peak.
-- The comparison sheet: a per-task p95 grid and mean/p95/max bars per sweep.
-- `collect_rollout_report.sh`'s `index.json`: `ee_force_n` per run.
+- The methods table: a per-task p95 grid and mean/p95/max bars per sweep.
+- `python -m viz collect`'s `index.json`: `ee_force_n` per run.
 
 The real rollouts record the same statistics in the same files, from the arm's
 own force estimate ([rollouts/baselines/ROLLOUT.md](../baselines/ROLLOUT.md#end-effector-force)). So do base dp
@@ -1080,7 +1070,7 @@ stamped on every re-recorded file, dataset and run manifest.
 B-Spline and dp run the plant's controller: kp 150, damping ratio 1.0,
 `uncouple_pos_ori` true, `output_max` 0.05 m / 0.5 rad, `control_freq` 20 Hz;
 SAIL runs its own ([next section](#sails-controller)). The two plants are not
-comparable with each other; `rollout_summary.py` says `NOT COMPARABLE` when a
+comparable with each other; `python -m viz summary` says `NOT COMPARABLE` when a
 table mixes them.
 
 ## SAIL's controller
@@ -1092,7 +1082,7 @@ limit on how far one env step may move the position target, which every method
 runs under. B-Spline and pi05 keep the stock gains
 ([`baselines.bspline.sim_osc`](../../config/policy.yaml#L139) is null). Each run's
 manifest records what the controller actually ran as `environment.osc`, and
-`rollout_summary.py` and the report sheets print it as
+`python -m viz summary` and the summary sheet print it as
 `kp 300, damping 0.5, step limit 5 cm`.
 
 **Why SAIL gets its own.** SAIL trains on the poses the arm *reached*
@@ -1211,7 +1201,7 @@ python -m rollouts.libero_sim.evaluate ~/franka_data/training/libero_90/<ts>-pre
     --sweep-id $SWEEP --extra "${OSC[@]}"
 python -m rollouts.libero_sim.evaluate ~/franka_data/training/libero_10/<ts>-prep \
     --tasks 0 1 2 --backend sail --num-episodes 20 --sweep-id $SWEEP --extra "${OSC[@]}"
-python viz/rollout_summary.py --sweep $SWEEP
+python -m viz summary --sweep $SWEEP
 ```
 
 To run several settings at once, give each its own `--port` after `--extra`.
@@ -1456,7 +1446,7 @@ rows of the old plan before entering the new one, which is upstream's own latenc
 model. B-Spline's planner gets the sim clock and runs synchronously
 ([clock / synchronous](../baselines/bspline_spline_plan.py#L93)) -- the only change to
 that file. Episode time is simulated seconds, written to `wall_time_s` so
-`rollout_summary.py` reads it unchanged, with real time beside it as
+`python -m viz summary` reads it unchanged, with real time beside it as
 `clock_time_s`.
 
 **SAIL** ([`sail_episode`](rollout.py#L253),
@@ -1539,7 +1529,7 @@ manifest.
 ## Results
 
 8 tasks x 20 episodes, stock plant, all on 2026-09-26 unless marked. These are
-the sweeps in `libero_report/`; `rollout_summary.py --sweep <id>` reprints any
+the sweeps in `libero_report/`; `python -m viz summary --sweep <id>` reprints any
 of them.
 
 | method | sweep | success | mean median-time |
@@ -1565,7 +1555,7 @@ success. 8x is worse than 1x on both.
 
 8x fails on replan rate, not the action envelope. Plans per env step over
 successful episodes: 0.072 at 1x, 0.152 at 2x, 0.342 at 4x, **0.844 at 8x**.
-(`viz/rollout_report.py` pools all episodes instead, so its figures are
+(the summary sheet pools all episodes instead, so its figures are
 higher -- a timeout replans for the full 400 steps.) A plan's horizon in wall-time
 shrinks as `1/speed`, so at 8x the spline is consumed in about one env step and
 B-Spline becomes a single-step controller, losing the open-loop plan it depends
@@ -1664,11 +1654,10 @@ mujoco, no policy, no GPU, ~1 min for five demos.
 | [libero_rollout.sh](libero_rollout.sh) | starts the server and the env in their own venvs |
 | [policy/setup_baseline_envs.sh](../../policy/setup_baseline_envs.sh) | builds the two baseline venvs |
 | [tests/rollouts_tests/check_libero_sim_rollout.py](../../tests/rollouts_tests/check_libero_sim_rollout.py) | replays demos through the executor |
-| [viz/rollout_summary.py](../../viz/rollout_summary.py) | the comparison table |
-| [viz/rollout_report.py](../../viz/rollout_report.py) | PNG summary sheets, one per sweep |
-| [viz/collect_rollout_report.sh](../../viz/collect_rollout_report.sh) | sheets + videos into one folder |
+| `python -m viz summary` ([viz/cmd_summary.py](../../viz/cmd_summary.py)) | the comparison table and the HTML summary sheet |
+| `python -m viz collect` ([viz/cmd_collect.py](../../viz/cmd_collect.py)) | sheets + videos into one folder |
 
 Unchanged and reused: both `*_bridge/train.py`, both `*_bridge/policy_server.py`,
-`train_common.py`, `zmq_client.py`. `run_record.py` and `rollout_summary.py` only
+`train_common.py`, `zmq_client.py`. `run_record.py` and `python -m viz summary` only
 gained sweep ids, the OSC each run recorded and, for the summary, the
 instruction beside a numbered task.

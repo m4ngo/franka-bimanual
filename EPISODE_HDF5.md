@@ -78,7 +78,7 @@ Files written before the frame attrs existed are all `base` / `xyzw` /
 
 | dataset | shape | meaning |
 |---|---|---|
-| `policy_action` | (T, K) | the policy's own action before it became a goal; `policy_action_format` says what K is (`osc_delta_norm7`, `lerobot_row10`) |
+| `policy_action` | (T, K) | the policy's own action before it became a goal; `policy_action_format` says what K is (`osc_delta_norm7`, `lerobot_row10`, `chunk_rel9`). `chunk_rel9` is the (T, 9) policy action of one `run_residual.py` step: dpos 3, drot 3, gripper 1, kp 1, kd 1, normalised as the controller takes them |
 | `gain_action` | (T, 2) | normalised kp/kd action `[a_kp, a_kd]` sent each step |
 | `kp`, `kd` | (T, 6) | the physical gains the arm resolved from it |
 | `tau_cmd`, `tau_measured`, `tau_ext` | (T, 7) | joint torques |
@@ -118,6 +118,19 @@ grip site sits in the FR3 flange frame, measured at the start pose),
 | `<run>/episodes.hdf5`, `<run>/sim_replay.hdf5` | `rollouts/results_json_to_hdf5.py` | a legacy `results.json` run translated |
 | any | `sysid/merge_episodes.py` | several episode files joined into one, with renames and the `_train` / `_validate` split |
 
+## The companion file
+
+`<run>/episodes_extra.hdf5` holds the fields the page needs that the layout above does
+not allow (multi-fast's validator rejects unknown datasets, so they cannot go in the main
+file). Root attr `schema = "franka_episodes_extra/1"`; one group `data/<episode>/` per
+episode, with the same episode names and the same row count `T` as the main file. Every
+dataset is optional: `gripper` and `gripper_goal` (T,), `chunk_base` and `chunk_total`
+(T, H, 3) forecasts (NaN where no forecast was made), `chunk_index` (T,). Attr `video` on
+an episode is its video path relative to the run folder. `viz/episode_files.py` reads and
+writes it (atomic temp file and rename, after the main file). An episode missing from it,
+or with a different row count, gets its page without those sections and one warning.
+`python -m viz convert <run>` builds both files for an older run from its `dataset/`.
+
 Writers go through `episode_hdf5.write_episodes` (whole file, written to a
 temp file and renamed, so a crash never leaves a torn file) or
 `episode_hdf5.upsert_episodes` (add or replace episodes in an existing file).
@@ -127,8 +140,9 @@ temp file and renamed, so a crash never leaves a torn file) or
 - `sysid/multi-fast/scripts/sysid/fit_sim_controller.py` and `rollout_fit.py`: every
   `*.hdf5` in a directory, `absolute_pose_quat` only.
 - `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py`: one episode of `episodes.hdf5`.
-- `viz/plot_episodes.py`: `episodes.hdf5` and, when present,
-  `sim_replay.hdf5`, paired by episode name.
+- `python -m viz episode <run>` (`viz/cmd_episode.py`): `episodes.hdf5` and, when present,
+  `sim_replay.hdf5`, paired by episode name, plus `episodes_extra.hdf5` (below).
+  After a sim replay run `python -m viz episode <run>`, since multi-fast still prints plot skipped.
 
 Readers use `episode_hdf5.read_episodes(path)`, which returns
 `(name, arrays, attrs, curve)` per episode, and `with_defaults(attrs)` for the
