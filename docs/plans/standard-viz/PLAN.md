@@ -339,6 +339,19 @@ folded into `test_summary_sheet.py`, LIBERO check asserts a valid file.
 | R2 | minor | `chunks.npz` keep-or-stop left open | upheld | S2: keep writing it; `ChunkLog` moves into the library |
 | R2 | minor | `sim_replay_extra.hdf5` unused | upheld | dropped |
 
+### Round 3 — 2026-12-20
+
+**Lanes:** claude, one reviewer with both lenses; cross-family: no.
+
+**Changed since Round 2:** S2 converter per control mode (EE_DELTA goal reconstructed),
+force and outcome sources, companion joined per episode with mismatch handling,
+`chunks.npz` kept with `ChunkLog` moved into the library, `sim_replay_extra.hdf5` dropped;
+S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
+`runs.iter_runs(kind, dataset, kind_dir)`.
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+
 ## Implementation Tasks
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
