@@ -402,7 +402,8 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 | T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-10 | check_baseline_rollout_offline | done |
 | T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-14 | own check | done |
 | T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-13 | --help | done |
-| T13 | Delete old scripts, switch every grep hit, docs, run_all registry, test_viz_cli | viz/ old files, docs, tests/run_all.py, CLAUDE.md lines | standard / claude-sonnet-5-5 |  | S8 commands | pending |
+| T13a | Delete old viz scripts, switch code refs, run_all registry, test_viz_cli | viz/, rollouts/*.py, sysid/*.py, tests/ | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-16 | S8 commands | in_progress |
+| T13b | Docs, CLAUDE.md lines, control.yaml comment switch | *.md, config/control.yaml:88 comment | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-17 | grep, --help | in_progress |
 
 ## Log
 
@@ -449,3 +450,4 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 - 2026-12-20: T9 worker went idle without a result; stopped. Scout found unguarded companion/extras writes (can lose the run-record row) and a few small gaps; fix round dispatched as wc-bf25c0a4fc48-worker-15 on the same branch (not yet merged). run_reach/openpi need no writer per S2.
 - 2026-12-20 — T11 accepted (band: self, partial: workers idle without result card; test_sysid_pages 4 ok incl. errors-match-old-module; compileall clean; code not read line by line). Choices: sweep.json format in sysid_sections.load_sweep; reference drawn as base_sim with identity grip offset; obs_timing post_period; missing reference fields filled; pages in <run>/pages/; aggregate.html name kept; extra Tracking error section; pairs from *.hdf5 excluding names with "aggregate".
 - 2026-12-20 — T9 accepted after fix round (band: bigger-scout + report read; synthetic check output in report; offline check cannot run, no torch/lerobot). Choices: policy_action_format chunk_rel9 (T,9)= dpos3,drot3,grip1,kp1,kd1, to be documented in EPISODE_HDF5.md by T13; _file_episode also wraps episode_record; viz/recorder.py duplicates EpisodeRecorder until T13 deletes residual_viz; page names episode_ep000; ep.notes episodes_hdf5_error/episode_name added.
+- 2026-12-20: T13 split into T13a (code, tests, registry, worker-16) and T13b (docs, worker-17), disjoint boundaries, dispatched in parallel.
