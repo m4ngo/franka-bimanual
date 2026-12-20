@@ -126,9 +126,11 @@ def open_rollout_run(rig: str, label: str, out: str | None, moves_arm: bool) -> 
 	`<data root>/rollouts`. The caller leaves the run (`with` or `__exit__`) so
 	its status is set. `moves_arm` is true only when the arm is commanded.
 	"""
-	return runs.new_run("rollouts", rig, label, moves_arm=moves_arm,
+	run = runs.new_run("rollouts", rig, label, moves_arm=moves_arm,
 						kind_dir=Path(out).expanduser() if out else None,
 						output_args=out_args(sys.argv))
+	run.update(run={"method": label, "domain": "real"})
+	return run
 
 
 def warn_off_limits(pos_w: np.ndarray, floor: float, keep_out) -> None:

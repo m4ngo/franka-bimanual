@@ -1080,7 +1080,7 @@ def open_run(args, method: str, train_dataset: dict, *, moves_arm: bool | None =
     if local.get("exists") and local.get("path"):
         run_dir.run.add_input("train_dataset", local["path"], "dataset")
     run_dir.run.write()
-    record = rr.RunRecord(run_dir, method, train_dataset)
+    record = rr.RunRecord(run_dir, method, train_dataset, domain="real")
     if args.repo_id is None:
         args.repo_id = f"{Path(train_dataset['repo_id']).name}-{run_dir.run_id}"
     logger.info("run directory: %s", run_dir.path)

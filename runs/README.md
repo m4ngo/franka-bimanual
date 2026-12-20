@@ -36,10 +36,13 @@ reads older schema 1 files.
 - `inputs`: datasets (with a fingerprint), checkpoints and files, with hashes
 - `machine`: host and user
 - `moves_arm`: true when the run commands the real arm
+- `run.domain`: `sim` or `real` (rollouts); `runs.domain_of(manifest, run_dir)` falls back for older runs
 - `parent`, `rerun_of`, `migrated`: only when they apply
 
 Kinds add their own fields: rollouts keep `run.method`, `parameters`, `summary`;
 recordings have a `sessions` list (one entry per start or resume, with episode counts).
+
+`runs.iter_runs(kind, dataset=None, kind_dir=None)` yields `(path, manifest)` for every run of a kind, oldest first.
 
 ## The tool
 
