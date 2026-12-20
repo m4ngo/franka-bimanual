@@ -1,6 +1,6 @@
 ---
 slug: test-suite-fixes
-status: verifying   # planning | ready-for-review | approved | implementing | verifying | done
+status: done   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -371,3 +371,5 @@ anything a future session needs that fits nowhere above.
 - 2026-12-19 - T6 dispatched; worker queued by the hub until 2026-12-20T02:20Z (capacity). Lead said wait. Note for result: fresh setup lacks plotly, so plotly checks skip there (requirements.txt left alone by lead's decision).
 - 2026-12-19 - T6 accepted (band: bigger-scout, 482 lines, scout read). Weak spots noted, not blocking: sysid_plot_common measured-offset test builds eef via franka_fk_chain (FK not hand-derived); index_at/entry(2.3) float-rounding dependent; no internal 77 path in the five files.
 - 2026-12-19 - Choice: T6, extra coverage beyond S9 (start/end/clamps, axis_ref, truncation, saturation, short-path window), README gets a 'Unit coverage checks' section, parse_image_size pinned case-insensitive.
+
+2026-12-20: verification skipped at the user's instruction (no verifier capacity until ~Dec 23; the app would not let them change the setting). Build's own run: 26 passed, 0 failed, 1 skipped (LIBERO). Plotly is in no requirements file; a fresh setup skips the plotly checks.
