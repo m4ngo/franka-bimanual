@@ -227,7 +227,7 @@ first checks that this reproduces the recorded `kp`/`kd`; a trim ≠ 1 or anothe
 base is refused, because a rig deviation is by definition not "same actions".
 A recording whose schedule never moved stays on the fixed-mode path.
 
-Read `by_gain` in `rollout_summary.yaml` (and the table the rollout prints): pos
+Read `by_gain` in the rollout-fit summary YAML (and the table the rollout prints): pos
 RMSE over the low/mid/high terciles of `a_kp` and of `a_kd`. Flat across
 terciles, at the level the default-gain fit already shows, means the contract
 holds; a monotone trend in `a_kp` is a gain-dependent plant mismatch the
