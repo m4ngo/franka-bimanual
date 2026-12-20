@@ -401,7 +401,7 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 | T9 | Writers: run_residual, reach_residual, run_reach, run_residual_openpi | rollouts/residual/, check_residual_executor_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-9 | check_residual_executor_offline | in_progress |
 | T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-10 | check_baseline_rollout_offline | done |
 | T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 |  | own check | pending |
-| T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-12 | --help | in_progress |
+| T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-13 | --help | in_progress |
 | T13 | Delete old scripts, switch every grep hit, docs, run_all registry, test_viz_cli | viz/ old files, docs, tests/run_all.py, CLAUDE.md lines | standard / claude-sonnet-5-5 |  | S8 commands | pending |
 
 ## Log
@@ -441,3 +441,4 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 
 - 2026-12-20: Account weekly limit hit: scouts failed and T12's worker is 'waiting for room until 2026-12-23T15:00Z'. T1,T2,T4-T8,T10 merged; T3 and T9 committed but have not reported. Asked lead how to proceed.
 - 2026-12-20: Sub-lead restarted (account not limited). Reconciled: T3 and T9 live with commits, asked to report. T12's stale worker-11 stopped; T12 restarted as worker-12 (--replaces worker-11). T11 waits for T3 to merge (it builds on the page overlay hook).
+- 2026-12-20: T12 attempt 1 (worker-12) merged to get its code on the branch but NOT accepted: scout found dead episode links in the bundle's summary.html, wrong index.json osc shape, --runs label fallback. Fix round dispatched as worker-13 on the same branch.
