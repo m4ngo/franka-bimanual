@@ -1,6 +1,6 @@
 ---
 slug: standard-viz
-status: planning   # planning | ready-for-review | approved | implementing | verifying | done
+status: ready-for-review   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -12,8 +12,7 @@ get buried as this file grows. **Map:** `MAP.md`.
 
 ## Open Questions
 
-### Q6: Agree the mockups
-- Episode page and summary sheet, from the designer.
+None.
 
 ## Watch List
 
@@ -38,33 +37,218 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 9 | One `viz` command with subcommands replaces the plot scripts; every old script is deleted and every caller, test and doc is switched to the new command or library | Picked on the card: one command, delete the old | user |
 | 10 | Sysid fit pages use the shared episode page with the sim overlay, plus fit-specific sections (per-gain error, sweep scores); `sysid_plot_common.py` is deleted | Picked on the card: shared page plus fit panels | user |
 | 11 | Old residual runs that kept per-step data only inside their HTML keep that HTML; nothing rebuilds them (no data to read). This satisfies "runs on disk stay viewable" | No data to convert; Watch List 1 | defaulted |
+| 12 | The four mockups are agreed: `mockup-episode-page.html`, `mockup-episode-page-sim-overlay.html`, `mockup-episode-page-reduced.html`, `mockup-summary-sheet.html` (all 1440x900) | Picked on the card: agree all four | user |
+| 13 | Fields the page needs that multi-fast's validator rejects (gripper, forecasts, chunk index, video) go in a companion `episodes_extra.hdf5` | `episode_hdf5.validate_episode` rejects unknown datasets (`episode_hdf5.py:307-308` at `ea594f2`) and multi-fast is not edited (decision 8) | defaulted |
+| 14 | The HTML summary sheet replaces `rollout_report.py`'s PNG sheets; sweep content becomes sheet sections | One summary sheet for everything is the IDEA's ask | defaulted |
+| 15 | Reach runs without a manifest `summary` are summarised from their `episodes.hdf5` attrs | MAP.md item 3; keeps runs on disk summarisable | defaulted |
 
 ## Spec
 
-To be written in full as decisions land. Settled so far:
+The settled design. Read IDEA.md and MAP.md first; `docs/maps/viz.md` and
+`docs/maps/episode-data.md` carry line pointers for every file named here.
 
-- **Episode data.** One per-episode file format for every rollout path, sim and real:
-  the `episodes.hdf5` / `sim_replay.hdf5` layout in `EPISODE_HDF5.md`, extended with
-  optional fields for what the diffusion paths have (gains, chunks, forecasts). Every
-  rollout writer (reach, `run_residual.py`, real SAIL / B-Spline) writes it. The episode
-  page reads only this format. A converter turns an existing run that kept its per-step
-  data in a LeRobot dataset (`dataset/*.parquet`) into this file so it gets the same page.
-- **LIBERO sim.** `rollouts/libero_sim/rollout.py` writes the same per-episode file
-  (EE path, gripper, goals, force each step). Sim runs recorded before this change, which
-  have no per-step arm data, get a reduced episode page: video, force and outcome only.
-- **Sim-vs-real comparison.** The viz command builds the comparison pages and the
-  per-step error file (today's `compare_*.html`, `errors.json`) for a run folder whose
-  episode file has a `sim_replay.hdf5` beside it. Nothing in `sysid/multi-fast` is edited
-  and its pin does not move; docs tell the user to run the viz command after a sim replay.
-- **Entry point.** One `python -m viz <subcommand>` command (episode, summary, compare,
-  coverage, package, and any others the old scripts covered). The old scripts in `viz/`
-  are deleted, not wrapped. Every code caller (MAP.md item 6), every test under
-  `tests/viz_tests/` and the other layers, `tests/run_all.py`'s registry, and every doc
-  that names an old script is switched over in this change.
-- **Sysid.** `sysid/run_sysid.py` and the sysid plots build the shared episode page with
-  sim drawn over real, plus fit-specific sections (per-gain error, sweep scores).
-  `viz/sysid_plot_common.py`, `sysid_viz.py` and `sysid_aggregate.py` are folded in and deleted.
-- **Old runs.** Runs whose per-step data lives only inside an old HTML page keep that page.
+### S1. Mockups
+
+The build must match these (all 1440x900, under `docs/plans/standard-viz/artifacts/`):
+
+| File | Screen / state |
+|---|---|
+| `mockup-episode-page.html` | Episode page, real rollout, every optional section present |
+| `mockup-episode-page-sim-overlay.html` | Episode page with sim drawn over real and the per-step error panel; the sysid-only sections at the bottom |
+| `mockup-episode-page-reduced.html` | Reduced page for a run with no per-step arm data |
+| `mockup-summary-sheet.html` | Summary sheet for one task: methods as rows, sim and real side by side |
+
+Sections drawn with a dashed border in the mockups appear only when the data has them;
+an absent section leaves no empty box. The real pages are Plotly HTML (decision 2), so
+"match" means the same sections, order, labels and controls, not pixel identity.
+
+`.gitignore` gains `!docs/plans/*/artifacts/*.html` (it ignores `*.html` today), and the
+four mockups are committed as the build's first commit.
+
+### S2. Episode data
+
+One per-episode format for every rollout path, sim and real (decisions 6, 7).
+
+- **Main file.** `<run>/episodes.hdf5` (real or sim rollout) and `<run>/sim_replay.hdf5`
+  (sim replay of a real run), in the layout of `EPISODE_HDF5.md`, written and read through
+  the multi-fast `utils/sysid/episode_hdf5.py` (`write_episodes` / `upsert_episodes` /
+  `read_episodes`), unchanged. Its validator rejects any dataset not in its
+  `REQUIRED`/`OPTIONAL` lists, and multi-fast is not edited (decision 8), so nothing new
+  goes in this file.
+- **Companion file.** Fields the page needs that the main layout does not allow go in
+  `<run>/episodes_extra.hdf5` (and `sim_replay_extra.hdf5` beside a sim replay): root group
+  `data/<episode>/`, the same episode names, datasets with the same row count `T` as the
+  main episode. Root attr `schema = "franka_episodes_extra/1"`. Defined fields, each
+  optional:
+  - `gripper` (T,) normalised position in [0, 1]; `gripper_goal` (T,) the commanded one.
+  - `chunk_base`, `chunk_total` (T, H, 3): the base and base-plus-residual EE position
+    forecasts the policy emitted at each step (residual and diffusion paths); NaN rows
+    where no forecast was made that step.
+  - `chunk_index` (T,) which policy chunk each row belongs to (SAIL / B-Spline `chunks.npz`).
+  - attr `video` on an episode: path of its video relative to the run folder, when one exists.
+  The companion file is written atomically (temp file and rename), like the main one. A
+  run without it gets a page without those sections.
+- **Writers.** Each writes the main file plus the companion when it has companion fields,
+  at the end of each episode (upsert), so a run killed midway keeps its finished episodes:
+  - existing: `rollouts/real_reach_rollout.py`, `real_trajectory_rollout.py`,
+    `residual/reach_residual.py` (unchanged main file; add the companion where they have
+    gripper data);
+  - new: `rollouts/residual/run_residual.py` (base and residual, method `multifast`) from
+    its `EpisodeRecorder`; `rollouts/baselines/sail_rollout.py` and `bspline_rollout.py`
+    (`chunks.npz` content moves into the companion's `chunk_index` and forecasts; the
+    run keeps writing `chunks.npz` only if something other than viz reads it, else stops);
+    `rollouts/libero_sim/rollout.py` (sim, `frame = base_sim`,
+    `ee_convention = robosuite_grip_site`, `source = sim`).
+  - New writers use `action_format = absolute_pose_quat` with `action` and
+    `eef_goal_*` = the OSC goal actually dispatched that step (real: `_last_osc_goal`;
+    sim: robosuite's controller goal), `obs_timing = post_period`, and the policy's own
+    output in `policy_action` with a `policy_action_format`. Every file they write passes
+    `episode_hdf5.validate`.
+- **Converter.** `python -m viz convert <run>` builds `episodes.hdf5` + companion for an
+  existing real run that has `dataset/` (LeRobot parquet: `observation.state` joints,
+  `action` rows `[x y z qx qy qz qw gripper kp kd]`) and optional `chunks.npz`, the way
+  `viz/rollout_viz.py:71-100` reads them today. It refuses (exit 1, says why) when the run
+  already has `episodes.hdf5`, unless `--force`. EE pose comes from FK of the joints.
+- **No per-step data.** A run with neither file nor `dataset/` (LIBERO sim runs recorded
+  before this change) gets the reduced page (S3). A run whose only per-step record is an
+  old `episode_NNN.html` (old `run_residual` runs) keeps that HTML; viz does not overwrite
+  it (decision 11).
+
+### S3. Episode page
+
+`python -m viz episode <run> [--episode NAME] [--out DIR]` writes one page per episode,
+`episode_<name>.html`, into the run folder (or `--out`). One builder for every path:
+reach, residual, SAIL, B-Spline, LIBERO sim, sysid.
+
+- Sections per `mockup-episode-page.html`: header (method and configuration label from
+  S5, sim or real, task, episode, outcome, and provenance from the manifest: command,
+  git commit, checkpoint); 3D view in the world frame (arm skeleton by FK, EE path, goal,
+  EE axes, forecasts when present) on one shared time slider with every panel; video when
+  the companion names one; panels for EE position vs goal, orientation vs goal, gripper,
+  gains (kp/kd), EE force.
+- **Overlay.** When `sim_replay.hdf5` beside it has the same episode name, sim is drawn
+  over real as in `mockup-episode-page-sim-overlay.html` (rows aligned per `obs_timing`
+  exactly as `viz/plot_episodes.py` does today), with the per-step error panel, and
+  `errors.json` for the run is written with the same content `plot_episodes.save_run_html`
+  writes today (decision 8). This replaces `compare_*.html`.
+- **Reduced page** per `mockup-episode-page-reduced.html` for runs under S2 "No per-step
+  data": header, video, force (from `force_profiles.npz`), outcome (from `episodes.jsonl`),
+  and the one-line note.
+- World frame: real data through `robot_base_in_world`; sim (`base_sim`) through the same
+  transform the sim replay comparison uses today. One FK, one pose-axes helper, one colour
+  set in the library (the copies listed in `docs/maps/viz.md` "Copied helpers" go).
+- Rollout writers that render a page at run end today (`real_reach_rollout.py`,
+  `run_residual.py`, `reach_residual.py`, `sail_rollout.py`, `bspline_rollout.py`) call the
+  library after writing their files, so the page appears where it does now.
+
+### S4. Sysid pages
+
+`sysid/run_sysid.py` and `python -m viz sysid <dir>` draw each reference-vs-replay
+episode with the S3 page in overlay form, plus the sysid-only sections of
+`mockup-episode-page-sim-overlay.html` (per-gain error before and after the fit, sweep
+scores and the top-candidates table), and the aggregate page `sysid_aggregate.py` writes
+today. Error numbers (`compute_trajectory_errors`, `errors.json`) are unchanged in value.
+
+### S5. Summary sheet
+
+`python -m viz summary <task-or-run-dirs...> [--json] [--out DIR]`:
+
+- **Finding runs.** A new `runs.iter_runs(kind, dataset=None, root=None)` yields
+  `(path, manifest)` for every run folder of that kind (all datasets, or one), newest
+  last, reading with `runs.read_manifest`. Every viz tool that globs `*/*/manifest.json`
+  today uses it (decision 4). A task argument is a training-dataset id; run-dir arguments
+  are taken as given.
+- **Sim or real.** `RunRecord` and the reach writers record `run.domain` = `sim` or `real`.
+  Without it: `environment.physical_arm` → real; `environment.suite` or `environment.task`
+  → sim; reach run folder (has `episodes.hdf5`, `source = arm`) → real; otherwise
+  `unknown`, shown as such (decision 3).
+- **Rows** are configurations, labelled by the rule in `package_real_eval.condition`
+  generalised: `bspline` → `B-Spline <speed>x`, `sail` → `SAIL <speed>x`, `multifast` →
+  `base dp` or `base dp + ZAP` by `policy.residual_enabled`, other methods by name; reach
+  runs by their label. Columns: sim and real side by side, per `mockup-summary-sheet.html`:
+  success rate with counts, mean duration, peak force, episode-page links, a provenance
+  line per run. Several runs of one configuration and domain: the newest is shown, the
+  others listed under it.
+- **Runs without a summary.** Reach runs have no `summary`/`episodes.jsonl`; the sheet
+  computes success from the `success` attrs and force from `ee_force_max_n` in
+  `episodes.hdf5`. A run with neither shows the mockup's "cannot be summarised" note with
+  the reason, never `?` cells.
+- **Sweeps.** When the runs share a `run.sweep` (LIBERO), the sheet adds a per-task outcome
+  table and the OSC-parameter columns `rollout_report.py` shows today, in the sheet's style.
+- Output: `summary.html` in a new `eval/<dataset>/<ts>-summary/` run via
+  `viz/_eval_out.out_folder` (decision 5), or `--out`. The text table `rollout_summary.py`
+  prints today stays on stdout; `--json` prints its JSON.
+- The PNG sheets of `rollout_report.py` are replaced by this page.
+
+### S6. One command, old scripts deleted
+
+`python -m viz <subcommand>` (decision 9). Every old script maps to a subcommand and is
+deleted:
+
+| Old | New |
+|---|---|
+| `plot_episodes.py`, `residual_viz.py` (pages), `rollout_viz.py`, `sysid_plot_common.py`, `sysid_viz.py`, `sysid_aggregate.py` | `episode`, `sysid` (S3, S4); `convert` (S2) |
+| `residual_viz.save_latency_html`, `plot_policy_pcd.py` | `latency`, `pcd` |
+| `rollout_summary.py`, `rollout_report.py` | `summary` (S5) |
+| `package_real_eval.py`, `collect_rollout_report.sh` | `package`, `collect`: same bundle contents, with the summary sheet in place of PNG sheets |
+| `compare_real_libero_demos.py`, `compare_residual_rollouts.py` | `demos`, `deviation`: same outputs |
+| `plot_dataset_coverage.py`, `plot_joint_saturation.py`, `stitch_videos.py` | `coverage`, `saturation`, `stitch`: same outputs |
+| `visualize_episode.py` / `.sh` | `rerun` |
+
+`viz/_eval_out.py` stays as a library module. Library code lives in `viz/` as modules
+(the split is the builder's choice); `viz/__main__.py` is the command. Subcommands whose
+outputs are "same" keep their flags and file names. `--help` lists every subcommand.
+
+Every caller switches in this change: the code callers and test imports in MAP.md item 6
+(including `run_reach.py`'s private `_propagate_pose_traj` and
+`rollout_common.py`'s `ChunkLog`), `ENTRYPOINTS.md`, `README.md`, `EPISODE_HDF5.md`
+(add the companion file), `REACH_PORT.md`, `TRAIN_AND_EVAL.md`,
+`NEW_DIFFUSION_POLICY_ARCH.md`, `policy/README.md`, `rollouts/baselines/ROLLOUT.md`,
+`rollouts/libero_sim/LIBERO_SIM.md` (drop the `#L` anchors into deleted files),
+`sysid/SYSID.md`, and the `CLAUDE.md` lines that name viz scripts (only those lines; the
+CLAUDE.md rewrite is part 7). A note in `EPISODE_HDF5.md` and `ROLLOUT.md` says to run
+`python -m viz episode <run>` after a sim replay, since multi-fast still prints "plot
+skipped".
+
+### S7. Tests
+
+New offline checks in `tests/viz_tests/`, each registered in `tests/run_all.py`'s
+`REGISTRY` with its needs:
+
+- `test_episode_page.py`: builds a synthetic run (main file via `episode_hdf5`, companion,
+  manifest, `sim_replay.hdf5`) in a temp dir; asserts one page per episode, the overlay
+  and `errors.json` appear only with a sim replay, the reduced page for a run with only
+  `episodes.jsonl` + `force_profiles.npz`, and that sections absent from the data are
+  absent from the page. Needs the submodule, `plotly`, `h5py`.
+- `test_summary_sheet.py`: fake manifests for every method, both domains, a reach run
+  without `summary`, and a run with nothing summarisable; asserts row labels, sim/real
+  placement, the fallback rule, and the note. Needs only numpy (plus h5py for the reach
+  case, skipped with the reason when missing).
+- `test_convert.py`: a tiny LeRobot-shaped parquet run converts to a file that passes
+  `episode_hdf5.validate`. Needs `pandas`, `h5py`, the submodule.
+- `tests/runs_tests/`: `runs.iter_runs` on a temp tree.
+- The existing `check_reach_compare_offline.py` and `test_rollout_summary.py` are moved
+  onto the new API; the three offline rollout checks (`check_real_reach_offline.py`,
+  `check_baseline_rollout_offline.py`, `check_residual_executor_offline.py`) assert the
+  rollout now leaves a valid `episodes.hdf5`.
+
+### S8. Validation commands
+
+```
+python tests/run_all.py --layer viz --layer runs --layer rollouts --layer sysid --layer repo
+python -m viz --help
+python -m viz summary --help
+python -m compileall -q viz runs rollouts sysid
+git grep -nE "plot_episodes|residual_viz|rollout_viz|rollout_summary|rollout_report|sysid_plot_common|package_real_eval|plot_dataset_coverage|stitch_videos|visualize_episode" -- ':!docs/plans' ':!docs/maps'   # expect no hits
+```
+
+A check skipped for a missing need is not a pass; the verifier says which were skipped.
+
+### S9. Not doing
+
+- No edit to `sysid/multi-fast` or its pin; no new fields in the main episode file.
+- No change to what control, training or sysid fitting compute.
+- Old `run_residual` HTML pages are not rebuilt.
 
 ## Accepted Risks
 
@@ -72,6 +256,15 @@ To be written in full as decisions land. Settled so far:
 |------|--------------|-------|
 
 ## Review Rounds
+
+### Round 1 — 2026-12-20
+
+**Lanes:** claude, one reviewer with both lenses; cross-family: no.
+
+**Changed since Round 0:** n/a (first round — whole Spec in scope)
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
 
 ## Implementation Tasks
 
