@@ -395,7 +395,7 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 | T3 | Episode page: real, overlay, reduced, errors.json; `viz episode`; `viz.page.render_run_pages` `tricky` | viz/page*.py, viz/cmd_episode.py, check_reach_compare_offline.py, test_episode_page.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-3 | test_episode_page, check_reach_compare | in_progress |
 | T4 | Summary sheet + `viz summary`, evaluate.py switch | viz/summary*.py, cmd_summary.py, test_summary_sheet.py, evaluate.py, _runs_check_viz.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-4 | test_summary_sheet | in_progress |
 | T5 | Converter `viz convert` | viz/convert.py, cmd_convert.py, test_convert.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-5 | test_convert | in_progress |
-| T6 | Port coverage, saturation, stitch, rerun, pcd, latency as subcommands | viz/cmd_{coverage,saturation,stitch,rerun,pcd,latency}.py (+helpers) | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-6 | --help, compileall | in_progress |
+| T6 | Port coverage, saturation, stitch, rerun, pcd, latency as subcommands | viz/cmd_{coverage,saturation,stitch,rerun,pcd,latency}.py (+helpers) | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-6 | --help, compileall | done |
 | T7 | Port demos, deviation as subcommands | viz/cmd_{demos,deviation}.py (+helpers) | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-7 | --help, compileall | done |
 | T8 | Writers: real_reach, real_trajectory, libero_sim rollout write episodes.hdf5 (+companion), call render | rollouts/real_reach_rollout.py, real_trajectory_rollout.py, libero_sim/rollout.py, their offline checks | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-8 | check_real_reach_offline, check_libero_sim_rollout | in_progress |
 | T9 | Writers: run_residual, reach_residual, run_reach, run_residual_openpi | rollouts/residual/, check_residual_executor_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-9 | check_residual_executor_offline | in_progress |
@@ -422,3 +422,6 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 
 - 2026-12-20 — T7 accepted (band: self): diffed against originals, only lazy-import wrapper, add_arguments/run, iter_runs change; --help works for both.
 - 2026-12-20 — Choice: T7, cmd_deviation: --outputs-root split into kind_dir/dataset for iter_runs, -multifast suffix filter kept; numba applied lazily; heavy modules bound as globals by _load_deps().
+
+- 2026-12-20 — T6 accepted (band: self): all six --help ok; franka_jacobian.fk_chain vs viz.geometry.franka_fk_chain max diff 0.0 on random q; ported bodies otherwise copied.
+- 2026-12-20 — Choice: T6, cmd_latency: CLI is positional JSON/JSONL events, -o, --title; usage errors in coverage/saturation/pcd print to stderr and return 2; stitch keeps module-level _PARSER; rerun/saturation FK via viz.geometry. T9 imports viz.cmd_latency.save_latency_html and viz.cmd_pcd.save_policy_pcd_npz/html.
