@@ -12,11 +12,10 @@ two stages). RealReach owns the curve, the cursor, success and the wire.
 Each episode can run the base alone, the residual on it, or both in succession
 on the same curve (`policy`). Everything lands in one
 <data root>/rollouts/<rig>/<timestamp>-reach_residual/ (a manifest.json beside):
-episodes.hdf5 (base frame, EPISODE_HDF5.md; one group per episode and variant)
-and one viz.py HTML per episode and variant -- the base and total chunk
-forecasts, gains, gripper and residual rotation, with the reach curve drawn
-for reference and, on a residual episode that followed a base one, that base
-run's actual trail.
+episodes.hdf5 (base frame, EPISODE_HDF5.md; one group per episode and variant),
+episodes_extra.hdf5 (gripper and the base and total chunk forecasts, written
+after each episode), and one episode page per episode and variant from
+`viz.render_run_pages`.
 """
 
 import sys
@@ -46,7 +45,7 @@ from rollouts.real_reach_rollout import (  # noqa: E402
 from rollouts.baselines.force_log import force_attrs, force_stats, note as force_note  # noqa: E402
 from stable_baselines3 import FAST  # noqa: E402
 from utils.base_policy_utils import load_base_policy  # noqa: E402
-from viz.residual_viz import EpisodeRecorder, save_episode_html, save_rollout_html  # noqa: E402
+from viz.recorder import EpisodeRecorder, render_pages, write_companion  # noqa: E402
 
 PRODUCER = "rollouts/residual/run_residual.py"
 # Which variants one episode runs, in order. "both" pairs them on one curve.
@@ -235,23 +234,6 @@ def run_episode(model: FAST, env: RealReach, recorder: ReachEpisodeRecorder,
     return info
 
 
-def save_html(viz_rec: EpisodeRecorder, path: Path, arm: str, base_only: bool, title: str,
-              stride: int, reference: np.ndarray | None) -> None:
-    """viz.py's animated HTML, the arm placed by its own base pose. Base-only
-    episodes get the rollout figure, as the LeRobot path does."""
-    base = fc.robot_base_in_world(arm)
-    kw = dict(title=title, frame_stride=stride, fps=fc.control_fps(),
-              robot_base_in_world_translation=tuple(base.translation),
-              robot_base_in_world_quat_wxyz=tuple(base.quat_wxyz),
-              cam_in_world_rotation=None, cam_in_world_translation=None)
-    if base_only:
-        save_rollout_html(viz_rec, str(path), **kw)
-    else:
-        save_episode_html(viz_rec, str(path), reference_trail=reference,
-                          reference_name="base-only actual EE", **kw)
-    print(f"viz -> {path}")
-
-
 def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
         device: str, out: str | None, viz_stride: int, no_viz: bool,
         exec_horizon: int | None = None, base_exec_horizon: int | None = None) -> None:
@@ -316,7 +298,6 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
 
         recorder = ReachEpisodeRecorder(arm, seed)
         for ep in range(episodes):
-            reference = None      # the base variant's trail, for the residual's figure
             for variant in variants:
                 base_only = variant == "base"
                 viz_rec = EpisodeRecorder()
@@ -332,11 +313,11 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
                 if "ee_force" in arrays:
                     print(f"  {variant} episode {ep}{force_note(force_stats(arrays['ee_force']))}")
                 trace = flush(run_dir, results, meta, PRODUCER)
+                # After the main file, as the companion is: a kill between them costs
+                # the page its companion sections, never the episode.
+                write_companion(run_dir, results[-1][0], viz_rec, int(attrs["num_samples"]))
                 if not no_viz:
-                    save_html(viz_rec, run_dir / f"episode_{ep:03d}_{variant}.html", arm,
-                              base_only, f"{variant} -- episode {ep}", viz_stride, reference)
-                if base_only:
-                    reference = base_to_world(arm, arrays["eef_pos"])
+                    render_pages(run_dir, results[-1][0])
 
         for variant in variants:
             done = [r for r in results if r[2]["policy"] == variant]
