@@ -33,7 +33,9 @@ from rollouts.residual import env_wrapper as ew  # noqa: E402
 from rollouts.residual import reach_residual  # noqa: E402
 from rollouts.residual import run_residual  # noqa: E402
 from rollouts.residual.policy_wrapper import BasePolicy, ObservationHistory  # noqa: E402
-from viz.residual_viz import EpisodeRecorder  # noqa: E402
+from utils.sysid import episode_hdf5  # noqa: E402
+from viz.episode_files import read_companion  # noqa: E402
+from viz.recorder import EpisodeRecorder, PostPeriodRows, save_episode_files  # noqa: E402
 
 rng = np.random.default_rng(0)
 failures: list[str] = []
@@ -194,6 +196,7 @@ class FakeArm:
         self.rot = Rotation.from_quat([a["r_qx"], a["r_qy"], a["r_qz"], a["r_qw"]]) * Rotation.from_quat(quat)
         self.goals.append(self.pos.copy())
         self.sent.append(dict(a))
+        self._last_osc_goal = {"r": (self.pos.copy(), self.rot.as_quat())}
 
 
 class LineBase(ObservationHistory):
@@ -288,13 +291,68 @@ def check_history() -> None:
     check("reset empties it and the next observation pads again", w4 == [] and h.window() == ["d", "d"])
 
 
-def check_loop() -> None:
-    print("_run_episode against a fake arm")
-    # No terminal here: raw mode and key polling are stubbed out.
+def stub_terminal() -> None:
+    """No terminal here: raw mode and key polling are stubbed out."""
     run_residual.termios = types.SimpleNamespace(tcgetattr=lambda f: None, tcsetattr=lambda *a: None,
                                                  TCSADRAIN=0)
     run_residual.tty = types.SimpleNamespace(setraw=lambda f: None)
     run_residual._stdin_key_pressed = lambda: False
+
+
+def check_episode_files() -> None:
+    print("the episode files a rollout leaves")
+    stub_terminal()
+    arm, recorder = FakeArm(), EpisodeRecorder()
+    rows = PostPeriodRows(0, "right", run_residual.POLICY_ACTION_FORMAT, {"method": "multifast", "policy": "base"})
+    run_residual._run_episode(arm, LineBase(), None, dataset=None, episode_time_s=0.5, fps=50.0,
+                              recorder=recorder, rows=rows)
+    n = len(arm.sent)
+    episode = rows.episode_record(n, True)
+    with tempfile.TemporaryDirectory() as tmp:
+        written = save_episode_files(tmp, episode, root_attrs={"meta": {"arm": "right"}, "arm": "right"},
+                                     producer="check", recorder=recorder)
+        path = Path(tmp) / "episodes.hdf5"
+        problems = episode_hdf5.validate(path, legacy_ok=False)
+        check("episodes.hdf5 passes episode_hdf5.validate", n >= 10 and not problems, "; ".join(problems))
+        (_, arrays, attrs, _), = episode_hdf5.read_episodes(path)
+        check("one row per goal sent, named ep000", attrs["num_samples"] == n == len(arrays["action"])
+              and episode[0] == "ep000")
+        check("obs_timing is post_period, action is the dispatched absolute pose",
+              attrs["obs_timing"] == "post_period" and attrs["action_format"] == "absolute_pose_quat"
+              and np.allclose(arrays["action"][:, :3], np.array(arm.goals), atol=1e-6)
+              and np.array_equal(arrays["action"][:, :3], arrays["eef_goal_pos"]))
+        check("a row's pose is the state AFTER its goal (the fake arm lands on every goal)",
+              np.allclose(arrays["eef_pos"], np.array(arm.goals), atol=1e-6))
+        check("init_qpos is the read before the first action; qvel is the measured joint velocity",
+              np.allclose(attrs["init_qpos"], 0) and attrs["qvel_source"] == "measured"
+              and arrays["qvel"].shape == (n, 7))
+        check("kp and kd are (T, 6); policy_action carries its format",
+              arrays["kp"].shape == (n, 6) and arrays["kd"].shape == (n, 6)
+              and arrays["policy_action"].shape == (n, 9)
+              and attrs["policy_action_format"] == run_residual.POLICY_ACTION_FORMAT)
+        extra = read_companion(tmp).get("ep000", {})
+        starts = np.arange(0, n, ew._CHUNK_EXEC)
+        check("the companion has gripper, gripper_goal and the forecasts, T rows each",
+              len(written) == 2 and {"gripper", "gripper_goal", "chunk_base", "chunk_total"} <= set(extra)
+              and all(len(extra[k]) == n for k in ("gripper", "gripper_goal", "chunk_base", "chunk_total")))
+        check("a forecast sits on each chunk's first row and nowhere else",
+              np.array_equal(np.where(~np.isnan(extra["chunk_base"][:, 0, 0]))[0], starts)
+              and extra["chunk_base"].shape[2] == 3)
+        # a second episode is added, not a replacement
+        rows2 = PostPeriodRows(1, "right", run_residual.POLICY_ACTION_FORMAT)
+        arm2, rec2 = FakeArm(), EpisodeRecorder()
+        run_residual._run_episode(arm2, LineBase(), None, dataset=None, episode_time_s=0.5, fps=50.0,
+                                  recorder=rec2, rows=rows2)
+        save_episode_files(tmp, rows2.episode_record(len(arm2.sent), False), recorder=rec2)
+        check("a second episode upserts beside the first",
+              episode_hdf5.episode_names(path) == ["ep000", "ep001"]
+              and sorted(read_companion(tmp)) == ["ep000", "ep001"]
+              and not episode_hdf5.validate(path, legacy_ok=False))
+
+
+def check_loop() -> None:
+    print("_run_episode against a fake arm")
+    stub_terminal()
 
     def run(residual, wrench=None, drift=(0.0, 0.0, 0.0), infer_lead=1, base_cls=LineBase,
             reanchor=False, rtc_delay=None, rtc_beta=0.0, gain_smooth=1, horizons=None):
@@ -468,6 +526,7 @@ def main() -> int:
     check_classifier()
     check_history()
     check_loop()
+    check_episode_files()
     print("PASS" if not failures else f"FAIL: {', '.join(failures)}")
     return 0 if not failures else 1
 

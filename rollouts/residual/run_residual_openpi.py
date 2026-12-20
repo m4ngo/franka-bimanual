@@ -222,7 +222,7 @@ def main() -> None:
         print("homing...")
         if not controller.home(**home_kwargs):
             logger.warning("homing did not converge; proceeding anyway")
-        from viz.residual_viz import EpisodeRecorder
+        from viz.recorder import EpisodeRecorder
         recorder = EpisodeRecorder() if args.viz_dir else None
         wrench = WrenchTrace(env_wrapper._ARM_KEY)
         try:
@@ -255,7 +255,7 @@ def main() -> None:
             if not controller.home(**home_kwargs):
                 logger.warning("homing did not converge; proceeding anyway")
 
-            from viz.residual_viz import EpisodeRecorder
+            from viz.recorder import EpisodeRecorder
             for ep_idx in range(args.num_episodes):
                 print(f"press right arrow to start episode {dataset.num_episodes} / {args.num_episodes} "
                       f"({args.episode_time_s:.0f}s)...")

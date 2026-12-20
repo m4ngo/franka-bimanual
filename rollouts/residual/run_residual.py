@@ -67,8 +67,7 @@ from rollouts.residual.env_wrapper import default_home_q as _default_home_q
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.datasets.video_utils import VideoEncodingManager
 from rollouts.residual.policy_wrapper import BasePolicy, ResidualPolicy, Trajectory
-from viz.residual_viz import (EpisodeRecorder, rig_frames, save_episode_html, save_latency_html,
-                 save_policy_pcd_npz, save_rollout_html)
+from viz.recorder import EpisodeRecorder, PostPeriodRows, render_pages, save_episode_files
 
 import franka_config as fc  # noqa: E402
 from rollouts.baselines import run_record as rr  # noqa: E402
@@ -83,6 +82,7 @@ from rollouts.baselines.rollout_common import (  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
+PRODUCER = "rollouts/residual/run_residual.py"
 METHOD = "multifast"  # this method's name in the shared outputs tree, beside sail and bspline
 _POSES_DIR = fc.home_poses_dir()
 _PLANT_DIR = MULTIFAST_DIR / "cfg" / "plant"
@@ -438,6 +438,9 @@ class ChunkCursor:
                             gripper=float(row[6]), kp=float(row[7]), kd=float(row[8]))
 
 
+POLICY_ACTION_FORMAT = "chunk_rel9"  # [dpos(3), drot(3), gripper, kp, kd], normalised, from the chunk anchor
+
+
 class GainFilter:
     """A causal moving average of the commanded kp/kd over the last n steps, across chunks.
 
@@ -480,6 +483,7 @@ def _record_step(recorder: EpisodeRecorder, snap: Snapshot, cursor: ChunkCursor,
         kp=action["kp"],
         kd=action["kd"],
         gripper=action[f"{_ARM_KEY}_gripper"],
+        gripper_measured=snap.obs.get(f"{_ARM_KEY}_gripper"),
         res_gripper=float(res[8]) if res is not None else 0.0,
         floor_rise=(getattr(controller, "_last_floor_rise", None) or {}).get(_ARM_KEY, 0.0),
         point_cloud=snap.cloud,
@@ -682,6 +686,7 @@ def _run_episode(
     rtc_beta: float = 0.0,
     gain_smooth: int = 1,
     horizons: tuple[int, int] | None = None,
+    rows: PostPeriodRows | None = None,
 ) -> None:
     """One episode: a chunk every _CHUNK_EXEC steps, one EE_DELTA goal per step.
 
@@ -699,6 +704,8 @@ def _run_episode(
     the step rtc_delay before its first action, with that row planned for that step.
     gain_smooth > 1 sends each step's kp/kd as the mean of the last that many commanded;
     a replay keeps its recorded gains.
+    rows, when given, collects the episodes.hdf5 rows (PostPeriodRows): every state read
+    and every dispatched goal go to it.
     """
     planner = ChunkPlanner(controller, base_policy, residual, proprio_frame,
                            sim_proprio_convention, dump_dir, latency_debug,
@@ -738,6 +745,8 @@ def _run_episode(
                     break
 
                 snap = Snapshot.read(controller, sim_proprio_convention, t_step)
+                if rows is not None:
+                    rows.observed(snap.kin[_ARM_KEY])
                 base_policy.observe(snap.obs)  # every step, as select_action queues it
                 video.write(snap.obs, step)
 
@@ -783,6 +792,10 @@ def _run_episode(
                 t_send = time.perf_counter()
                 controller.send_action(action, anchor=kin_now)
                 stats.sent(t_send)
+                if rows is not None:
+                    rows.sent(_pose(snap.kin)[0], _pose(kin_now)[0],
+                              (getattr(controller, "_last_osc_goal", None) or {}).get(_ARM_KEY),
+                              cursor.rel[cursor.i][:9], [action["kp"], action["kd"]])
                 if first_send is not None:
                     _note_first_send(first_send, controller, cursor.target, t_send, latency_events)
                     first_send = None
@@ -810,6 +823,11 @@ def _run_episode(
         finally:
             _drain(pending, pool)
             video.close()
+            if rows is not None and rows.pending is not None:
+                try:
+                    rows.observed(controller.read_kinematic_state()[_ARM_KEY])  # the last step's after-state
+                except Exception:
+                    logger.exception("no final state read; the last step is left out of episodes.hdf5")
             if ep is not None and base_ms:
                 ep.notes["infer_ms"] = {
                     "base_queries": len(base_ms), "residual_queries": len(res_ms),
@@ -870,9 +888,34 @@ def _build_dataset(args, controller) -> LeRobotDataset:
     )
 
 
+def _save_extras(recorder: EpisodeRecorder, stem: str, residual: ResidualPolicy | None,
+                 title: str, fps: float) -> None:
+    """The latency timeline and the policy-input clouds, beside the episode page."""
+    if recorder.latency_events:
+        try:
+            from viz.cmd_latency import save_latency_html
+        except ImportError:
+            from viz.residual_viz import save_latency_html
+        save_latency_html(recorder.latency_events, stem + "_latency.html",
+                          title=f"inference latency — {title}")
+        print(f"saved latency timeline to {stem}_latency.html")
+    if recorder.policy_pcd_events:
+        try:
+            from viz.cmd_pcd import save_policy_pcd_npz
+        except ImportError:
+            from viz.residual_viz import save_policy_pcd_npz
+        centered = residual is not None and residual.center_on_eef
+        save_policy_pcd_npz(recorder.policy_pcd_events, stem + "_policy_pcd.npz",
+                            center_on_eef=centered, fps=fps)
+        print(f"saved policy-input clouds to {stem}_policy_pcd.npz (plot with plot_policy_pcd.py)")
+
+
 def _save_viz(recorder: EpisodeRecorder, path: str, residual: ResidualPolicy | None,
               title: str, frame_stride: int, fps: float, rig_profile: str) -> None:
-    """save_rollout_html (base only) or save_episode_html (residual), plus the extras."""
+    """The old per-episode HTML (save_rollout_html base only, save_episode_html residual),
+    plus the extras. run_residual_openpi.py and run_reach.py still write it this way."""
+    from viz.residual_viz import rig_frames, save_episode_html, save_rollout_html
+
     frames = rig_frames(rig_profile)
     if residual is None:
         save_rollout_html(recorder, path, title=f"base policy — {title}",
@@ -880,16 +923,7 @@ def _save_viz(recorder: EpisodeRecorder, path: str, residual: ResidualPolicy | N
     else:
         save_episode_html(recorder, path, title=f"residual — {title}",
                           frame_stride=frame_stride, fps=fps, **frames)
-    stem = path.removesuffix(".html")
-    if recorder.latency_events:
-        save_latency_html(recorder.latency_events, stem + "_latency.html",
-                          title=f"inference latency — {title}")
-        print(f"saved latency timeline to {stem}_latency.html")
-    if recorder.policy_pcd_events:
-        centered = residual is not None and residual.center_on_eef
-        save_policy_pcd_npz(recorder.policy_pcd_events, stem + "_policy_pcd.npz",
-                            center_on_eef=centered, fps=fps)
-        print(f"saved policy-input clouds to {stem}_policy_pcd.npz (plot with plot_policy_pcd.py)")
+    _save_extras(recorder, path.removesuffix(".html"), residual, title, fps)
 
 
 def _base_policy_dataset(base_policy: str | None) -> str | None:
@@ -1292,6 +1326,8 @@ def _episode(args, run: Run, ep_idx: int, homed: bool) -> bool:
           f"RIGHT = success, LEFT = failure, UP = retry, Ctrl-C = abort\r", flush=True)
     ep = Episode(episode=ep_idx, homed=homed, started_at=rr.stamp(), exec_fps=float(args.fps))
     recorder = EpisodeRecorder() if args.viz_dir else None
+    rows = PostPeriodRows(ep_idx, run.controller.config.arm_name(_ARM_KEY), POLICY_ACTION_FORMAT,
+                          {"method": METHOD, "policy": "base" if run.residual is None else "residual"})
     wrench = WrenchTrace(_ARM_KEY)
     saturation = SaturationTrace(_ARM_KEY)
     t0 = time.perf_counter()
@@ -1320,10 +1356,11 @@ def _episode(args, run: Run, ep_idx: int, homed: bool) -> bool:
             rtc_beta=args.rtc_beta,
             gain_smooth=args.gain_smooth,
             horizons=args.horizons,
+            rows=rows,
         )
     finally:
         if ep.verdict != "retry":
-            _file_episode(args, run, ep, recorder, wrench, time.perf_counter() - t0)
+            _file_episode(args, run, ep, recorder, wrench, time.perf_counter() - t0, rows)
             if run.saturation is not None:
                 run.saturation.add_trace(ep_idx, saturation)
     if ep.verdict == "retry":
@@ -1338,8 +1375,46 @@ def _episode(args, run: Run, ep_idx: int, homed: bool) -> bool:
     return True
 
 
+def _first_video(args, run: Run, ep_idx: int) -> str | None:
+    """The first camera's mp4 for this episode, relative to the run folder, if one was written."""
+    if not args.save_videos:
+        return None
+    for cam in args.video_cams or sorted(run.controller.cameras):
+        path = run.run_dir.video_dir / f"episode_{ep_idx:03d}_{cam}.mp4"
+        if path.is_file():
+            return os.path.relpath(path, run.run_dir.path)
+    return None
+
+
+def _write_episode(args, run: Run, ep: Episode, episode: tuple, recorder: EpisodeRecorder | None) -> None:
+    """episodes.hdf5 and its companion (upsert, so a run killed later keeps this episode),
+    the latency and cloud extras, then the episode page."""
+    name = episode[0]
+    meta = {"arm": episode[2]["arm"], "method": METHOD, "rig": run.controller.config.rig_profile,
+            "argv": sys.argv}
+    try:
+        save_episode_files(run.run_dir.path, episode, root_attrs={"meta": meta, "arm": meta["arm"]},
+                           producer=PRODUCER, recorder=recorder, video=_first_video(args, run, ep.episode))
+    except Exception as exc:  # the run's own record must survive a bad episode file
+        logger.exception("episodes.hdf5 not written for %s", name)
+        ep.notes["episodes_hdf5_error"] = f"{type(exc).__name__}: {exc}"
+        return
+    ep.notes["episode_name"] = name
+    if recorder is not None and len(recorder) > 0:
+        title = f"episode {ep.episode} — {args.task}"
+        try:
+            _save_extras(recorder, os.path.join(args.viz_dir, f"episode_{name}"), run.residual, title, args.fps)
+        except Exception as exc:  # extras are optional; the run record must still get its row
+            logger.exception("latency / cloud extras not written for %s", name)
+            ep.notes["extras_error"] = f"{type(exc).__name__}: {exc}"
+        pages = render_pages(run.run_dir.path, name, out_dir=None if args.viz_dir == str(run.run_dir.path)
+                             else args.viz_dir)
+        if pages:
+            ep.notes["viz"] = os.path.basename(pages[0])
+
+
 def _file_episode(args, run: Run, ep: Episode, recorder: EpisodeRecorder | None,
-                  wrench: WrenchTrace, elapsed_s: float) -> None:
+                  wrench: WrenchTrace, elapsed_s: float, rows: PostPeriodRows | None = None) -> None:
     """Complete and record the episode row, however the episode ended."""
     ep.wall_time_s = ep.wall_time_s or elapsed_s
     ep.ended_at = rr.stamp()
@@ -1350,12 +1425,13 @@ def _file_episode(args, run: Run, ep: Episode, recorder: EpisodeRecorder | None,
     if run.dataset is not None:
         ep.frames_recorded = frames_in_progress(run.dataset)
         ep.dataset_episode_index = run.dataset.num_episodes
-    if recorder is not None and len(recorder) > 0:
-        viz_path = os.path.join(args.viz_dir, f"episode_{ep.episode:03d}.html")
-        print(f"saving visualization to {viz_path}...")
-        _save_viz(recorder, viz_path, run.residual, f"episode {ep.episode} — {args.task}",
-                  args.viz_stride, args.fps, run.controller.config.rig_profile)
-        ep.notes["viz"] = os.path.basename(viz_path)
+    try:
+        episode = None if rows is None else rows.episode_record(ep.steps, ep.success)
+        if episode is not None:
+            _write_episode(args, run, ep, episode, recorder)
+    except Exception as exc:  # whatever fails above, the run record keeps the episode
+        logger.exception("episode files not written for episode %s", ep.episode)
+        ep.notes["episodes_hdf5_error"] = f"{type(exc).__name__}: {exc}"
     run.record.add_episode(ep)
 
 
