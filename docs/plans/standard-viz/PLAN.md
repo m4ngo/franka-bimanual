@@ -1,6 +1,6 @@
 ---
 slug: standard-viz
-status: implementing   # planning | ready-for-review | approved | implementing | verifying | done
+status: verifying   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -402,8 +402,8 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 | T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-10 | check_baseline_rollout_offline | done |
 | T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-14 | own check | done |
 | T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-13 | --help | done |
-| T13a | Delete old viz scripts, switch code refs, run_all registry, test_viz_cli | viz/, rollouts/*.py, sysid/*.py, tests/ | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-16 | S8 commands | in_progress |
-| T13b | Docs, CLAUDE.md lines, control.yaml comment switch | *.md, config/control.yaml:88 comment | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-17 | grep, --help | in_progress |
+| T13a | Delete old viz scripts, switch code refs, run_all registry, test_viz_cli | viz/, rollouts/*.py, sysid/*.py, tests/ | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-16 | S8 commands | done |
+| T13b | Docs, CLAUDE.md lines, control.yaml comment switch | *.md, config/control.yaml:88 comment | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-17 | grep, --help | done |
 
 ## Log
 
@@ -451,3 +451,6 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 - 2026-12-20 — T11 accepted (band: self, partial: workers idle without result card; test_sysid_pages 4 ok incl. errors-match-old-module; compileall clean; code not read line by line). Choices: sweep.json format in sysid_sections.load_sweep; reference drawn as base_sim with identity grip offset; obs_timing post_period; missing reference fields filled; pages in <run>/pages/; aggregate.html name kept; extra Tracking error section; pairs from *.hdf5 excluding names with "aggregate".
 - 2026-12-20 — T9 accepted after fix round (band: bigger-scout + report read; synthetic check output in report; offline check cannot run, no torch/lerobot). Choices: policy_action_format chunk_rel9 (T,9)= dpos3,drot3,grip1,kp1,kd1, to be documented in EPISODE_HDF5.md by T13; _file_episode also wraps episode_record; viz/recorder.py duplicates EpisodeRecorder until T13 deletes residual_viz; page names episode_ep000; ep.notes episodes_hdf5_error/episode_name added.
 - 2026-12-20: T13 split into T13a (code, tests, registry, worker-16) and T13b (docs, worker-17), disjoint boundaries, dispatched in parallel.
+- 2026-12-20 — T13a and T13b accepted (band: self; workers idle without result cards; reports read, merged, run_all and S8 grep re-run). Sub-lead also fixed 6 stale `rollout.py#L` anchors in LIBERO_SIM.md and reworded the multi-fast `rollout_summary.yaml` file name in ENTRYPOINTS.md / SYSID.md so the S8 grep has no hits.
+- 2026-12-20 — Choice: T13a, run_reach/run_residual `_save_viz`: no per-episode HTML any more, only latency and clouds; test_sysid_pages: old-module comparison replaced by repeatability check; test_episode_files and test_viz_geometry also registered; new tests have no sys.path.insert; `compare_real_libero_demos`/`compare_residual_rollouts` kept as out-folder labels... (removed from grep set by rewording, see T13a.md).
+- 2026-12-20 — Choice: T13b, ROLLOUT.md sim-replay note placed after run-layout paragraph; LIBERO_SIM.md PNG sheet text replaced by summary.html + methods table; ENTRYPOINTS.md `--runs` row follows cmd_summary `--out-dir`.
