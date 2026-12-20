@@ -300,6 +300,19 @@ A check skipped for a missing need is not a pass; the verifier says which were s
 | R1 | minor | `iter_runs` test wiring unclear | upheld | S7: `_runs_check_iter.py` helper |
 | R1 | minor | no offline coverage of ported subcommands | upheld | S6 lazy imports; S7 `test_viz_cli.py` |
 
+### Round 2 — 2026-12-20
+
+**Lanes:** claude, one reviewer with both lenses; cross-family: no.
+
+**Changed since Round 1:** S5 keeps every `rollout_summary` / `rollout_report` flag and
+switches `evaluate.py`; S2 sources `qvel` / `init_qpos` for new writers and the converter;
+S3 LIBERO writer writes files only; S6 lazy imports, `evaluate.py` and `control.yaml:88`
+added to callers; S7 `test_viz_cli.py`, `_runs_check_iter.py`, `test_rollout_summary.py`
+folded into `test_summary_sheet.py`, LIBERO check asserts a valid file.
+
+| Lane | Reported | Finding | Lead verdict | Resolution |
+|------|----------|---------|--------------|------------|
+
 ## Implementation Tasks
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
