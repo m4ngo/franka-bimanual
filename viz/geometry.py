@@ -141,6 +141,6 @@ def to_world_sim(points, arm: str | None = None) -> np.ndarray:
 
     The sim's base frame is the robot base frame, so this is the same map as the real
     one for the arm replayed; `arm` defaults to the single-arm rig's arm. The grip-site
-    to O_T_EE conversion (`sim_ee_to_robot_ee`) comes before this, as in plot_episodes.
+    to O_T_EE conversion (`sim_ee_to_robot_ee`) comes before this, as the old episode script did.
     """
     return to_world_real(points, arm or default_sim_arm())

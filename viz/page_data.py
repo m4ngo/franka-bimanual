@@ -3,7 +3,7 @@
 An episode here is `{"name", "arrays", "attrs", "curve"}` straight from the file, attrs with
 the legacy frame defaults filled in. `episode_arrays` / `sim_arrays` map it into the world
 frame (z = 0 floor) through `viz.geometry`; `compute_reach_errors` is the sim-vs-real
-summary written to `errors.json`, moved unchanged in value from the old `plot_episodes.py`.
+summary written to `errors.json`, moved unchanged in value from the old per-run script.
 
 numpy and scipy at import; h5py, franka_config and the multi-fast reader are imported
 inside the functions that need them.
@@ -186,7 +186,7 @@ def episode_arrays(ep: dict, arm: str, companion: dict | None = None,
     """One real episode's arrays, mapped from the file's base frame to WORLD, with row t
     of every series meaning the same step.
 
-    Rows are aligned per `obs_timing` as the old plot_episodes did: a `post_period` file's
+    Rows are aligned per `obs_timing` as the old per-run script did: a `post_period` file's
     row t is the state after action t; any other file's row t is the state BEFORE action t,
     so measurements shift left one row (the last goal, with no measured response, drops).
     A start pose, when the file has one, becomes row 0 and everything else is held there.
@@ -459,7 +459,7 @@ def compute_reach_errors(d: dict, s: dict, ep: dict, sim: dict) -> dict:
 
 
 def write_errors_json(path, summaries: list) -> Path:
-    """`errors.json`, the format `plot_episodes.save_run_html` wrote."""
+    """`errors.json`, the format the old per-run script wrote."""
     path = Path(path)
     path.write_text(json.dumps({"schema": "real_reach_errors/1", "alignment": "index",
                                 "episodes": summaries}, indent=1))

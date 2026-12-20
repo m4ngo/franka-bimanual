@@ -15,8 +15,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for _p in (ROOT, ROOT / "config" / "franka_config", ROOT / "robot" / "lerobot_robot_bimanual_franka"):
-	sys.path.insert(0, str(_p))
 
 import numpy as np
 from scipy.spatial.transform import Rotation

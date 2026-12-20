@@ -1,6 +1,6 @@
 """The name a configuration carries on a summary sheet (S5 "Rows").
 
-`package_real_eval.condition` is the same rule, restricted to the methods the
+The old package script's `condition` is the same rule, restricted to the methods the
 real evaluation bundles. Standard library only.
 """
 

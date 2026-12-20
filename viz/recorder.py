@@ -4,7 +4,7 @@
 each inference; `save_episode_files` writes an episode into the run's
 `episodes.hdf5` (through multi-fast's `episode_hdf5`) and the companion
 `episodes_extra.hdf5` (viz.episode_files), in that order, as the S2 spec has it.
-Moved here from residual_viz.py, which stays until the old scripts are deleted.
+Moved here from the old residual viz script.
 
 numpy and scipy at import; h5py and episode_hdf5 are imported inside the functions.
 """

@@ -24,7 +24,7 @@ cannot drift.
 
 Episode time is reported in SIMULATED seconds (the sum of step periods), which is
 what makes a time-to-success comparable between methods and between machines.
-It is written to `wall_time_s` so `viz/rollout_summary.py` reads it unchanged;
+It is written to `wall_time_s` so `python -m viz summary` reads it unchanged;
 the real elapsed time is recorded beside it as `clock_time_s`.
 
 The wrist force/torque sensor is read after every env step, as multi-fast's

@@ -3,7 +3,7 @@
 The run folder holds `dataset/` (parquet: `observation.state` joints [+ gripper],
 `action` rows `[x y z qx qy qz qw gripper kp kd]`), `manifest.json`, and optionally
 `episodes.jsonl`, `force_profiles.npz` and `chunks.npz`. Reading follows
-`viz/rollout_viz.py` `render_run`. See PLAN.md S2 "Converter".
+the old per-run render. See PLAN.md S2 "Converter".
 
     EE_POS      action = the row's absolute pose; eef_goal_* sliced from the same array.
     EE_DELTA    action = the row's 7 delta columns (`metric_quat`); eef_goal_* is the row's

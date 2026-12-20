@@ -96,10 +96,17 @@ REGISTRY = [
     Entry("sysid", "test_excite_panda.py",
           SUBMODULE + mod("numpy", "yaml", "cv2", "h5py", "tqdm", "plotly", "scipy")),
     Entry("sysid", "test_panda_traj.py", mod("numpy")),
+    Entry("sysid", "test_sysid_pages.py", SUBMODULE + mod("numpy", "scipy", "plotly", "h5py")),
     Entry("viz", "check_reach_compare_offline.py",
           SUBMODULE + ROBOT_PKG + mod("plotly", "h5py"), args=["{tmp}"],
           after="rollouts/check_real_reach_offline"),
-    Entry("viz", "test_rollout_summary.py", mod("numpy", "cv2")),
+    Entry("viz", "test_episode_page.py", SUBMODULE + mod("numpy", "scipy", "plotly", "h5py")),
+    Entry("viz", "test_summary_sheet.py", mod("numpy")),
+    Entry("viz", "test_convert.py", SUBMODULE + mod("numpy", "scipy", "pandas", "h5py")),
+    Entry("viz", "test_package.py", SUBMODULE + mod("numpy", "scipy", "h5py", "plotly")),
+    Entry("viz", "test_viz_cli.py", mod("numpy")),
+    Entry("viz", "test_episode_files.py", mod("numpy", "h5py")),
+    Entry("viz", "test_viz_geometry.py", mod("numpy", "scipy", "yaml")),
     Entry("runs", "check_runs_offline.py"),
 ]
 

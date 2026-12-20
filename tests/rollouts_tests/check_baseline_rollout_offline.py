@@ -1158,7 +1158,7 @@ def check_dataset(res: Results, port: int) -> None:
     with np.load(run_dir.path / "chunks.npz") as z:
         steps = z["chunk_step_000"]
     res.check(len(steps) == record.episodes[0]["inferences"] and steps.max() <= per_ep[0],
-              "chunks are indexed by recorded frame, as rollout_viz draws them",
+              "chunks are indexed by recorded frame, as `python -m viz episode` draws them",
               f"{list(steps)}")
 
     args2 = _args(control_freq=100.0, episode_time_s=0.8, num_episodes=1, save_videos=True,

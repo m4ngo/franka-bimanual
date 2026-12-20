@@ -1,6 +1,6 @@
 """Sysid pages: error numbers, the aggregate page, and the sysid-only sections.
 
-Moved from `viz/sysid_plot_common.py` (same code, same numbers): `compute_trajectory_errors`,
+Moved from the old sysid plot module (same code, same numbers): `compute_trajectory_errors`,
 `save_errors_json`, `save_aggregate_html`, `ee_path_from_qpos`. New here: the sections the
 episode page adds on sysid fit pages (PLAN S4): per-gain error before and after the fit,
 sweep scores, and the top-candidates table, drawn from `sweep.json` (format in `load_sweep`).
@@ -299,7 +299,7 @@ def compute_trajectory_errors(
         delta_error        — step-to-step ("delta-vs-delta") errors, invariant to any constant
                              offset or slow drift between ref and rep (re-zeroed every step, not
                              just at t=0). Useful for friction/stiction diagnosis — see the
-                             module docstring in sysid_plot_common.py for what each statistic means:
+                             module docstring above for what each statistic means:
                                position_delta_error_m   — ||Δrep_pos - Δref_pos|| distribution
                                rotation_delta_error_rad — incremental-rotation disagreement
                                joint_delta_error_rad    — per-joint signed Δqpos error, with a

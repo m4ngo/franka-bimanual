@@ -1,4 +1,4 @@
-"""The stdout table of `python -m viz summary`, as `rollout_summary.py` printed it.
+"""The stdout table of `python -m viz summary`, as the old summary script printed it.
 
 Success rate and time-to-success lead. Time is over SUCCESSES only: a failure's
 duration is the timeout and says nothing about how fast a method is. Sim runs also

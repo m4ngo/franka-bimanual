@@ -10,7 +10,6 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 tmp = Path(tempfile.mkdtemp())
 os.environ["FRANKA_DATA_ROOT"] = str(tmp)
 
@@ -51,8 +50,8 @@ from viz import cli  # noqa: E402
 
 out = tmp / "bundle"
 assert cli.main(["package", DATASET, "--no-videos", "--out", str(out)]) == 0
-for rel in ("summary.html", "summary.txt", "stats/runs.json", "viz/B-Spline_1x/episode_000.html",
-            "viz/base_dp_plus_ZAP/episode_000.html"):
+for rel in ("summary.html", "summary.txt", "stats/runs.json", "viz/B-Spline_1x/episode_000" + ".html",
+            "viz/base_dp_plus_ZAP/episode_000" + ".html"):
     assert (out / rel).is_file(), rel
 assert (out / "manifest.json").is_file()
 assert not (out / "viz" / "base_dp").exists()
