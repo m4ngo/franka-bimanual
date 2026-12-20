@@ -948,13 +948,11 @@ def check_sail(res: Results, port: int) -> None:
               "with a 150 ms inference the next request goes out early enough to keep the plan fed",
               f"held the last row {ep['notes']['plan_exhausted_s']:.3f} s of {ep['wall_time_s']:.2f} s")
 
-    # --- the recorded run renders, each chunk drawn from the row it took over at
-    from viz import rollout_viz
+    # --- the recorded run leaves a valid episodes.hdf5, and chunks.npz as before
     import pandas as pd
     args = _args(speed=2.0, episode_time_s=2.0, no_record=False, train_dataset="Offline/sail-viz")
     _, _, s, run_dir, ep = _run_sail(port + 2, args, lead=False)
-    pages = rollout_viz.render_run(run_dir.path)
-    res.check([q.name for q in pages] == ["episode_000.html"], "the run renders its episode page")
+    _check_episode_files(res, run_dir.path)
     df = pd.read_parquet(sorted((run_dir.dataset_dir / "data").glob("*/*.parquet"))[0])
     goal = np.stack(df["action"].values)[:, :3]
     with np.load(run_dir.path / "chunks.npz") as z:
@@ -967,6 +965,30 @@ def check_sail(res: Results, port: int) -> None:
     res.check(bool(lag) and max(lag) <= reach + 1,
               "each chunk is logged from the row it takes over at",
               f"goal at the chunk's frame is row {sorted(set(lag))} of the logged chunk")
+
+
+def _check_episode_files(res, run_path) -> None:
+    """episodes.hdf5 (+ companion) is valid and shaped as the writers' rules say."""
+    from sysid.multifast import add_to_path
+    add_to_path()
+    from utils.sysid import episode_hdf5
+    from viz.episode_files import read_companion
+
+    main = run_path / "episodes.hdf5"
+    res.check(main.is_file() and episode_hdf5.validate(main, legacy_ok=False) == [],
+              "the run leaves an episodes.hdf5 that passes episode_hdf5.validate",
+              str(episode_hdf5.validate(main, legacy_ok=False)) if main.is_file() else "missing")
+    name, arrays, attrs, _ = episode_hdf5.read_episodes(main)[0]
+    n = int(attrs["num_samples"])
+    res.check(attrs["action_format"] == "absolute_pose_quat" and attrs["obs_timing"] == "post_period"
+              and arrays["kp"].shape == (n, 6) and arrays["policy_action"].shape == (n, 10)
+              and np.array_equal(arrays["action"][:, :3], arrays["eef_goal_pos"]) and n > 0,
+              "rows are post-period absolute goals with (T, 6) gains and the 10-wide policy row",
+              f"{n} rows, qvel_source={attrs['qvel_source']}")
+    extra = read_companion(run_path).get(name, {})
+    res.check(len(extra.get("gripper", ())) == n and len(extra.get("chunk_index", ())) in (0, n),
+              "the companion carries gripper and chunk_index at the same row count",
+              f"fields {sorted(k for k in extra if k != 'video')}")
 
 
 def _run_bspline(port, args, arm=None, first_attempt=None, **server_kw):
