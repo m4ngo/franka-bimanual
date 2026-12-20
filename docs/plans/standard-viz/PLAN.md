@@ -400,7 +400,7 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 | T8 | Writers: real_reach, real_trajectory, libero_sim rollout write episodes.hdf5 (+companion), call render | rollouts/real_reach_rollout.py, real_trajectory_rollout.py, libero_sim/rollout.py, their offline checks | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-8 | check_real_reach_offline, check_libero_sim_rollout | done |
 | T9 | Writers: run_residual, reach_residual, run_reach, run_residual_openpi | rollouts/residual/, check_residual_executor_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-9 | check_residual_executor_offline | in_progress |
 | T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-10 | check_baseline_rollout_offline | done |
-| T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 |  | own check | pending |
+| T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-14 | own check | in_progress |
 | T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-13 | --help | done |
 | T13 | Delete old scripts, switch every grep hit, docs, run_all registry, test_viz_cli | viz/ old files, docs, tests/run_all.py, CLAUDE.md lines | standard / claude-sonnet-5-5 |  | S8 commands | pending |
 
