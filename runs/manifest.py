@@ -90,3 +90,71 @@ def read_manifest(path: str | Path) -> dict:
         if repo:
             out.setdefault("dataset", repo)
     return out
+
+
+def _segment_dirs(kind_dir: Path, dataset):
+    if not kind_dir.is_dir():
+        return []
+    if dataset is not None:
+        seg = dataset_segment(dataset) if "/" in str(dataset) else str(dataset)
+        return [kind_dir / seg]
+    return sorted(p for p in kind_dir.iterdir() if p.is_dir())
+
+
+def iter_runs(kind: str, dataset: str | None = None, kind_dir: str | Path | None = None):
+    """Yield `(path, manifest)` for every run folder of a kind, oldest first.
+
+    `dataset` is a dataset id or its `__` segment (default: every dataset).
+    `kind_dir` is the kind directory itself (default `data_root() / kind`).
+    Folders without a readable manifest are skipped. Ordered by folder name,
+    which starts with the timestamp.
+    """
+    if kind_dir is None:
+        from .layout import data_root
+        kind_dir = data_root() / kind
+    found = []
+    for seg in _segment_dirs(Path(kind_dir).expanduser(), dataset):
+        if not seg.is_dir():
+            continue
+        for run_dir in seg.iterdir():
+            if run_dir.is_dir() and (run_dir / FILE).is_file():
+                found.append(run_dir)
+    for run_dir in sorted(found, key=lambda p: (p.name, p.parent.name)):
+        try:
+            yield run_dir, read_manifest(run_dir)
+        except (OSError, ValueError):
+            continue
+
+
+def domain_of(manifest: dict, run_dir: str | Path | None = None) -> str:
+    """`sim`, `real` or `unknown` for a run.
+
+    `run.domain` if recorded; else `environment.physical_arm` means real,
+    `environment.suite` or `environment.task` means sim; else a run folder
+    whose `episodes.hdf5` has attribute `source = arm` is real (needs h5py).
+    """
+    run = manifest.get("run") or {}
+    if run.get("domain") in ("sim", "real"):
+        return run["domain"]
+    env = manifest.get("environment") or {}
+    if env.get("physical_arm"):
+        return "real"
+    if env.get("suite") or env.get("task"):
+        return "sim"
+    if run_dir is not None:
+        h5 = Path(run_dir) / "episodes.hdf5"
+        if h5.is_file():
+            try:
+                import h5py
+            except ImportError:
+                return "unknown"
+            try:
+                with h5py.File(h5, "r") as f:
+                    src = f.attrs.get("source")
+                if isinstance(src, bytes):
+                    src = src.decode()
+                if str(src) == "arm":
+                    return "real"
+            except OSError:
+                pass
+    return "unknown"
