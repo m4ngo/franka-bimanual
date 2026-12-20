@@ -391,15 +391,15 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
 | T1 | runs.iter_runs, RunRecord.domain + 4 callers, reach manifest `run`, iter test | runs/, tests/runs_tests/, run_record.py + named one-line edits | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker | `check_runs_offline.py` | done |
-| T2 | viz data layer (episodes_extra, ChunkLog, geometry), `python -m viz` skeleton `tricky` | viz/{episode_files,chunklog,geometry,cli,__main__,__init__}.py + 2 tests | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-2 | own tests, `python -m viz --help` | in_progress |
-| T3 | Episode page: real, overlay, reduced, errors.json; `viz episode`; `viz.page.render_run_pages` `tricky` | viz/page*.py, viz/cmd_episode.py, check_reach_compare_offline.py, test_episode_page.py | standard / claude-sonnet-5-5 |  | test_episode_page, check_reach_compare | pending |
-| T4 | Summary sheet + `viz summary`, evaluate.py switch | viz/summary*.py, cmd_summary.py, test_summary_sheet.py, evaluate.py, _runs_check_viz.py | standard / claude-sonnet-5-5 |  | test_summary_sheet | pending |
-| T5 | Converter `viz convert` | viz/convert.py, cmd_convert.py, test_convert.py | standard / claude-sonnet-5-5 |  | test_convert | pending |
-| T6 | Port coverage, saturation, stitch, rerun, pcd, latency as subcommands | viz/cmd_{coverage,saturation,stitch,rerun,pcd,latency}.py (+helpers) | standard / claude-sonnet-5-5 |  | --help, compileall | pending |
-| T7 | Port demos, deviation as subcommands | viz/cmd_{demos,deviation}.py (+helpers) | standard / claude-sonnet-5-5 |  | --help, compileall | pending |
-| T8 | Writers: real_reach, real_trajectory, libero_sim rollout write episodes.hdf5 (+companion), call render | rollouts/real_reach_rollout.py, real_trajectory_rollout.py, libero_sim/rollout.py, their offline checks | standard / claude-sonnet-5-5 |  | check_real_reach_offline, check_libero_sim_rollout | pending |
-| T9 | Writers: run_residual, reach_residual, run_reach, run_residual_openpi | rollouts/residual/, check_residual_executor_offline.py | standard / claude-sonnet-5-5 |  | check_residual_executor_offline | pending |
-| T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 |  | check_baseline_rollout_offline | pending |
+| T2 | viz data layer (episodes_extra, ChunkLog, geometry), `python -m viz` skeleton `tricky` | viz/{episode_files,chunklog,geometry,cli,__main__,__init__}.py + 2 tests | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-2 | own tests, `python -m viz --help` | done |
+| T3 | Episode page: real, overlay, reduced, errors.json; `viz episode`; `viz.page.render_run_pages` `tricky` | viz/page*.py, viz/cmd_episode.py, check_reach_compare_offline.py, test_episode_page.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-3 | test_episode_page, check_reach_compare | in_progress |
+| T4 | Summary sheet + `viz summary`, evaluate.py switch | viz/summary*.py, cmd_summary.py, test_summary_sheet.py, evaluate.py, _runs_check_viz.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-4 | test_summary_sheet | in_progress |
+| T5 | Converter `viz convert` | viz/convert.py, cmd_convert.py, test_convert.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-5 | test_convert | in_progress |
+| T6 | Port coverage, saturation, stitch, rerun, pcd, latency as subcommands | viz/cmd_{coverage,saturation,stitch,rerun,pcd,latency}.py (+helpers) | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-6 | --help, compileall | in_progress |
+| T7 | Port demos, deviation as subcommands | viz/cmd_{demos,deviation}.py (+helpers) | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-7 | --help, compileall | in_progress |
+| T8 | Writers: real_reach, real_trajectory, libero_sim rollout write episodes.hdf5 (+companion), call render | rollouts/real_reach_rollout.py, real_trajectory_rollout.py, libero_sim/rollout.py, their offline checks | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-8 | check_real_reach_offline, check_libero_sim_rollout | in_progress |
+| T9 | Writers: run_residual, reach_residual, run_reach, run_residual_openpi | rollouts/residual/, check_residual_executor_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-9 | check_residual_executor_offline | in_progress |
+| T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-10 | check_baseline_rollout_offline | in_progress |
 | T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 |  | own check | pending |
 | T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 |  | --help | pending |
 | T13 | Delete old scripts, switch every grep hit, docs, run_all registry, test_viz_cli | viz/ old files, docs, tests/run_all.py, CLAUDE.md lines | standard / claude-sonnet-5-5 |  | S8 commands | pending |
@@ -415,3 +415,7 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 - 2026-12-20 — Choice: T1, runs/manifest.py: iter_runs and domain_of live beside read_manifest.
 - 2026-12-20 — Choice: T1, reach manifests: run block written once inside open_rollout_run (labels real_reach, real_traj_<source>, reach_residual), not in each of three files.
 - 2026-12-20 — Choice: T1, iter_runs: ordered by (folder name, dataset segment); unknown dataset or missing dir gives empty; dataset id or segment accepted; domain_of returns unknown when h5py missing.
+- 2026-12-20 — T2 accepted (band: self, read tests, cli.py and episode_files.py; reran both tests, pass). The shared check venv's numpy lost __init__.py mid-build; reinstalled in place.
+- 2026-12-20 — Choice: T2, geometry.py: to_world_sim(points, arm=None) defaults to single-arm rig arm; public names without underscore; extra helpers quat_to_world_real, skeleton_points, default_sim_arm, SIM_AXIS_COLORS.
+- 2026-12-20 — Choice: T2, episode_files.py: floats cast to float32, chunk_index int64, shapes validated; find_main_dir accepts run dir or file path; python -m viz with no args prints help, exit 0.
+- 2026-12-20: T3-T10 dispatched in parallel (workers 3-10).
