@@ -1,5 +1,8 @@
 # Map: where every entry point writes output, and what provenance it records
 
+> **Superseded in part (noted 2026-12-19, plan standard-viz):** checked against `a31905e`, before the run-manifests merge (`85b9098`). Output paths and manifest schema here are the old ones (schema 1, per-writer literals); `runs/README.md` is current. For what the viz tools read and the per-path file lists, use `docs/maps/viz.md` and `docs/maps/episode-data.md`. Not re-verified.
+
+
 Checked against: `a31905e` (origin/main, 2026-12-19, after the directory-layout move). Covers: `operate/`, `policy/` (not the `sail/` and `bspline_policy/` submodules), `rollouts/`, `sysid/*.py` (not `sysid/multi-fast/`), `viz/`, `calibration/`, `config/franka_config/`, `robot/.../lerobot_source.py`, and `~/franka_data` on this machine.
 
 The older maps in this folder name the pre-move layout (`scripts/`, `baselines/`) and were checked at `37f9fb0`. Use them for import and install coupling only; use this one for output paths.
