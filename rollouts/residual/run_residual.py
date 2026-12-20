@@ -1402,7 +1402,11 @@ def _write_episode(args, run: Run, ep: Episode, episode: tuple, recorder: Episod
     ep.notes["episode_name"] = name
     if recorder is not None and len(recorder) > 0:
         title = f"episode {ep.episode} — {args.task}"
-        _save_extras(recorder, os.path.join(args.viz_dir, f"episode_{name}"), run.residual, title, args.fps)
+        try:
+            _save_extras(recorder, os.path.join(args.viz_dir, f"episode_{name}"), run.residual, title, args.fps)
+        except Exception as exc:  # extras are optional; the run record must still get its row
+            logger.exception("latency / cloud extras not written for %s", name)
+            ep.notes["extras_error"] = f"{type(exc).__name__}: {exc}"
         pages = render_pages(run.run_dir.path, name, out_dir=None if args.viz_dir == str(run.run_dir.path)
                              else args.viz_dir)
         if pages:
@@ -1421,9 +1425,13 @@ def _file_episode(args, run: Run, ep: Episode, recorder: EpisodeRecorder | None,
     if run.dataset is not None:
         ep.frames_recorded = frames_in_progress(run.dataset)
         ep.dataset_episode_index = run.dataset.num_episodes
-    episode = None if rows is None else rows.episode_record(ep.steps, ep.success)
-    if episode is not None:
-        _write_episode(args, run, ep, episode, recorder)
+    try:
+        episode = None if rows is None else rows.episode_record(ep.steps, ep.success)
+        if episode is not None:
+            _write_episode(args, run, ep, episode, recorder)
+    except Exception as exc:  # whatever fails above, the run record keeps the episode
+        logger.exception("episode files not written for episode %s", ep.episode)
+        ep.notes["episodes_hdf5_error"] = f"{type(exc).__name__}: {exc}"
     run.record.add_episode(ep)
 
 

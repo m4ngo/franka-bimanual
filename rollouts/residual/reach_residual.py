@@ -315,7 +315,10 @@ def run(checkpoint: str, episodes: int, seed: int, rig: str, policy: str,
                 trace = flush(run_dir, results, meta, PRODUCER)
                 # After the main file, as the companion is: a kill between them costs
                 # the page its companion sections, never the episode.
-                write_companion(run_dir, results[-1][0], viz_rec, int(attrs["num_samples"]))
+                try:
+                    write_companion(run_dir, results[-1][0], viz_rec, int(attrs["num_samples"]))
+                except Exception as exc:  # the rollout goes on without its companion
+                    print(f"warning: companion not written for {results[-1][0]}: {type(exc).__name__}: {exc}")
                 if not no_viz:
                     render_pages(run_dir, results[-1][0])
 
