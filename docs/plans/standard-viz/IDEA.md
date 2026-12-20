@@ -1,6 +1,6 @@
 ---
 slug: standard-viz
-status: draft   # draft | confirmed
+status: confirmed
 mode: thorough
 created: 2026-12-19
 ---
