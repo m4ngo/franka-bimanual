@@ -21,3 +21,4 @@ nohup.out
 
 # Python environments (workstation .venv, .venv-sail, .venv-bspline); never committed.
 /.venv*/
+!docs/plans/*/artifacts/*.html
