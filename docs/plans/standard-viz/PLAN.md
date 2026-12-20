@@ -401,7 +401,7 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 | T9 | Writers: run_residual, reach_residual, run_reach, run_residual_openpi | rollouts/residual/, check_residual_executor_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-9 | check_residual_executor_offline | in_progress |
 | T10 | Writers: sail/bspline rollouts, rollout_common ChunkLog | rollouts/baselines/, check_baseline_rollout_offline.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-10 | check_baseline_rollout_offline | done |
 | T11 | Sysid pages: `viz sysid`, run_sysid.py | viz/cmd_sysid.py, viz/sysid*.py, sysid/run_sysid.py, sysid tests | standard / claude-sonnet-5-5 |  | own check | pending |
-| T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 |  | --help | pending |
+| T12 | Port package, collect over the summary sheet | viz/cmd_{package,collect}.py | standard / claude-sonnet-5-5 | wc-bf25c0a4fc48-worker-11 | --help | in_progress |
 | T13 | Delete old scripts, switch every grep hit, docs, run_all registry, test_viz_cli | viz/ old files, docs, tests/run_all.py, CLAUDE.md lines | standard / claude-sonnet-5-5 |  | S8 commands | pending |
 
 ## Log
@@ -438,3 +438,5 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 
 - 2026-12-20 — T8 accepted (band: bigger-scout, scout unavailable so read by sub-lead; libero rollout.py and real_reach diff read in full): checks could not run here (lerobot/zmq/LIBERO absent), synthetic scripts in report. Known risk: write_sim_episode in libero rollout is not wrapped, an HDF5 writer error would abort a sim run (left; normal use does not hit it).
 - 2026-12-20 — Choice: T8, libero rollout.py: no ee_force in episodes.hdf5 (sensor frame); policy_action_format target_pos_rotvec_gripper7 / osc_delta_norm7; action_space EE_POS for all backends; gripper 1=open, measured = finger diff/0.08; quats sign-continuous; names ep%03d; interrupted episodes write nothing. real_reach/real_trajectory: --viz-stride ignored; reach gripper_goal constant; check_real_reach_offline always writes a file.
+
+- 2026-12-20: Account weekly limit hit: scouts failed and T12's worker is 'waiting for room until 2026-12-23T15:00Z'. T1,T2,T4-T8,T10 merged; T3 and T9 committed but have not reported. Asked lead how to proceed.
