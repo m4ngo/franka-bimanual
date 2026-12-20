@@ -11,8 +11,8 @@ not installed. With `libero.comparison_env=True` it writes one comparison.json
 per run: the environment it ran in and every start state's outcome. This turns
 each into the run directory rollouts.libero_sim.rollout writes -- filed under the
 base's training dataset, as method `multifast` or `dp` -- so
-viz/rollout_summary.py reads all four methods as one table, and
-viz/rollout_report.py draws them once they carry a --sweep-id.
+`python -m viz summary` reads all four methods as one table, and
+`python -m viz summary --sweep` draws them once they carry a --sweep-id.
 """
 
 from __future__ import annotations
@@ -105,7 +105,7 @@ def main() -> int:
     p.add_argument("--train-dataset", default=None,
                    help="default: the id the dp server reported for the base")
     p.add_argument("--sweep-id", default=None,
-                   help="tag the runs as one sweep, which is what rollout_report.py draws")
+                   help="tag the runs as one sweep, which is what `python -m viz summary --sweep` groups")
     args = p.parse_args()
     for f in args.files:
         out = import_run(f.expanduser(), args.output_root, args.train_dataset,
