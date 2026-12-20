@@ -454,8 +454,8 @@ a video of each env's first episode, under the student's folder.
 OUT=$(python -c "import runs; print(runs.data_root())")/eval/libero_$PLANT/$(date +%Y%m%d_%H%M%S)-${RUN}_report
 SWEEPS=$(for g in kp300_d050 kp1000_d100 kp2000_d075 kp3000_d050; do echo ${RUN}_sail_$g; done; \
          echo ${RUN}_bsp_1x ${RUN}_bsp_2x ${RUN}_bsp_4x ${RUN}_dp ${RUN}_zap)
-./viz/collect_rollout_report.sh $OUT $SWEEPS
-for S in $SUITES; do python viz/rollout_summary.py ${S}_$PLANT > $OUT/$S.runs.txt; done
+python -m viz collect $OUT $SWEEPS
+for S in $SUITES; do python -m viz summary ${S}_$PLANT > $OUT/$S.runs.txt; done
 (cd $(dirname $OUT) && zip -qr $(basename $OUT).zip $(basename $OUT))
 echo "scp franka@deepblue:$OUT.zip ."
 ```
@@ -498,5 +498,5 @@ wrist sensor; about 5 N at rest is the gripper's own weight.
 | `..._dp names no task id to find its dp checkpoint by` | `DP_BASE_CKPT` is not set in this shell |
 | `n_eval=... must be a multiple of env.n_envs` | keep `n_eval=50 env.n_envs=10`, so that each start state runs exactly once |
 | `env ...'s episode ... started at state ..., not ...: a reset outside the schedule` | something reset an eval env an extra time; the run's start states no longer match the baselines', so its numbers cannot be used |
-| `rollout_report.py`: `no runs tagged ...` | the eval was imported without `--sweep-id`. Delete that run folder under `<data root>/rollouts/` and import again with it |
-| `rollout_summary.py` ends with `NOT COMPARABLE` | some runs come from another environment; compare only rows from the same one |
+| `python -m viz summary`: `no runs tagged ...` | the eval was imported without `--sweep-id`. Delete that run folder under `<data root>/rollouts/` and import again with it |
+| `python -m viz summary` ends with `NOT COMPARABLE` | some runs come from another environment; compare only rows from the same one |

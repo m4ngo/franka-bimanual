@@ -139,7 +139,7 @@ roll out (the three methods)
 - B-Spline: `./rollouts/baselines/bspline_rollout.sh --start-server --ckpt <run>/bspline/<ts>/checkpoints/latest.ckpt --rig=single_arm_right --speed-up-times 1.0 --num-episodes 10`
 - ours: `python rollouts/residual/run_residual.py --base-policy <run>/diffusion/checkpoints/last/pretrained_model --residual-policy best.pt --num-episodes 10` (`--no-residual` runs the base policy alone)
 - before the first rollout of a new baseline checkpoint, start its server on its own and run `python policy/check_policy_server.py sail|bspline` (a handshake plus one synthetic inference, no arm)
-- each run files itself under `~/franka_data/rollouts/<train-dataset>/<timestamp>-<method>/`; `python viz/rollout_summary.py <train-dataset>` prints every method's success rate and time side by side
+- each run files itself under `~/franka_data/rollouts/<train-dataset>/<timestamp>-<method>/`; `python -m viz summary <train-dataset>` prints every method's success rate and time side by side
 
 roll out
 - for rolling out a policy on a specific huggingface model
