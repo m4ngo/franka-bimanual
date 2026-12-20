@@ -12,12 +12,6 @@ get buried as this file grows. **Map:** `MAP.md`.
 
 ## Open Questions
 
-### Q2: LIBERO sim episode pages
-- **Context:** LIBERO sim runs record no arm path, only videos, force and outcome.
-- **Options:** record the arm path in the sim rollout so the page matches real; or a reduced
-  page (video, force, outcome) for those runs.
-- **Recommendation:** record it.
-
 ### Q3: Fix the multi-fast comparison-page bug here
 - **Context:** MAP.md item 7: two path errors in the submodule's `episode_hdf5.py`; fixing
   needs a commit in the multi-fast repo and a pin bump here.
@@ -55,6 +49,7 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 4 | Run listing ("find every run manifest under a root or task") moves into `runs/` as one function the viz tools share | MAP.md item 3: five copies | defaulted |
 | 5 | New viz outputs written into a fresh folder go through `viz/_eval_out.out_folder` | MAP.md item 5: provenance already solved there | defaulted |
 | 6 | Every rollout writes one shared per-episode file (today's `episodes.hdf5` layout, extended with optional fields); the episode page reads only that file. A converter brings existing real runs stored as LeRobot datasets into it | Picked on the card: one file, plus convert old runs | user |
+| 7 | LIBERO sim rollouts (`rollouts/libero_sim/rollout.py`) also write the shared per-episode file, so sim and real pages match and overlay. Sim runs recorded before this get a reduced page (video, force, outcome) | Picked on the card: record it | user |
 
 ## Spec
 
@@ -66,6 +61,9 @@ To be written in full as decisions land. Settled so far:
   rollout writer (reach, `run_residual.py`, real SAIL / B-Spline) writes it. The episode
   page reads only this format. A converter turns an existing run that kept its per-step
   data in a LeRobot dataset (`dataset/*.parquet`) into this file so it gets the same page.
+- **LIBERO sim.** `rollouts/libero_sim/rollout.py` writes the same per-episode file
+  (EE path, gripper, goals, force each step). Sim runs recorded before this change, which
+  have no per-step arm data, get a reduced episode page: video, force and outcome only.
 
 ## Accepted Risks
 
