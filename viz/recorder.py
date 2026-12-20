@@ -195,7 +195,7 @@ class EpisodeRecorder:
         goal = np.asarray(self.gripper[:n], dtype=np.float32)
         measured = np.asarray(self.gripper_measured[:n], dtype=np.float32)
         out["gripper_goal"] = goal
-        out["gripper"] = goal if np.isnan(measured).any() else measured
+        out["gripper"] = np.where(np.isnan(measured), goal, measured).astype(np.float32)  # per row
         events = [e for e in self.chunk_events if e["step"] < n]
         if events:
             horizon = max(len(e["base_traj"]) - 1 for e in events)
@@ -256,6 +256,13 @@ class PostPeriodRows:
         self.episode, self.arm, self.format, self.extra = int(episode), arm, policy_action_format, extra or {}
         self.rec = None
         self.pending: dict | None = None
+        self._warned = False
+
+    def _warn_once(self, why: str) -> None:
+        if not self._warned:
+            self._warned = True
+            print(f"warning: episode {self.episode}: a step was dropped from episodes.hdf5 ({why}); "
+                  f"further drops this episode are not reported")
 
     def observed(self, snap) -> None:
         q, dq, pos, quat = (np.asarray(snap[i], dtype=np.float64) for i in (0, 1, 3, 4))
@@ -274,8 +281,13 @@ class PostPeriodRows:
         """The step just dispatched. `goal` is the (pos, quat) the controller put on the wire
         (`_last_osc_goal`), `seen_pos` the pose the policy acted on, `anchor_pos` the pose the
         goal was composed on, `gain_action` the normalised [kp, kd] sent."""
-        if goal is None or self.rec is None:
+        if self.rec is None:
             return
+        if goal is None:
+            self._warn_once("the controller reported no dispatched goal")
+            return
+        if self.pending is not None:
+            self._warn_once("a step was sent before the previous one's completing read")
         self.pending = {
             "seen_pos": seen_pos, "anchor_pos": anchor_pos, "goal": goal,
             "policy_action": np.asarray(policy_action, dtype=np.float64),
