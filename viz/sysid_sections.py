@@ -530,7 +530,7 @@ def save_errors_json(
 def save_aggregate_html(
     items: list[tuple[str, dict[str, np.ndarray], dict[str, np.ndarray]]],
     path: str,
-    title: str = "Sysid aggregate: sim (orange) vs real (blue)",
+    title: str = "Sysid aggregate: sim (blue) vs real (orange)",
     fps: float = 20.0,
 ) -> None:
     """One static overview across all episodes of a run.
@@ -539,7 +539,7 @@ def save_aggregate_html(
 
     Layout
     ------
-    Left        : 3D overlay of every EE path — sim orange, real blue
+    Left        : 3D overlay of every EE path — sim blue, real orange
                   (Scatter3d has no dash support, so color/opacity carry the coding).
     Right row 1 : start-relative rotation magnitude per episode, sim dashed / real solid.
     Right row 2 : real-vs-sim geodesic rotation error per episode (the drift-curve
@@ -568,12 +568,12 @@ def save_aggregate_html(
         rep_pos = recorded["eef_pos"]
         fig.add_trace(go.Scatter3d(
             x=ref_pos[:, 0], y=ref_pos[:, 1], z=ref_pos[:, 2],
-            mode="lines", line=dict(color=theme.REAL, width=3), opacity=0.45,
+            mode="lines", line=dict(color=theme.SIM, width=3), opacity=0.45,
             name=name, legendgroup=name, showlegend=True,
         ), row=1, col=1)
         fig.add_trace(go.Scatter3d(
             x=rep_pos[:, 0], y=rep_pos[:, 1], z=rep_pos[:, 2],
-            mode="lines", line=dict(color=theme.SIM, width=3), opacity=0.45,
+            mode="lines", line=dict(color=theme.REAL, width=3), opacity=0.45,
             name=name, legendgroup=name, showlegend=False,
         ), row=1, col=1)
 
@@ -585,12 +585,12 @@ def save_aggregate_html(
         m_rep = np.linalg.norm(_relative_rotvec_series(rep_quat), axis=1)
         fig.add_trace(go.Scatter(
             x=np.arange(len(m_ref), dtype=np.float32) / fps, y=m_ref,
-            mode="lines", line=dict(color=theme.REAL, width=1, dash="dash"),
+            mode="lines", line=dict(color=theme.SIM, width=1, dash="dash"),
             opacity=0.6, name=name, legendgroup=name, showlegend=False,
         ), row=1, col=2)
         fig.add_trace(go.Scatter(
             x=np.arange(len(m_rep), dtype=np.float32) / fps, y=m_rep,
-            mode="lines", line=dict(color=theme.SIM, width=1.5),
+            mode="lines", line=dict(color=theme.REAL, width=1.5),
             opacity=0.7, name=name, legendgroup=name, showlegend=False,
         ), row=1, col=2)
 
