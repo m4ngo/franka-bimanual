@@ -57,3 +57,6 @@ is written in this file.
 ## Remediation rounds
 
 None yet.
+
+### Remediation 1 (after verification attempt 1, FAIL)
+See `REMEDIATION-1.md`. Fixed: `policy/README.md:159` link text (check_layout now ok), `lambda_rcond` figures in `OSC_TORQUE_STACK.md` now follow `config/control.yaml`, `sysid/SYSID.md` named in the CLAUDE.md folder tree. Left: some rules longer than three lines (minor).
