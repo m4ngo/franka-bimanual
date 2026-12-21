@@ -76,3 +76,7 @@ $ git grep -nE "plot_episodes|residual_viz|rollout_viz|rollout_summary|rollout_r
 ## Lanes
 
 All implementation: standard tier, claude-sonnet-5-5 (T1-T13b). Fix rounds: T9, T12.
+
+## Remediation 1
+
+Verifier attempt 1 reported two gaps (REMEDIATION-1.md): `test_episode_files.py` registered without the submodule need, and the orientation panel title differing from the mockup. Fixed in `tests/run_all.py:108` and `viz/page_figure.py:174`. Evidence: `test_episode_page.py` PASS after the title change; `run_all.py --layer viz` now skips `test_episode_files.py` for the submodule instead of failing. The earlier "PASS" for the submodule-dependent tests was obtained with a partial multi-fast copy on `PYTHONPATH`, not the full checkout.
