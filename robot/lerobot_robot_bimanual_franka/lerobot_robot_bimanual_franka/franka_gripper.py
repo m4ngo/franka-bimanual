@@ -208,6 +208,7 @@ class FrankaGripper:
         self._position_mm = self.GRIPPER_TRUE_MAX_MM
         self._position_ts = None
         self._last_done = self._rpc_open
+        self._is_open = True  # or move() takes the next close for a repeat and drops it
         return result
 
     def home_async(self) -> threading.Thread:

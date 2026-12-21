@@ -151,6 +151,21 @@ def test_state_never_desyncs_from_the_last_executed_command():
         f.close()
 
 
+def test_a_close_after_homing_reaches_the_gripper():
+    """Homing a closed hand opens it, so the next close is not a repeat."""
+    f = _FakeFranka()
+    try:
+        f.g.move(0.0)
+        assert f.idle()
+        f.g.home()
+        f.g._last_send = 0.0
+        f.g.move(0.0)
+        assert f.idle()
+        assert f.snapshot() == ["grasp", "home", "grasp"], f"close was dropped: {f.snapshot()}"
+    finally:
+        f.close()
+
+
 def test_commands_coalesce_instead_of_queueing():
     """Latest-wins, not replay: a burst issued during one blocking motion must
     collapse to a single follow-up, or stale commands fire seconds late."""
