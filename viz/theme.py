@@ -1,0 +1,133 @@
+"""Every colour and font a visualisation uses. No other file may spell one out:
+`tests/viz_tests/test_theme.py` fails on a colour literal anywhere else.
+
+A colour means one thing on every page, sheet and image:
+
+    SIM blue, REAL orange           where a run or a trace comes from
+    BASE aqua, RESIDUAL violet      the base policy alone, and with the ZAP residual
+    OUTCOME                         how an episode ended
+    AXES red, green, blue           x, y, z
+    INK                             commands and goals (dotted or dashed)
+    CATEGORICAL                     series with no meaning of their own, in this order
+
+plotly and matplotlib are imported inside the functions that need them.
+"""
+
+from __future__ import annotations
+
+INK, MUTED = "#1d2125", "#5b6570"                  # text; captions and tick labels
+GRID, LINE, AXIS = "#e6e9ec", "#c4cbd2", "#8a96a3"  # gridlines; borders; axis lines
+SURFACE, PANEL = "#ffffff", "#f4f6f8"              # page and plots; table heads and notes
+LINK, HIGHLIGHT = "#1a5fb4", "#e3eefc"             # links; the chosen row of a table
+CLEAR = "rgba(0,0,0,0)"
+VEIL = "rgba(255,255,255,0.7)"                     # legend background over a plot
+
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
+MAGENTA, GREEN, VIOLET, RED = "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"
+CATEGORICAL = (BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED)
+BLUE_RAMP = ("#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e")
+VIOLET_RAMP = ("#d9d2f8", "#b5a7f1", "#8f7aea", "#6a4ce2", "#3f2a9c")
+BLUE_LIGHT, BLUE_FILL = "#84b9f3", "rgba(37,125,224,0.15)"
+
+SIM, REAL, SIM_LIGHT = BLUE, ORANGE, BLUE_LIGHT
+DOMAIN = {"sim": SIM, "real": REAL, "unknown": AQUA}
+BASE, RESIDUAL, DEMOS = AQUA, VIOLET, AXIS
+METHOD = {"diffusion": BASE, "bspline": YELLOW, "sail": MAGENTA}
+
+GOOD, WARN, BAD = "#0aac23", "#fbb315", "#dc3c3d"
+OUTCOME = {"success": GOOD, "failure": BAD, "timeout": WARN, "aborted": AXIS, "other": LINE}
+
+AXES = (RED, GREEN, BLUE)
+AXES_LIGHT = ("#f59a9a", "#7cc487", BLUE_LIGHT)    # a second triad beside the first
+
+FONT = "-apple-system,Segoe UI,Helvetica,Arial,sans-serif"
+MONO = "ui-monospace,Menlo,Consolas,monospace"
+
+# The colours as CSS variables; every page's style starts with this.
+ROOT_CSS = (":root{" + "".join(f"--{k}:{v};" for k, v in {
+    "ink": INK, "muted": MUTED, "grid": GRID, "line": LINE, "axis": AXIS, "surface": SURFACE,
+    "panel": PANEL, "link": LINK, "highlight": HIGHLIGHT, "sim": SIM, "real": REAL, "blue": BLUE,
+    "aqua": AQUA, "blue-fill": BLUE_FILL, "good": GOOD, "warn": WARN, "bad": BAD,
+    "ramp0": BLUE_RAMP[0], "ramp1": BLUE_RAMP[-1], "font": FONT, "mono": MONO}.items()) + "}\n")
+
+
+def _rgb(color: str) -> tuple[int, int, int]:
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def bgr(color: str) -> tuple[int, int, int]:
+    """The colour as OpenCV takes it."""
+    return _rgb(color)[::-1]
+
+
+def text_on(color: str) -> str:
+    """White or ink, whichever reads better on a fill of `color`."""
+    r, g, b = _rgb(color)
+    return SURFACE if 0.299 * r + 0.587 * g + 0.114 * b < 150 else INK
+
+
+def series(n: int) -> list[str]:
+    """One colour per series: the fixed order up to eight, then light to dark blue by order."""
+    if n <= len(CATEGORICAL):
+        return list(CATEGORICAL[:n])
+    out, ramp = [], BLUE_RAMP[1:]
+    for i in range(n):
+        x = i / (n - 1) * (len(ramp) - 1)
+        k = min(int(x), len(ramp) - 2)
+        a, b = _rgb(ramp[k]), _rgb(ramp[k + 1])
+        out.append("#" + "".join(f"{round(p + (q - p) * (x - k)):02x}" for p, q in zip(a, b)))
+    return out
+
+
+def labelled(labels: list[str]) -> list[str]:
+    """One colour per named series: a label starting with `sim` or `real` gets that colour,
+    the others the fixed order without those two."""
+    def of(label):
+        return next((c for k, c in (("sim", SIM), ("real", REAL)) if label.lower().startswith(k)), None)
+    rest = [c for c in CATEGORICAL if c not in (SIM, REAL)]
+    k, out = 0, []
+    for label in labels:
+        if of(label) and of(label) not in out:
+            out.append(of(label))
+        else:
+            out.append(rest[k % len(rest)])
+            k += 1
+    return out
+
+
+def colorscale(ramp) -> list[list]:
+    """A ramp as plotly's `colorscale`."""
+    return [[i / (len(ramp) - 1), c] for i, c in enumerate(ramp)]
+
+
+def use_plotly() -> None:
+    """Make this theme the default of every plotly figure created afterwards."""
+    import plotly.graph_objects as go
+    import plotly.io as pio
+
+    if "franka" not in pio.templates:
+        axis = dict(gridcolor=GRID, linecolor=AXIS, zerolinecolor=LINE)
+        scene = dict(axis, backgroundcolor=SURFACE, showbackground=True)
+        pio.templates["franka"] = go.layout.Template(layout=dict(
+            font=dict(family=FONT, color=INK), colorway=list(CATEGORICAL),
+            paper_bgcolor=SURFACE, plot_bgcolor=SURFACE, xaxis=axis, yaxis=axis,
+            scene=dict(xaxis=scene, yaxis=scene, zaxis=scene),
+            colorscale=dict(sequential=colorscale(BLUE_RAMP))))
+    pio.templates.default = "franka"
+
+
+def use_matplotlib() -> None:
+    """The same theme for matplotlib, drawing to files only."""
+    import matplotlib
+    matplotlib.use("Agg")
+    from cycler import cycler
+    from matplotlib import font_manager
+
+    have = {f.name for f in font_manager.fontManager.ttflist}
+    family = next((f for f in ("Helvetica", "Arial", "Liberation Sans") if f in have), "DejaVu Sans")
+    matplotlib.rcParams.update({
+        "font.family": family, "text.color": INK, "axes.labelcolor": MUTED, "axes.edgecolor": AXIS,
+        "axes.titlecolor": INK, "xtick.color": MUTED, "ytick.color": MUTED, "grid.color": GRID,
+        "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
+        "axes.spines.top": False, "axes.spines.right": False, "axes.axisbelow": True,
+        "axes.prop_cycle": cycler(color=CATEGORICAL)})

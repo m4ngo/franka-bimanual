@@ -15,6 +15,7 @@ manifest naming the chosen runs) and a zip beside it. An existing folder is neve
 replaced:
 
     summary.html       the summary sheet over the chosen runs (`viz.summary_html`)
+    summary*.png       its charts, sized for slides and Slack (`viz.summary_png`)
     summary.txt        one row per run: label, success, time, checkpoint, then the stdout table
     stats/runs.json    per run: directory, checkpoints, gains, success, time, force
     stats/<label>/     the run's manifest.json and episodes.jsonl
@@ -383,8 +384,7 @@ def package(args, picked: dict[str, Path], docs: dict[str, dict], records: list[
         info.path = out / "viz" / slug(label)
         info.episode_names = [p.stem[len("episode_"):] for p in sorted(info.path.glob("episode_*.html"))]
         infos.append(info)
-    (out / "summary.html").write_text(
-        summary_html.render(f"Task: {args.repo_id}", infos, out, "the packaged runs"))
+    summary_html.write(f"Task: {args.repo_id}", infos, out, "the packaged runs")
 
     if not args.no_videos:
         for label, d in picked.items():

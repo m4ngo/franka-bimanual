@@ -16,6 +16,7 @@ A run with none of them is `RunInfo.note` = the reason, never a row of dashes.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -41,6 +42,10 @@ class RunInfo:
     median_s: float | None = None
     peak_force_n: float | None = None    # largest EE force in any episode
     force: dict | None = None            # force_summary(): mean/p95/max averaged over episodes
+    success_times: list[float] = field(default_factory=list)   # one per successful episode
+    episode_peaks: list[float] = field(default_factory=list)   # largest EE force of each episode
+    verdicts: dict = field(default_factory=dict)               # how episodes ended: {verdict: count}
+    total_s: float | None = None         # time of all episodes together, failed ones included
     episode_names: list[str] = field(default_factory=list)   # pages: episode_<name>.html
     note: str | None = None              # why the run cannot be summarised
 
@@ -108,6 +113,34 @@ class Entry:
         return max(peaks) if peaks else None
 
     @property
+    def success_times(self) -> list[float]:
+        return [t for r in self._ok() for t in r.success_times]
+
+    @property
+    def episode_peaks(self) -> list[float]:
+        return [f for r in self._ok() for f in r.episode_peaks]
+
+    @property
+    def total_s(self) -> float | None:
+        """Time of all episodes; None unless every run recorded it."""
+        times = [r.total_s for r in self._ok()]
+        return sum(times) if times and all(times) else None
+
+    @property
+    def successes_per_min(self) -> float | None:
+        return 60.0 * self.successes / self.total_s if self.total_s else None
+
+    @property
+    def outcomes(self) -> dict[str, int]:
+        """Episodes by how they ended; `other` holds every ending with no known verdict."""
+        out = {"success": self.successes or 0, "failure": 0, "timeout": 0, "aborted": 0}
+        for r in self._ok():
+            for k in ("failure", "timeout", "aborted"):
+                out[k] += r.verdicts.get(k, 0)
+        out["other"] = max(0, (self.episodes or 0) - sum(out.values()))
+        return out
+
+    @property
     def summarisable(self) -> bool:
         return bool(self._ok())
 
@@ -157,7 +190,7 @@ def _reach_from_hdf5(run_dir: Path) -> tuple[dict | None, str | None]:
         import h5py
     except ImportError:
         return None, "episodes.hdf5 present but h5py is not installed"
-    names, ok, forces, times = [], [], [], []
+    names, ok, forces, times, total = [], [], [], [], []
     try:
         with h5py.File(path, "r") as f:
             grp = f["data"] if "data" in f else f
@@ -168,6 +201,8 @@ def _reach_from_hdf5(run_dir: Path) -> tuple[dict | None, str | None]:
                     ok.append(bool(attrs["success"]))
                 if "ee_force_max_n" in attrs:
                     forces.append(float(attrs["ee_force_max_n"]))
+                if "duration_s" in attrs:
+                    total.append(float(attrs["duration_s"]))
                 if bool(attrs.get("success", False)) and "duration_s" in attrs:
                     times.append(float(attrs["duration_s"]))
     except OSError as exc:
@@ -178,7 +213,8 @@ def _reach_from_hdf5(run_dir: Path) -> tuple[dict | None, str | None]:
         return None, "episodes.hdf5 episodes carry no success attr"
     return {"episodes": len(names), "successes": sum(ok), "names": names,
             "mean_s": sum(times) / len(times) if times else None,
-            "peak": max(forces) if forces else None}, None
+            "peak": max(forces) if forces else None, "times": times, "forces": forces,
+            "total_s": sum(total) if len(total) == len(names) else None}, None
 
 
 def episode_names_of(run_dir: Path) -> list[str]:
@@ -201,14 +237,21 @@ def load_run(path: Path, manifest: dict) -> RunInfo:
                    domain=runs.domain_of(manifest, path), label=config_label(manifest))
     s = manifest.get("summary") or {}
     eps = read_jsonl(info.path / "episodes.jsonl")
+    # Per-episode values for the charts; empty when the run kept no episode file.
+    info.success_times = [float(e["wall_time_s"]) for e in eps
+                          if e.get("success") and e.get("wall_time_s") is not None]
+    info.episode_peaks = [float(e["ee_force_n"]["max"]) for e in eps if e.get("ee_force_n")]
     if s.get("episodes") is not None:
         info.episodes, info.successes = int(s["episodes"]), int(s.get("successes") or 0)
         info.mean_s, info.median_s = s.get("mean_time_to_success_s"), s.get("median_time_to_success_s")
         info.force = s.get("ee_force_n")
+        info.verdicts, info.total_s = s.get("verdicts") or {}, s.get("total_episode_time_s")
         info.peak_force_n = (info.force or {}).get("peak")
     elif eps:
         ok = [e for e in eps if e.get("success")]
-        times = [e["wall_time_s"] for e in ok if e.get("wall_time_s") is not None]
+        times = info.success_times
+        info.verdicts = Counter(e.get("verdict") for e in eps)
+        info.total_s = sum(e.get("wall_time_s") or 0.0 for e in eps)
         info.episodes, info.successes = len(eps), len(ok)
         info.mean_s = sum(times) / len(times) if times else None
         info.median_s = sorted(times)[len(times) // 2] if times else None
@@ -221,6 +264,7 @@ def load_run(path: Path, manifest: dict) -> RunInfo:
             return info
         info.episodes, info.successes = got["episodes"], got["successes"]
         info.mean_s, info.peak_force_n = got["mean_s"], got["peak"]
+        info.success_times, info.episode_peaks, info.total_s = got["times"], got["forces"], got["total_s"]
         info.episode_names = got["names"]
         return info
     if info.peak_force_n is None:

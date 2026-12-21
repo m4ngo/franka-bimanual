@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from viz import theme
 from viz.geometry import franka_fk_chain as fk_chain
 
 J = 7
@@ -114,12 +115,9 @@ def run_summary(eps: list[dict]) -> dict:
 
 # ---------------------------------------------------------------- HTML
 
-_CSS = """
-:root{--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;
---grid:#e4e3df;--clamp:#d03b3b;--cap:#eb6834;--ramp0:#cde2fb;--ramp1:#0d366b}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#0d0d0d;--surface:#1a1a19;
---ink:#f0efec;--ink2:#c3c2b7;--grid:#383835;--clamp:#e66767;--cap:#d95926;--ramp0:#184f95;--ramp1:#cde2fb}}
-body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+_CSS = theme.ROOT_CSS + """
+:root{--page:var(--surface);--ink2:var(--muted);--clamp:var(--bad);--cap:var(--warn)}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 var(--font)}
 main{max-width:1240px;margin:0 auto;padding:20px 16px}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 8px}
 p.sub{color:var(--ink2);margin:0 0 16px}
@@ -146,15 +144,15 @@ _PLOTLY = '<script src="plotly.min.js"></script>'
 _EP_JS = r"""
 const D = DATA, NJ = 7, NEAR = D.near;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const RAMP = ['#cde2fb','#9ec5f4','#6da7ec','#3987e5','#256abf','#184f95','#0d366b'];
+const RAMP = __RAMP__;
 function lerp(a,b,t){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));const A=p(a),B=p(b);
   return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('');}
 function ramp(u){const x=Math.max(0,Math.min(1,u))*(RAMP.length-1),i=Math.min(Math.floor(x),RAMP.length-2);
   return lerp(RAMP[i],RAMP[i+1],x-i);}
 function jointColor(t,j){ if(D.cap[t][j]>0) return css('--cap'); if(D.u[t][j]>1) return css('--clamp'); return ramp(D.u[t][j]); }
 function jointTag(t,j){ return D.cap[t][j]>0?'CAP':(D.u[t][j]>1?'CLAMP':''); }
-const font={color:css('--ink2'),family:'system-ui,sans-serif',size:12};
-const base={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font,margin:{l:48,r:12,t:8,b:36}};
+const font={color:css('--ink2'),family:css('--font'),size:12};
+const base={paper_bgcolor:css('--surface'),plot_bgcolor:css('--surface'),font,margin:{l:48,r:12,t:8,b:36}};
 const cfg={displayModeBar:false,responsive:true};
 
 // 3D arm: one trace per link (colour per joint) + joint markers + EE path.
@@ -177,7 +175,7 @@ function armTraces(t){
     line:{color:css('--grid'),width:3},hoverinfo:'skip',showlegend:false});
   return tr;
 }
-const lim=D.bounds, ax=(r,n)=>({range:r,title:{text:n},gridcolor:css('--grid'),color:css('--ink2'),backgroundcolor:'rgba(0,0,0,0)'});
+const lim=D.bounds, ax=(r,n)=>({range:r,title:{text:n},gridcolor:css('--grid'),color:css('--ink2'),backgroundcolor:css('--surface')});
 Plotly.newPlot('arm',armTraces(0),{...base,margin:{l:0,r:0,t:0,b:0},
   scene:{xaxis:ax(lim[0],'x (m)'),yaxis:ax(lim[1],'y (m)'),zaxis:ax(lim[2],'z (m)'),aspectmode:'cube',
     camera:{eye:{x:1.4,y:-1.4,z:0.8}}},uirevision:'keep'},cfg);
@@ -199,9 +197,9 @@ Plotly.newPlot('heat',[
    showlegend:false,shapes:[cursor(0)]},cfg);
 
 Plotly.newPlot('wrench',[
-  {type:'scatter',mode:'lines',x:D.t,y:D.wf,name:'|F| / force cap',line:{color:'#2a78d6',width:2},
+  {type:'scatter',mode:'lines',x:D.t,y:D.wf,name:'|F| / force cap',line:{color:css('--blue'),width:2},
    hovertemplate:'|F|/cap %{y:.3f}<extra></extra>'},
-  {type:'scatter',mode:'lines',x:D.t,y:D.wm,name:'|M| / moment cap',line:{color:'#1baf7a',width:2},
+  {type:'scatter',mode:'lines',x:D.t,y:D.wm,name:'|M| / moment cap',line:{color:css('--aqua'),width:2},
    hovertemplate:'|M|/cap %{y:.3f}<extra></extra>'}],
   {...base,height:200,hovermode:'x unified',xaxis:{title:{text:'time (s)'},gridcolor:css('--grid')},
    yaxis:{title:{text:'asked / cap'},gridcolor:css('--grid'),rangemode:'tozero'},
@@ -224,7 +222,7 @@ play.onclick=()=>{ if(timer){clearInterval(timer);timer=null;play.textContent='P
 ['heat','wrench'].forEach(id=>document.getElementById(id).on('plotly_click',ev=>{
   const x=ev.points[0].x; let t=D.t.findIndex(v=>v>=x); if(t<0)t=D.t.length-1; slider.value=t; show(t);}));
 show(0);
-"""
+""".replace("__RAMP__", json.dumps(theme.BLUE_RAMP))
 
 
 def _legend(near: float) -> str:
@@ -308,13 +306,13 @@ def index_html(run: dict, eps: list[dict], verdicts: dict, run_name: str, near: 
             "first": [per[n]["first_near_count"] for n in NAMES], "cap": [per[n]["cap_attributed_ticks"] for n in NAMES]}
     js = r"""
 const B=BARS, css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const font={color:css('--ink2'),family:'system-ui,sans-serif',size:12};
-const L=(y)=>({paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font,height:240,margin:{l:48,r:8,t:8,b:30},
+const font={color:css('--ink2'),family:css('--font'),size:12};
+const L=(y)=>({paper_bgcolor:css('--surface'),plot_bgcolor:css('--surface'),font,height:240,margin:{l:48,r:8,t:8,b:30},
   yaxis:{title:{text:y},gridcolor:css('--grid'),rangemode:'tozero'},bargap:0.35,barcornerradius:4});
 const N=['J1','J2','J3','J4','J5','J6','J7'], cfg={displayModeBar:false,responsive:true};
-Plotly.newPlot('b1',[{type:'bar',x:N,y:B.near,marker:{color:'#2a78d6'},hovertemplate:'%{x}: %{y:.3f}% of law ticks<extra></extra>'}],L('% law ticks near clamp'),cfg);
+Plotly.newPlot('b1',[{type:'bar',x:N,y:B.near,marker:{color:css('--blue')},hovertemplate:'%{x}: %{y:.3f}% of law ticks<extra></extra>'}],L('% law ticks near clamp'),cfg);
 Plotly.newPlot('b2',[{type:'bar',x:N,y:B.over,marker:{color:css('--clamp')},hovertemplate:'%{x}: %{y:.3f}% of law ticks<extra></extra>'}],L('% law ticks over clamp'),cfg);
-Plotly.newPlot('b3',[{type:'bar',x:N,y:B.first,marker:{color:'#2a78d6'},hovertemplate:'%{x}: first in %{y} episodes<extra></extra>'}],L('episodes where joint is first near'),cfg);
+Plotly.newPlot('b3',[{type:'bar',x:N,y:B.first,marker:{color:css('--blue')},hovertemplate:'%{x}: first in %{y} episodes<extra></extra>'}],L('episodes where joint is first near'),cfg);
 Plotly.newPlot('b4',[{type:'bar',x:N,y:B.cap,marker:{color:css('--cap')},hovertemplate:'%{x}: %{y} capped ticks<extra></extra>'}],L('wrench-cap ticks attributed'),cfg);
 """
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -336,13 +334,13 @@ in {w['episodes_capped']} of {run['episodes']} episodes.</p>
 _AGG_JS = r"""
 const D=AGG, NJ=7, NEAR=D.near;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const RAMP=['#cde2fb','#9ec5f4','#6da7ec','#3987e5','#256abf','#184f95','#0d366b'];
+const RAMP=__RAMP__;
 function lerp(a,b,t){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));const A=p(a),B=p(b);
   return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('');}
 function ramp(u){const x=Math.max(0,Math.min(1,u))*(RAMP.length-1),i=Math.min(Math.floor(x),RAMP.length-2);
   return lerp(RAMP[i],RAMP[i+1],x-i);}
-const font={color:css('--ink2'),family:'system-ui,sans-serif',size:12};
-const base={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font};
+const font={color:css('--ink2'),family:css('--font'),size:12};
+const base={paper_bgcolor:css('--surface'),plot_bgcolor:css('--surface'),font};
 const cfg={displayModeBar:false,responsive:true};
 const zmax=1.25, cs=[]; RAMP.forEach((c,i)=>cs.push([i/(RAMP.length-1)/zmax,c]));
 cs.push([1/zmax+1e-6,css('--clamp')]); cs.push([1,css('--clamp')]);
@@ -364,7 +362,7 @@ for(let j=0;j<NJ;j++){
 
 // 2. Pooled distribution of per-step peak u.
 Plotly.newPlot('dist',[...Array(NJ).keys()].map(j=>({type:'box',y:D.pooled[j],name:`J${j+1}`,boxpoints:'outliers',
-  marker:{color:'#2a78d6',size:3},line:{color:'#2a78d6',width:1.5},fillcolor:'rgba(42,120,214,0.15)',
+  marker:{color:css('--blue'),size:3},line:{color:css('--blue'),width:1.5},fillcolor:css('--blue-fill'),
   hovertemplate:`J${j+1} u %{y:.3f}<extra></extra>`})),
   {...base,height:320,showlegend:false,margin:{l:48,r:12,t:8,b:30},
    yaxis:{title:{text:'per-step peak u'},gridcolor:css('--grid'),rangemode:'tozero'},
@@ -373,7 +371,7 @@ Plotly.newPlot('dist',[...Array(NJ).keys()].map(j=>({type:'box',y:D.pooled[j],na
    annotations:[{xref:'paper',x:1,y:1,text:'clamp',showarrow:false,xanchor:'right',yanchor:'bottom',font:{color:css('--clamp')}}]},cfg);
 
 // 3. Workspace map: every EE position, coloured by the chosen joint's u.
-const lim=D.bounds, ax=(r,n)=>({range:r,title:{text:n},gridcolor:css('--grid'),color:css('--ink2'),backgroundcolor:'rgba(0,0,0,0)'});
+const lim=D.bounds, ax=(r,n)=>({range:r,title:{text:n},gridcolor:css('--grid'),color:css('--ink2'),backgroundcolor:css('--surface')});
 function mapTraces(j){
   const u=D.ee_u[j], col=u.map(v=>v>1?css('--clamp'):ramp(v));
   const order=[...u.keys()].sort((a,b)=>u[a]-u[b]);   // hottest drawn last, on top
@@ -397,7 +395,7 @@ function pick(j){ Plotly.react('map',mapTraces(j),lay,cfg);
   [...btns.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===j)); }
 for(let j=0;j<NJ;j++){const b=document.createElement('button');b.textContent=`J${j+1}`;b.onclick=()=>pick(j);btns.appendChild(b);}
 pick(D.default_joint);
-"""
+""".replace("__RAMP__", json.dumps(theme.BLUE_RAMP))
 
 
 def aggregate_html(d, eps: list[dict], run: dict, verdicts: dict, run_name: str, near: float) -> str:

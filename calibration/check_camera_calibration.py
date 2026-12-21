@@ -27,16 +27,15 @@ import numpy as np
 import plotly.graph_objects as go
 
 import runs
+from viz import theme
 
 from lerobot_camera_framos import FramosCamera, FramosCameraConfig
 
-_CAMERA_COLOURS = ("#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf")
-_AXIS_COLOURS = ("red", "green", "blue")
 
 
 def _axes_traces(pose: fc.Pose, name: str, length: float) -> list[go.Scatter3d]:
     traces = []
-    for i, colour in enumerate(_AXIS_COLOURS):
+    for i, colour in enumerate(theme.AXES):
         end = pose.apply(np.eye(3)[i] * length)
         traces.append(go.Scatter3d(
             x=[pose.translation[0], end[0]], y=[pose.translation[1], end[1]],
@@ -55,7 +54,7 @@ def _board_outline(calib_in_world: fc.Pose) -> tuple[go.Scatter3d, float]:
     pts = calib_in_world.apply(corners)
     trace = go.Scatter3d(
         x=pts[:, 0], y=pts[:, 1], z=pts[:, 2], mode="lines",
-        line=dict(color="black", width=8), name="extrinsics board (config)",
+        line=dict(color=theme.INK, width=8), name="extrinsics board (config)",
     )
     return trace, max(hx, hy)
 
@@ -89,7 +88,7 @@ def _arm_traces(profile: fc.ProfileSpec) -> list[go.Scatter3d]:
             np.vstack([np.zeros((1, 3)), chain[:, :3, 3]]))
         traces.append(go.Scatter3d(
             x=pts[:, 0], y=pts[:, 1], z=pts[:, 2], mode="lines+markers",
-            line=dict(color="dimgray", width=10), marker=dict(size=5, color="dimgray"),
+            line=dict(color=theme.MUTED, width=10), marker=dict(size=5, color=theme.MUTED),
             name=f"{profile.arms[key]} arm (FK)",
         ))
     return traces
@@ -160,7 +159,7 @@ def main() -> None:
             print(f"{key}: {len(cloud)} points in the box; {_board_residual(cloud, calib_in_world, board_half)}")
             if len(cloud) > args.max_points:
                 cloud = cloud[rng.choice(len(cloud), args.max_points, replace=False)]
-            colour = _CAMERA_COLOURS[i % len(_CAMERA_COLOURS)]
+            colour = theme.CATEGORICAL[i % len(theme.CATEGORICAL)]
             traces.append(go.Scatter3d(
                 x=cloud[:, 0], y=cloud[:, 1], z=cloud[:, 2], mode="markers",
                 marker=dict(size=1.5, color=colour, opacity=0.6), name=f"{key} cloud",
@@ -174,6 +173,7 @@ def main() -> None:
     if args.arm:
         traces += _arm_traces(profile)
 
+    theme.use_plotly()
     fig = go.Figure(traces)
     fig.update_layout(
         title=f"Calibration check: {', '.join(keys)} ({args.rig})",

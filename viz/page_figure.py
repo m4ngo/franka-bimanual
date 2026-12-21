@@ -24,10 +24,8 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy.spatial.transform import Rotation
 
-from viz import geometry
+from viz import geometry, theme
 
-C_SIM = "#8e44ad"
-XYZ_COLORS = ("crimson", "seagreen", "steelblue")
 ROW_PX = 300
 MARGIN = dict(l=10, r=10, t=20, b=110)
 COLUMN_WIDTHS = (0.40, 0.30, 0.30)
@@ -69,7 +67,7 @@ class Builder:
     def legend_for(self, row, col) -> str:
         return f"legend{self.cells.index((row, col)) + 2}"
 
-    def line(self, row, col, x, y, name, color="black", dash="solid", width=2,
+    def line(self, row, col, x, y, name, color=theme.INK, dash="solid", width=2,
              secondary=False, legend=True, **kw):
         y = np.asarray(y, dtype=np.float64)
         has_second = (row, col) in self.secondary
@@ -93,39 +91,39 @@ def _angle_deg(q_a, q_b):
 
 def _panel_position(b, row, col):
     d, s, ts = b.d, b.s, b.ts
-    for i, (ax, c) in enumerate(zip("xyz", XYZ_COLORS)):
+    for i, (ax, c) in enumerate(zip("xyz", theme.AXES)):
         b.line(row, col, ts[:len(d["trace"])], d["trace"][:, i], ax, c)
         if len(d["commanded"]):
             b.line(row, col, ts[:len(d["commanded"])], d["commanded"][:, i],
                    f"goal {ax}", c, dash="dot", width=1.5, legend=(i == 0))
         if s is not None and len(s["trace"]):
             n = min(len(ts), len(s["trace"]))
-            b.line(row, col, ts[:n], s["trace"][:n, i], "sim", C_SIM, dash="dash", width=1.5,
+            b.line(row, col, ts[:n], s["trace"][:n, i], f"sim {ax}", c, dash="dash", width=1.5,
                    legend=(i == 0))
 
 
 def _panel_orientation(b, row, col):
     d, s, ts = b.d, b.s, b.ts
     real = _angle_deg(d["ee_quat"], d["commanded_quat"])
-    b.line(row, col, ts[:len(real)], real, "real angle error", "royalblue")
+    b.line(row, col, ts[:len(real)], real, "real angle error", theme.REAL)
     if s is not None:
         sim = _angle_deg(s["ee_quat"], s["commanded_quat"])
         if len(sim):
-            b.line(row, col, ts[:len(sim)], sim, "sim", C_SIM, dash="dash", width=1.5)
+            b.line(row, col, ts[:len(sim)], sim, "sim", theme.SIM, dash="dash", width=1.5)
 
 
 def _panel_gripper(b, row, col):
     d, ts = b.d, b.ts
     if len(d["gripper"]):
-        b.line(row, col, ts[:len(d["gripper"])], d["gripper"], "measured", "seagreen")
+        b.line(row, col, ts[:len(d["gripper"])], d["gripper"], "measured", theme.REAL)
     if len(d["gripper_goal"]):
         g = d["gripper_goal"]
-        b.line(row, col, ts[:len(g)], g, "command", "black", dash="dash", width=1.5)
+        b.line(row, col, ts[:len(g)], g, "command", theme.INK, dash="dash", width=1.5)
         flips = np.where(np.diff((g > 0.5).astype(int)) != 0)[0] + 1
         if len(flips):
             b.fig.add_trace(go.Scatter(
                 x=ts[flips], y=g[flips], mode="markers", name="gripper event",
-                marker=dict(color="goldenrod", size=8, symbol="diamond"),
+                marker=dict(color=theme.YELLOW, size=8, symbol="diamond"),
                 legend=b.legend_for(row, col), showlegend=True), row=row, col=col)
 
 
@@ -133,22 +131,22 @@ def _panel_gains(b, row, col):
     d, s, ts = b.d, b.s, b.ts
     kp, kd = d["kp"], d["kd"]
     n = len(kp)
-    b.line(row, col, ts[:n], kp[:, :3].mean(axis=1), "kp pos", "darkorange")
-    b.line(row, col, ts[:n], kp[:, 3:].mean(axis=1), "kp ori", "goldenrod", width=1.5)
-    b.line(row, col, ts[:n], kd[:, :3].mean(axis=1), "kd pos", "steelblue", dash="dash",
+    b.line(row, col, ts[:n], kp[:, :3].mean(axis=1), "kp pos", theme.REAL)
+    b.line(row, col, ts[:n], kp[:, 3:].mean(axis=1), "kp ori", theme.YELLOW, width=1.5)
+    b.line(row, col, ts[:n], kd[:, :3].mean(axis=1), "kd pos", theme.AQUA, dash="dash",
            secondary=True)
-    b.line(row, col, ts[:n], kd[:, 3:].mean(axis=1), "kd ori", "slateblue", dash="dash",
+    b.line(row, col, ts[:n], kd[:, 3:].mean(axis=1), "kd ori", theme.VIOLET, dash="dash",
            width=1.5, secondary=True)
     if s is not None and len(s["kp"]):
         m = min(len(s["kp"]), len(ts))
-        b.line(row, col, ts[:m], s["kp"][:m, :3].mean(axis=1), "sim kp pos", C_SIM, dash="dot")
+        b.line(row, col, ts[:m], s["kp"][:m, :3].mean(axis=1), "sim kp pos", theme.SIM, dash="dot")
 
 
 def _panel_force(b, row, col):
     d, ts = b.d, b.ts
     f = np.linalg.norm(d["force"], axis=1)
     t = d["force_t"] if len(d["force_t"]) else ts[:len(f)]
-    b.line(row, col, t, f, "|F|", "firebrick")
+    b.line(row, col, t, f, "|F|", theme.RED)
     i = int(np.argmax(f))
     return f"peak {f[i]:.1f} N at {t[i]:.1f} s"
 
@@ -157,10 +155,10 @@ def _panel_error(b, row, col):
     d, s, ts = b.d, b.s, b.ts
     n = min(len(d["trace"]), len(s["trace"]))
     err_cm = np.linalg.norm(s["trace"][:n] - d["trace"][:n], axis=1) * 100.0
-    b.line(row, col, ts[:n], err_cm, "EE position error (cm)", C_SIM, width=2.5)
+    b.line(row, col, ts[:n], err_cm, "EE position error (cm)", theme.SIM, width=2.5)
     if len(d["ee_quat"]) >= n and len(s["ee_quat"]) >= n:
         b.line(row, col, ts[:n], _angle_deg(s["ee_quat"][:n], d["ee_quat"][:n]),
-               "orientation error (deg)", "goldenrod", secondary=True)
+               "orientation error (deg)", theme.YELLOW, secondary=True)
     return f"mean {err_cm.mean():.1f} cm, max {err_cm.max():.1f} cm"
 
 
@@ -289,6 +287,7 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
         for c in (1, 2):
             if (r + 1, c + 1) in secondary:
                 specs[r][c] = {"type": "xy", "secondary_y": True}
+    theme.use_plotly()
     fig = make_subplots(rows=R, cols=3, specs=specs, column_widths=list(COLUMN_WIDTHS),
                         horizontal_spacing=H_SPACING, vertical_spacing=V_SPACING)
 
@@ -298,18 +297,18 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
     # static scene
     if has_curve:
         add3d(go.Scatter3d(x=wp[:, 0], y=wp[:, 1], z=wp[:, 2], mode="lines",
-                           line=dict(color="mediumvioletred", width=3), name="commanded curve"))
+                           line=dict(color=theme.MAGENTA, width=3), name="commanded curve"))
         add3d(go.Scatter3d(x=[goal[0]], y=[goal[1]], z=[goal[2]], mode="markers",
-                           marker=dict(size=6, color="mediumvioletred", symbol="x"), name="goal"))
+                           marker=dict(size=6, color=theme.MAGENTA, symbol="x"), name="goal"))
         if succ:
-            add3d(_sphere(goal, succ, "mediumvioletred", f"success radius {succ*1000:.0f} mm"))
+            add3d(_sphere(goal, succ, theme.MAGENTA, f"success radius {succ*1000:.0f} mm"))
         if keep is not None:
-            add3d(_sphere(keep[0], keep[1], "firebrick", f"keep-out r={keep[1]:.3f} m", 0.10))
+            add3d(_sphere(keep[0], keep[1], theme.RED, f"keep-out r={keep[1]:.3f} m", 0.10))
     if floor is not None:
-        add3d(_plane((mn[0], mx[0]), (mn[1], mx[1]), floor, "slategray", f"floor z={floor:.3f}"))
-    for arr, color, dash, name in ((trace, "royalblue", "solid", "EE path (full)"),
-                                   (cmd, "darkorange", "dot", "goal path (full)"),
-                                   (sim_trace, C_SIM, "dash", "sim EE (full)")):
+        add3d(_plane((mn[0], mx[0]), (mn[1], mx[1]), floor, theme.AXIS, f"floor z={floor:.3f}"))
+    for arr, color, dash, name in ((trace, theme.REAL, "solid", "EE path (full)"),
+                                   (cmd, theme.INK, "dot", "goal path (full)"),
+                                   (sim_trace, theme.SIM, "dash", "sim EE (full)")):
         if len(arr):
             add3d(go.Scatter3d(x=arr[:, 0], y=arr[:, 1], z=arr[:, 2], mode="lines", opacity=0.25,
                                line=dict(color=color, width=2, dash=dash), name=name,
@@ -346,21 +345,21 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
     def anim_data(i):
         out = []
         if skels:
-            out.append(skeleton(i, skels, "dimgray", 6, 4, "arm"))
-        out.append(trail(trace, i, "royalblue", "solid", "EE path so far"))
+            out.append(skeleton(i, skels, theme.MUTED, 6, 4, "arm"))
+        out.append(trail(trace, i, theme.REAL, "solid", "EE path so far"))
         if len(cmd):
-            out.append(trail(cmd, i, "darkorange", "dot", "goal path"))
+            out.append(trail(cmd, i, theme.INK, "dot", "goal path"))
         if len(poses):
             out.extend(geometry.pose_axes_traces(poses[i:i + 1], "EE frame", legendgroup="EE frame"))
         if chunks_base is not None:
-            out.append(forecast(chunks_base, i, "#2a9d8f", "dot", "base forecast"))
+            out.append(forecast(chunks_base, i, theme.BASE, "dot", "base forecast"))
         if chunks is not None:
-            out.append(forecast(chunks, i, "#e76f51", "solid", "total forecast"))
+            out.append(forecast(chunks, i, theme.RESIDUAL, "solid", "total forecast"))
         if s is not None:
             if sim_skels:
-                out.append(skeleton(i, sim_skels, "#b39ddb", 4, 3, "sim arm"))
+                out.append(skeleton(i, sim_skels, theme.SIM_LIGHT, 4, 3, "sim arm"))
             if len(sim_trace):
-                out.append(trail(sim_trace, i, C_SIM, "dash", "sim EE"))
+                out.append(trail(sim_trace, i, theme.SIM, "dash", "sim EE"))
             if len(sim_poses):
                 j = min(i, len(sim_poses) - 1)
                 out.extend(geometry.pose_axes_traces(
@@ -380,7 +379,7 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
 
         def cursor(t, lo, hi):
             return go.Scatter(x=[t, t], y=[lo, hi], mode="lines", showlegend=False,
-                              line=dict(color="red", width=1), hoverinfo="skip")
+                              line=dict(color=theme.INK, width=1), hoverinfo="skip")
 
         for cell in cells:
             kw = dict(secondary_y=False) if cell in secondary else {}
@@ -393,7 +392,7 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
     # layout
     fig.update_layout(
         height=height, margin=MARGIN, showlegend=True,
-        legend=dict(x=0.0, y=1.0, bgcolor="rgba(255,255,255,0.7)", font=dict(size=9)),
+        legend=dict(x=0.0, y=1.0, bgcolor=theme.VEIL, font=dict(size=9)),
         scene=dict(
             xaxis=dict(range=[mn[0], mx[0]], autorange=False, title="x (m)"),
             yaxis=dict(range=[mn[1], mx[1]], autorange=False, title="y (m)"),
@@ -421,9 +420,9 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
         xd, yd = sub.xaxis.domain, sub.yaxis.domain
         fig.update_xaxes(title_text="s", row=row, col=col, range=[0.0, float(ts[-1]) + 0.05])
         fig.layout[f"legend{k + 2}"] = dict(x=xd[0], y=yd[1], xanchor="left", yanchor="top",
-                                            orientation="h", bgcolor="rgba(255,255,255,0.6)",
+                                            orientation="h", bgcolor=theme.VEIL,
                                             font=dict(size=9))
-        text = f"<b>{p.title}</b>" + (f"  <span style='color:#5b6570'>{notes[p.id]}</span>"
+        text = f"<b>{p.title}</b>" + (f"  <span style='color:{theme.MUTED}'>{notes[p.id]}</span>"
                                      if notes.get(p.id) else "")
         fig.add_annotation(text=text, x=xd[0], y=yd[1], xref="paper", yref="paper",
                            xanchor="left", yanchor="bottom", showarrow=False, yshift=4,
@@ -435,7 +434,7 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
                        font=dict(size=12))
     fig.add_annotation(text="always", x=sx[1], y=sy[1], xref="paper", yref="paper",
                        xanchor="right", yanchor="bottom", showarrow=False, yshift=4,
-                       font=dict(size=10, color="#5b6570"))
+                       font=dict(size=10, color=theme.MUTED))
     video_box = None
     if has_video:
         cw = np.array(COLUMN_WIDTHS) / sum(COLUMN_WIDTHS) * (1 - H_SPACING * 2)

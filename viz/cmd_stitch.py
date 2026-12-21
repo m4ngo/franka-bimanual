@@ -39,6 +39,8 @@ from pathlib import Path
 
 import numpy as np
 
+from viz import theme
+
 PANE_H = 360  # common pane height (px); widths equalized by centered padding
 
 
@@ -206,8 +208,8 @@ STAMP_ROWS = 18          # source rows holding run_residual's step/20 stamp; cro
 RACE_STRIP = 54          # px label/timer strip above each run's row
 RACE_HEADER = 44         # px episode header
 RACE_HOLD_S = 1.5        # hold the final frame after both episodes end
-# BGR: the report's success blue / timeout orange, ink and muted grey.
-RACE_OK, RACE_BAD = (214, 120, 42), (52, 104, 235)
+# BGR: the summary sheet's success and failure colours, then text on a dark strip.
+RACE_OK, RACE_BAD = theme.bgr(theme.GOOD), theme.bgr(theme.BAD)
 RACE_INK, RACE_MUTED, RACE_BG = (245, 245, 245), (150, 150, 150), (24, 24, 24)
 
 

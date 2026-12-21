@@ -123,6 +123,7 @@ REGISTRY = [
           after="rollouts/check_real_reach_offline"),
     Entry("viz", "test_episode_page.py", SUBMODULE + mod("numpy", "scipy", "plotly", "h5py")),
     Entry("viz", "test_summary_sheet.py", mod("numpy")),
+    Entry("viz", "test_theme.py"),
     Entry("viz", "test_convert.py", SUBMODULE + mod("numpy", "scipy", "pandas", "h5py")),
     Entry("viz", "test_package.py", SUBMODULE + mod("numpy", "scipy", "h5py", "plotly")),
     Entry("viz", "test_viz_cli.py", mod("numpy")),

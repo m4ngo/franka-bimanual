@@ -1096,8 +1096,8 @@ def cmd_status(args) -> int:
 # --------------------------------------------------------------- summary
 
 def write_summary(run_dir: Path, cfg: dict, state: dict) -> Path:
-    import matplotlib
-    matplotlib.use("Agg")
+    from viz import theme
+    theme.use_matplotlib()
     import matplotlib.pyplot as plt
 
     series = {
@@ -1115,7 +1115,7 @@ def write_summary(run_dir: Path, cfg: dict, state: dict) -> Path:
         st = state["stages"][stage]
         title = f"{stage}: {st['state']}"
         if ys:
-            ax.plot(xs, ys, linewidth=1.0)
+            ax.plot(xs, ys, linewidth=1.0, color=theme.METHOD[stage])
             if min(ys) > 0 and max(ys) / min(ys) > 10:
                 ax.set_yscale("log")
             title += f"   final loss {ys[-1]:.4g}"
@@ -1124,7 +1124,7 @@ def write_summary(run_dir: Path, cfg: dict, state: dict) -> Path:
         ax.set_title(title, fontsize=10)
         ax.set_xlabel(xlabel)
         ax.set_ylabel("train loss")
-        ax.grid(True, alpha=0.3)
+        ax.grid(True)
 
     ax = fig.add_subplot(grid[1, :])
     ax.axis("off")

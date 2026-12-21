@@ -45,6 +45,8 @@ from pathlib import Path
 
 import numpy as np
 
+from viz import theme
+
 # Heavy imports happen in `_load_deps`, so `python -m viz demos --help` needs only numpy.
 h5py = pd = go = make_subplots = cKDTree = Rotation = wasserstein_distance = None
 fc = eef_poses_from_qpos = out_folder = None
@@ -67,6 +69,7 @@ def _load_deps():
     import franka_config as _fc
     from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos as _ee
     from viz._eval_out import out_folder as _of
+    theme.use_plotly()
     h5py, pd, go, make_subplots, cKDTree, Rotation, wasserstein_distance = (
         _h5py, _pd, _go, _ms, _kd, _rot, _wd)
     fc, eef_poses_from_qpos, out_folder = _fc, _ee, _of
@@ -76,8 +79,6 @@ DEFAULT_REPO = "HuskyMango/filter-9-19-libero-90-9"
 # libero_90 task 9 (benchmark.get_benchmark_dict()["libero_90"]().get_task(9)).
 DEFAULT_SIM = "~/libero_data/libero_90/KITCHEN_SCENE1_put_the_black_bowl_on_the_plate_demo.hdf5"
 
-C_REAL, C_SIM = "#2a78d6", "#e0621f"
-SURFACE, INK, MUTED, GRID = "#fcfcfb", "#0b0b0b", "#898781", "#e1e0d9"
 FR3_VEL_LIMITS = np.array([2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26])
 COVERAGE_RADII_M = (0.01, 0.02, 0.05)
 VOXEL_M = 0.02
@@ -342,12 +343,12 @@ def _fixed_cube(arrays, pad=0.03):
     return [[float(c - half), float(c + half)] for c in center]
 
 
-_AXIS = dict(backgroundcolor=SURFACE, gridcolor=GRID, zerolinecolor=GRID,
-             tickfont=dict(color=MUTED, size=10))
+_AXIS = dict(backgroundcolor=theme.SURFACE, gridcolor=theme.GRID, zerolinecolor=theme.GRID,
+             tickfont=dict(color=theme.MUTED, size=10))
 
 
 def _ttl(t):
-    return dict(text=t, font=dict(color=INK, size=12))
+    return dict(text=t, font=dict(color=theme.INK, size=12))
 
 
 def _family_traces(eps, events_, color, label, offset=np.zeros(3)):
@@ -365,7 +366,7 @@ def _family_traces(eps, events_, color, label, offset=np.zeros(3)):
         traces.append(go.Scatter3d(
             x=p[:, 0], y=p[:, 1], z=p[:, 2], mode="markers",
             marker=dict(color=color, size=size, symbol=symbol,
-                        line=dict(color=SURFACE, width=1)),
+                        line=dict(color=theme.SURFACE, width=1)),
             name=f"{label} {ev} ({len(p)})", legendgroup=label,
             hovertemplate=f"<b>{label} {ev}</b><br>%{{x:.3f}}, %{{y:.3f}}, %{{z:.3f}} m<extra></extra>",
         ))
@@ -378,14 +379,14 @@ def build_eef_figure(real, sim, evs, sim_base, summary, title):
     t = sim_base["translation"]
     base_marker = lambda p, name: go.Scatter3d(
         x=[p[0]], y=[p[1]], z=[p[2]], mode="markers",
-        marker=dict(size=6, color=INK, symbol="x"), name=name,
+        marker=dict(size=6, color=theme.INK, symbol="x"), name=name,
         hovertemplate=f"<b>{name}</b><extra></extra>")
 
-    aligned = (_family_traces(sim, sev, C_SIM, "sim") + _family_traces(real, rev, C_REAL, "real")
+    aligned = (_family_traces(sim, sev, theme.SIM, "sim") + _family_traces(real, rev, theme.REAL, "real")
                + [base_marker(np.zeros(3), "robot base (both)")])
     # Raw: real as recorded (base frame), sim as recorded (LIBERO world).
-    raw = (_family_traces(sim, sev, C_SIM, "sim", offset=t)
-           + _family_traces(real, rev, C_REAL, "real")
+    raw = (_family_traces(sim, sev, theme.SIM, "sim", offset=t)
+           + _family_traces(real, rev, theme.REAL, "real")
            + [base_marker(np.zeros(3), "real base (its origin)"),
               base_marker(t, "sim base in LIBERO world")])
 
@@ -412,7 +413,7 @@ def build_eef_figure(real, sim, evs, sim_base, summary, title):
     fig.update_layout(
         updatemenus=[dict(
             type="buttons", direction="right", x=0, y=1.0, xanchor="left", yanchor="bottom",
-            bgcolor=SURFACE, bordercolor=GRID, font=dict(color=INK, size=11),
+            bgcolor=theme.SURFACE, bordercolor=theme.GRID, font=dict(color=theme.INK, size=11),
             buttons=[
                 dict(label="Aligned · robot base frame", method="update",
                      args=[{"visible": [True] * n_a + [False] * n_r},
@@ -423,9 +424,9 @@ def build_eef_figure(real, sim, evs, sim_base, summary, title):
                            {"title.text": f"{title}<br><sup>{sub_raw}</sup>",
                             **scene_ranges(rr, "as recorded")}]),
             ])],
-        title=dict(text=f"{title}<br><sup>{sub_aligned}</sup>", font=dict(color=INK, size=15)),
-        paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
-        legend=dict(font=dict(color=INK, size=11), bgcolor=SURFACE, bordercolor=GRID,
+        title=dict(text=f"{title}<br><sup>{sub_aligned}</sup>", font=dict(color=theme.INK, size=15)),
+        paper_bgcolor=theme.SURFACE, plot_bgcolor=theme.SURFACE,
+        legend=dict(font=dict(color=theme.INK, size=11), bgcolor=theme.SURFACE, bordercolor=theme.GRID,
                     borderwidth=1, itemsizing="constant", groupclick="toggleitem"),
         scene=dict(
             aspectmode="cube",
@@ -462,7 +463,7 @@ def build_delta_figure(commanded, realised, title):
 
     rng = np.random.default_rng(0)
     for scene_i, ((r, _), (s, _)) in enumerate(((rc, sc), (rs, ss)), start=1):
-        for label, d, color, show in (("sim", s, C_SIM, scene_i == 1), ("real", r, C_REAL, scene_i == 1)):
+        for label, d, color, show in (("sim", s, theme.SIM, scene_i == 1), ("real", r, theme.REAL, scene_i == 1)):
             idx = rng.permutation(len(d))
             p = d[idx] * 100
             fig.add_trace(go.Scatter3d(
@@ -474,7 +475,7 @@ def build_delta_figure(commanded, realised, title):
     box = _clip_cube(pos_max * 100)
     fig.add_trace(go.Scatter3d(
         x=box[:, 0], y=box[:, 1], z=box[:, 2], mode="lines",
-        line=dict(color=MUTED, width=2, dash="dash"),
+        line=dict(color=theme.MUTED, width=2, dash="dash"),
         name=f"sim clip ±{pos_max * 100:.0f} cm/axis", hoverinfo="skip"), row=1, col=1)
 
     half = max(np.abs(np.vstack([rc[0], sc[0]])).max(), pos_max) * 100 * 1.05
@@ -503,10 +504,10 @@ def build_delta_figure(commanded, realised, title):
         lim = float(np.percentile(np.abs(np.concatenate([r, s])), 99.5))
         start = 0.0 if one_sided else -lim
         bins = dict(start=start, end=lim, size=(lim - start) / 60)
-        for label, data, color in (("sim", s, C_SIM), ("real", r, C_REAL)):
+        for label, data, color in (("sim", s, theme.SIM), ("real", r, theme.REAL)):
             fig.add_trace(go.Histogram(
                 x=data, name=label, legendgroup=label, showlegend=False,
-                marker=dict(color=color, line=dict(color=SURFACE, width=1)), opacity=0.55,
+                marker=dict(color=color, line=dict(color=theme.SURFACE, width=1)), opacity=0.55,
                 xbins=bins, histnorm="probability density",
                 hovertemplate=f"{label}<br>%{{x:.3f}} {unit}<br>density %{{y:.2f}}<extra></extra>",
             ), row=row, col=col)
@@ -515,22 +516,22 @@ def build_delta_figure(commanded, realised, title):
                           row=row, col=col)
         if bound is not None and bound <= lim:
             for sign in ([1] if one_sided else [1, -1]):
-                fig.add_vline(x=sign * bound, line=dict(color=MUTED, width=1, dash="dash"),
+                fig.add_vline(x=sign * bound, line=dict(color=theme.MUTED, width=1, dash="dash"),
                               exclude_empty_subplots=False,
                               row=row, col=col)
-        fig.update_xaxes(title=dict(text=unit, font=dict(color=MUTED, size=10)), gridcolor=GRID,
-                         tickfont=dict(color=MUTED, size=9), row=row, col=col)
-        fig.update_yaxes(gridcolor=GRID, tickfont=dict(color=MUTED, size=9), row=row, col=col)
+        fig.update_xaxes(title=dict(text=unit, font=dict(color=theme.MUTED, size=10)), gridcolor=theme.GRID,
+                         tickfont=dict(color=theme.MUTED, size=9), row=row, col=col)
+        fig.update_yaxes(gridcolor=theme.GRID, tickfont=dict(color=theme.MUTED, size=9), row=row, col=col)
 
     fig.update_layout(
-        title=dict(text=title, font=dict(color=INK, size=15)),
-        barmode="overlay", paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
-        legend=dict(font=dict(color=INK, size=11), bgcolor=SURFACE, bordercolor=GRID,
+        title=dict(text=title, font=dict(color=theme.INK, size=15)),
+        barmode="overlay", paper_bgcolor=theme.SURFACE, plot_bgcolor=theme.SURFACE,
+        legend=dict(font=dict(color=theme.INK, size=11), bgcolor=theme.SURFACE, bordercolor=theme.GRID,
                     borderwidth=1, itemsizing="constant", orientation="h", x=0, y=1.04),
         height=1350, margin=dict(l=50, r=20, t=130, b=40),
     )
     for a in fig.layout.annotations:
-        a.font.update(color=INK, size=12)
+        a.font.update(color=theme.INK, size=12)
     return fig
 
 

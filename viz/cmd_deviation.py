@@ -47,6 +47,7 @@ from pathlib import Path
 import numpy as np
 
 from viz import cmd_demos as D
+from viz import theme
 
 # Heavy imports happen in `_load_deps`, so `python -m viz deviation --help` needs only numpy.
 pd = go = make_subplots = cKDTree = Rotation = fc = eef_poses_from_qpos = None
@@ -80,11 +81,8 @@ def _load_deps():
 
 DEMOS, BASE, RESIDUAL = "demos", "base only", "base + residual"
 FAMILIES = (DEMOS, BASE, RESIDUAL)
-# Categorical slots 1-3, the reference palette's all-pairs-validated set.
-COLORS = {DEMOS: "#2a78d6", BASE: "#1baf7a", RESIDUAL: "#eb6834"}
+COLORS = {DEMOS: theme.DEMOS, BASE: theme.BASE, RESIDUAL: theme.RESIDUAL}
 SYMBOLS = {BASE: "circle", RESIDUAL: "diamond"}
-# multi-fast utils/sysid/viz.py's orange ordinal ramp, light -> dark.
-DEV_RAMP = ["#f39d6b", "#ee7f45", "#e0621f", "#b04a18", "#7d3410"]
 PROGRESS_BINS = 20
 
 
@@ -363,7 +361,7 @@ def _deviation_traces(groups, cmax):
     pts = D._nan_join([e["pos"] for e in groups[DEMOS]])
     traces = [go.Scatter3d(
         x=pts[:, 0], y=pts[:, 1], z=pts[:, 2], mode="lines",
-        line=dict(color=D.MUTED, width=2), opacity=0.35,
+        line=dict(color=theme.MUTED, width=2), opacity=0.35,
         name=f"demos ({len(groups[DEMOS])})", hoverinfo="skip")]
     first = True
     for fam in (BASE, RESIDUAL):
@@ -376,11 +374,11 @@ def _deviation_traces(groups, cmax):
         traces.append(go.Scatter3d(
             x=p[:, 0], y=p[:, 1], z=p[:, 2], mode="markers",
             marker=dict(size=3 if fam == BASE else 3.5, symbol=SYMBOLS[fam], color=nn * 100,
-                        colorscale=[[i / (len(DEV_RAMP) - 1), c] for i, c in enumerate(DEV_RAMP)],
+                        colorscale=theme.colorscale(theme.VIOLET_RAMP),
                         cmin=0, cmax=cmax * 100, showscale=first,
                         colorbar=dict(title=dict(text="cm to nearest<br>demo point",
-                                                 font=dict(color=D.INK, size=11)),
-                                      tickfont=dict(color=D.MUTED, size=10), len=0.5, thickness=12)),
+                                                 font=dict(color=theme.INK, size=11)),
+                                      tickfont=dict(color=theme.MUTED, size=10), len=0.5, thickness=12)),
             name=f"{fam} ({SYMBOLS[fam]})", text=label,
             hovertemplate="<b>%{text}</b><br>%{marker.color:.1f} cm from nearest demo point"
                           "<extra></extra>"))
@@ -404,19 +402,19 @@ def build_eef_figure(groups, summary, title):
                      for fam in (BASE, RESIDUAL) if fam in fams)
     sub += f" · demos among themselves: DTW {fams[DEMOS]['dtw_m']['median'] * 100:.1f} cm"
     fig.add_trace(go.Scatter3d(
-        x=[0], y=[0], z=[0], mode="markers", marker=dict(size=6, color=D.INK, symbol="x"),
+        x=[0], y=[0], z=[0], mode="markers", marker=dict(size=6, color=theme.INK, symbol="x"),
         name="robot base", hovertemplate="<b>robot base</b><extra></extra>"))
     vis = lambda a, b: [a] * n_m + [b] * n_d + [True]
     fig.update_layout(
         updatemenus=[dict(
             type="buttons", direction="right", x=0, y=1.0, xanchor="left", yanchor="bottom",
-            bgcolor=D.SURFACE, bordercolor=D.GRID, font=dict(color=D.INK, size=11),
+            bgcolor=theme.SURFACE, bordercolor=theme.GRID, font=dict(color=theme.INK, size=11),
             buttons=[dict(label="By method", method="update", args=[{"visible": vis(True, False)}]),
                      dict(label="Deviation from demos", method="update",
                           args=[{"visible": vis(False, True)}])])],
-        title=dict(text=f"{title}<br><sup>{sub}</sup>", font=dict(color=D.INK, size=15)),
-        paper_bgcolor=D.SURFACE, plot_bgcolor=D.SURFACE,
-        legend=dict(font=dict(color=D.INK, size=11), bgcolor=D.SURFACE, bordercolor=D.GRID,
+        title=dict(text=f"{title}<br><sup>{sub}</sup>", font=dict(color=theme.INK, size=15)),
+        paper_bgcolor=theme.SURFACE, plot_bgcolor=theme.SURFACE,
+        legend=dict(font=dict(color=theme.INK, size=11), bgcolor=theme.SURFACE, bordercolor=theme.GRID,
                     borderwidth=1, itemsizing="constant", groupclick="toggleitem"),
         scene=dict(
             aspectmode="cube",
@@ -440,7 +438,7 @@ def _ecdf(fig, values, fam, scale, unit, row, col, show):
     med = float(np.median(values)) * scale
     fig.add_trace(go.Scatter(
         x=[med], y=[0.5], mode="markers",
-        marker=dict(color=COLORS[fam], size=8, line=dict(color=D.SURFACE, width=2)),
+        marker=dict(color=COLORS[fam], size=8, line=dict(color=theme.SURFACE, width=2)),
         legendgroup=fam, showlegend=False,
         hovertemplate=f"{fam} median %{{x:.3f}} {unit}<extra></extra>",
     ), row=row, col=col)
@@ -482,18 +480,18 @@ def build_deviation_figure(groups, metrics, summary, title):
                 fig.add_trace(go.Scatter(
                     x=x[mask], y=y[mask], mode="markers",
                     marker=dict(color=COLORS[f], size=9, symbol=symbol,
-                                line=dict(color=D.SURFACE if symbol == "circle" else COLORS[f], width=1.5)),
+                                line=dict(color=theme.SURFACE if symbol == "circle" else COLORS[f], width=1.5)),
                     legendgroup=f, showlegend=False,
                     text=[_hover(e) for e, m in zip(eps, mask) if m],
                     hovertemplate="<b>%{text}</b><br>DTW %{y:.2f} cm<extra></extra>",
                 ), row=1, col=2)
         fig.add_trace(go.Scatter(
             x=[i - 0.3, i + 0.3], y=[np.median(y)] * 2, mode="lines",
-            line=dict(color=D.INK, width=2), showlegend=False,
+            line=dict(color=theme.INK, width=2), showlegend=False,
             hovertemplate=f"{f} median %{{y:.2f}} cm<extra></extra>"), row=1, col=2)
     fig.update_xaxes(tickvals=list(range(len(fams))),
                      ticktext=[f"{f}<br>({len(groups[f])})" for f in fams], row=1, col=2)
-    fig.update_yaxes(title=dict(text="cm", font=dict(color=D.MUTED, size=10)), rangemode="tozero",
+    fig.update_yaxes(title=dict(text="cm", font=dict(color=theme.MUTED, size=10)), rangemode="tozero",
                      row=1, col=2)
 
     # Deviation along normalised progress: median line, interquartile band.
@@ -513,9 +511,9 @@ def build_deviation_figure(groups, metrics, summary, title):
             legendgroup=f, showlegend=False,
             hovertemplate=f"{f}<br>progress %{{x:.0%}}<br>median %{{y:.2f}} cm<extra></extra>",
         ), row=1, col=3)
-    fig.update_xaxes(tickformat=".0%", title=dict(text="episode progress", font=dict(color=D.MUTED, size=10)),
+    fig.update_xaxes(tickformat=".0%", title=dict(text="episode progress", font=dict(color=theme.MUTED, size=10)),
                      row=1, col=3)
-    fig.update_yaxes(title=dict(text="cm (median, IQR band)", font=dict(color=D.MUTED, size=10)),
+    fig.update_yaxes(title=dict(text="cm (median, IQR band)", font=dict(color=theme.MUTED, size=10)),
                      rangemode="tozero", row=1, col=3)
 
     panels = [("cmd_pos", 100, "cm", 2, 1), ("cmd_rot", 1, "rad", 2, 2), ("step_pos", 100, "cm", 2, 3),
@@ -525,10 +523,10 @@ def build_deviation_figure(groups, metrics, summary, title):
             _ecdf(fig, metrics[f][key], f, scale, unit, row, col, False)
         if key != "length":
             clip_x(key, scale, row, col)
-        fig.update_xaxes(title=dict(text=unit, font=dict(color=D.MUTED, size=10)), row=row, col=col)
+        fig.update_xaxes(title=dict(text=unit, font=dict(color=theme.MUTED, size=10)), row=row, col=col)
     for row, col in [(1, 1)] + [(r, c) for _, _, _, r, c in panels]:
         fig.update_yaxes(tickformat=".0%", range=[0, 1.02], row=row, col=col)
-    fig.update_xaxes(title=dict(text="cm", font=dict(color=D.MUTED, size=10)), row=1, col=1)
+    fig.update_xaxes(title=dict(text="cm", font=dict(color=theme.MUTED, size=10)), row=1, col=1)
 
     # The table carries every number the colours do (aqua is below 3:1 on the surface).
     s = summary["families"]
@@ -560,25 +558,25 @@ def build_deviation_figure(groups, metrics, summary, title):
     ]
     fig.add_trace(go.Table(
         header=dict(values=["<b>metric</b>"] + [f"<b>{f}</b>" for f in cols],
-                    fill_color=D.SURFACE, line_color=D.GRID, align="left",
-                    font=dict(color=[D.INK] + [COLORS[f] for f in cols], size=12)),
+                    fill_color=theme.SURFACE, line_color=theme.GRID, align="left",
+                    font=dict(color=[theme.INK] + [COLORS[f] for f in cols], size=12)),
         cells=dict(values=[[r[0] for r in rows]] + [[r[1](f) for r in rows] for f in cols],
-                   fill_color=D.SURFACE, line_color=D.GRID, align="left",
-                   font=dict(color=D.INK, size=11), height=24),
+                   fill_color=theme.SURFACE, line_color=theme.GRID, align="left",
+                   font=dict(color=theme.INK, size=11), height=24),
         columnwidth=[2.2] + [1.6] * len(cols),
     ), row=4, col=1)
 
-    fig.update_xaxes(gridcolor=D.GRID, tickfont=dict(color=D.MUTED, size=9), zeroline=False)
-    fig.update_yaxes(gridcolor=D.GRID, tickfont=dict(color=D.MUTED, size=9), zeroline=False)
+    fig.update_xaxes(gridcolor=theme.GRID, tickfont=dict(color=theme.MUTED, size=9), zeroline=False)
+    fig.update_yaxes(gridcolor=theme.GRID, tickfont=dict(color=theme.MUTED, size=9), zeroline=False)
     fig.update_layout(
-        title=dict(text=title, font=dict(color=D.INK, size=15)),
-        paper_bgcolor=D.SURFACE, plot_bgcolor=D.SURFACE,
-        legend=dict(font=dict(color=D.INK, size=11), bgcolor=D.SURFACE, bordercolor=D.GRID,
+        title=dict(text=title, font=dict(color=theme.INK, size=15)),
+        paper_bgcolor=theme.SURFACE, plot_bgcolor=theme.SURFACE,
+        legend=dict(font=dict(color=theme.INK, size=11), bgcolor=theme.SURFACE, bordercolor=theme.GRID,
                     borderwidth=1, orientation="h", x=1, xanchor="right", y=1.045, yanchor="bottom"),
         height=1780, margin=dict(l=55, r=20, t=120, b=30),
     )
     for a in fig.layout.annotations:
-        a.font.update(color=D.INK, size=12)
+        a.font.update(color=theme.INK, size=12)
     return fig
 
 

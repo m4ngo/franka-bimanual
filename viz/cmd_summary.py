@@ -1,4 +1,4 @@
-"""`python -m viz summary`: the summary sheet (`summary.html`) and the stdout table.
+"""`python -m viz summary`: the summary sheet (`summary.html`), its PNGs and the stdout table.
 
     python -m viz summary --all                          # every run under the root
     python -m viz summary HuskyMango/pickup-bowl         # one training dataset
@@ -9,8 +9,9 @@
 
 Reads the manifests the rollout entrypoints write (rollouts/baselines/ROLLOUT.md) and,
 for reach runs without a summary, the attrs of `episodes.hdf5`. Only reads; nothing
-touches the robot. The text table goes to stdout; the page goes to
-`<data root>/eval/<dataset>/<timestamp>-summary/summary.html` or `--out-dir`.
+touches the robot. The text table goes to stdout; the page
+`summary.html` and its charts as PNGs for slides and Slack (`viz.summary_png`) go to
+`<data root>/eval/<dataset>/<timestamp>-summary/` or `--out-dir`.
 """
 
 from __future__ import annotations
@@ -128,7 +129,7 @@ def run(args) -> int:
              "Runs" if args.runs else "All runs")
     source = str(root / "*/*/manifest.json") if not args.runs else "the given run folders"
     with out_folder(args.out_dir, dataset_of(items[0][1], items[0][0]), "summary", inputs) as out:
-        page = summary_html.render(title, infos, out, source, hide_methods=args.no_comparison and bool(args.sweep))
-        (out / "summary.html").write_text(page)
-        print(out / "summary.html")
+        for path in summary_html.write(title, infos, out, source,
+                                       hide_methods=args.no_comparison and bool(args.sweep)):
+            print(path)
     return 0
