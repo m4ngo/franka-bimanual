@@ -1,6 +1,6 @@
 ---
 slug: docs-rewrite
-status: verifying
+status: done
 created: 2026-12-20
 ---
 
@@ -271,3 +271,4 @@ Clean: no blocking or major finding upheld.
 - 2026-12-20 — Choice: T4, policy/README.md: rollout commands left in place, train_pipeline detail merged, ACT wording dropped
 - 2026-12-20 — T3 accepted (band: self, tricky; I read CLAUDE.md in full, TROUBLESHOOTING in full, coverage head; figures cross-checked against control.yaml and OSC_TORQUE_STACK.md).
 - 2026-12-20 — Choice: T3, figures for cross_coupling_compensation taken from control.yaml comments (301 poses, 0.88 median, 0.18 worst) and OSC_TORQUE_STACK.md; worker's own Choices are in reports/T3.md. I re-keyed check_layout.py exceptions myself (dropped README and two CLAUDE.md tree lines, NEW_DIFFUSION -> docs/TRAIN_AND_EVAL_SIM.md) and turned the policy/README.md yaml link into plain code text.
+- 2026-12-20: the user chose to skip the rest of verification; remediation 2 was not re-checked.
