@@ -7,7 +7,8 @@ These colours are reserved: each means one thing on every page, sheet and image.
     BASE aqua, RESIDUAL violet      the base policy alone, and with the ZAP residual
     OUTCOME                         how an episode ended
     AXES red, green, blue           x, y, z
-    INK                             commands and goals (dotted or dashed)
+    INK                             commands and goal paths (dotted or dashed); TARGET, the
+                                    planned curve and end goal they are drawn beside
     SERIES                          everything else: episodes, gains, forces, errors.
                                     None of them is a reserved colour
 
@@ -30,7 +31,6 @@ SERIES = (YELLOW, PLUM, OLIVE, PINK, BROWN)
 SLATE = "#5f7d95"                                  # bars and boxes of a single series
 SLATE_FILL = "rgba(95,125,149,0.15)"
 RAMP = ("#dfe6ec", "#bccad6", "#96abbc", "#7490a6", "#56728a", "#3b5468", "#223444")   # magnitude
-VIOLET_RAMP = ("#d9d2f8", "#b5a7f1", "#8f7aea", "#6a4ce2", "#3f2a9c")
 BLUE_LIGHT = "#84b9f3"
 
 SIM, REAL, SIM_LIGHT = BLUE, ORANGE, BLUE_LIGHT

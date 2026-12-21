@@ -374,7 +374,7 @@ def _deviation_traces(groups, cmax):
         traces.append(go.Scatter3d(
             x=p[:, 0], y=p[:, 1], z=p[:, 2], mode="markers",
             marker=dict(size=3 if fam == BASE else 3.5, symbol=SYMBOLS[fam], color=nn * 100,
-                        colorscale=theme.colorscale(theme.VIOLET_RAMP),
+                        colorscale=theme.colorscale(theme.RAMP[1:]),
                         cmin=0, cmax=cmax * 100, showscale=first,
                         colorbar=dict(title=dict(text="cm to nearest<br>demo point",
                                                  font=dict(color=theme.INK, size=11)),
