@@ -11,14 +11,19 @@ way in: power up the rig and run the main scripts.
 - [docs/ENTRYPOINTS.md](docs/ENTRYPOINTS.md): every record, replay, rollout and compare script, grouped by purpose.
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): errors on the arms, NUCs, grippers and cameras, and what to check.
 - [docs/EPISODE_HDF5.md](docs/EPISODE_HDF5.md): the `episodes.hdf5` file format.
-- [docs/TRAIN_AND_EVAL.md](docs/TRAIN_AND_EVAL.md): record, train on Tillicum, evaluate on the arm. [docs/TRAIN_AND_EVAL_SIM.md](docs/TRAIN_AND_EVAL_SIM.md) is the same loop in simulation.
+- [docs/TRAIN_AND_EVAL.md](docs/TRAIN_AND_EVAL.md): record, train on Tillicum, evaluate on the arm.
+- [docs/TRAIN_AND_EVAL_SIM.md](docs/TRAIN_AND_EVAL_SIM.md): the same loop in simulation.
 - [config/README.md](config/README.md): the `config/*.yaml` files, the single source of every environment constant.
-- [runs/README.md](runs/README.md): dated run folders. [tests/README.md](tests/README.md): the offline checks.
+- [runs/README.md](runs/README.md): dated run folders.
+- [tests/README.md](tests/README.md): the offline checks.
 - [robot/README.md](robot/README.md): the five robot packages and how they fit.
 - [robot/lerobot_robot_bimanual_franka/OSC_TORQUE_STACK.md](robot/lerobot_robot_bimanual_franka/OSC_TORQUE_STACK.md): the path from an action to joint torque.
-- [follower package](robot/lerobot_robot_bimanual_franka/README.md), [GELLO leaders](robot/lerobot_teleoperator_gello/README.md), [SpaceMouse leaders](robot/lerobot_teleoperator_spacemouse/README.md): package readmes.
+- [robot/lerobot_robot_bimanual_franka/README.md](robot/lerobot_robot_bimanual_franka/README.md): the follower package.
+- [robot/lerobot_teleoperator_gello/README.md](robot/lerobot_teleoperator_gello/README.md): GELLO leaders.
+- [robot/lerobot_teleoperator_spacemouse/README.md](robot/lerobot_teleoperator_spacemouse/README.md): SpaceMouse leaders.
 - [policy/README.md](policy/README.md): converting, training and comparing SAIL, B-Spline and the diffusion base policy, including `train_pipeline.py`.
-- [policy/SAIL.md](policy/SAIL.md) and [policy/BSPLINE_POLICY.md](policy/BSPLINE_POLICY.md): the two baselines.
+- [policy/SAIL.md](policy/SAIL.md): the SAIL baseline.
+- [policy/BSPLINE_POLICY.md](policy/BSPLINE_POLICY.md): the B-Spline baseline.
 - [policy/cluster/README.md](policy/cluster/README.md): the training container and Tillicum job.
 - [rollouts/baselines/ROLLOUT.md](rollouts/baselines/ROLLOUT.md): rolling out SAIL and B-Spline on the arm.
 - [rollouts/libero_sim/LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md): rollouts in the LIBERO simulation.
@@ -35,34 +40,28 @@ way in: power up the rig and run the main scripts.
 
 Ask the lab for the logins. Do not write them in this repo.
 
-Arm addresses, gripper types, camera addresses and USB device paths are all in
-`config/`; check there rather than here:
-- arms and grippers: [config/arms.yaml](config/arms.yaml)
-- the seven cameras: [config/cameras.yaml](config/cameras.yaml)
-- GELLO ports and SpaceMouse settings: [config/teleop.yaml](config/teleop.yaml)
-- which arms and cameras each robot profile uses: [config/rig.yaml](config/rig.yaml)
-
-`python -m franka_config arm right` prints what the stack will use for one arm.
-If the hardware differs from `config/`, change `config/`, not the scripts.
+Arm addresses, grippers, cameras and USB devices must match `config/`; check there, not here:
+[arms.yaml](config/arms.yaml) (arms, grippers), [cameras.yaml](config/cameras.yaml) (seven cameras),
+[teleop.yaml](config/teleop.yaml) (GELLO ports, SpaceMouse), [rig.yaml](config/rig.yaml) (which arms and
+cameras each profile uses). `python -m franka_config arm right` prints what the stack will use.
+If the hardware differs, change `config/`, not the scripts.
 
 ## Setup before running
 
-Do this before any teleop, recording or rollout.
+Do this before any teleop, recording or rollout. On the workstation, first run
+`source ~/franka_ws/.venv/bin/activate` (build it with `operate/setup_workstation.sh`
+on a fresh checkout); `deploy_nuc_server.sh` and `open_fci.sh` read `config/` through it.
+
 Enable the Franka control interface (FCI):
-- Turn on both control boxes (the black box under each arm) and wait for the arms to start.
-- Open Desk for each arm. Either run `operate/open_fci.sh <mario|luigi|left|right>`
-  (it forwards port 443 to that arm over ssh, with `sudo`), or open the arm's
-  address from `config/arms.yaml` in Chrome on the workstation. Chrome may call
-  the site unsafe; continue anyway.
-- Unlock each arm and set it to Execution mode.
-- In the top right dropdown, choose "Enable FCI". Green lights mean ready.
+- Turn on both control boxes (under each arm) and wait for the arms to start.
+- Open Desk for each arm. Run `operate/open_fci.sh <mario|luigi|left|right>`
+  (it only forwards local port 443 to that arm over ssh, with `sudo`, using
+  `~/.ssh/id_ed25519` or the key in `SSH_KEY`; leave it running), then open the arm's address
+  from `config/arms.yaml` in Chrome on the workstation. Chrome may call the site unsafe; continue anyway.
+- Unlock each arm, set Execution mode, then choose "Enable FCI" in the top right dropdown. Green lights mean ready.
 
-Start the NUC servers. On the workstation:
-
-```bash
-operate/deploy_nuc_server.sh mario     # right arm
-operate/deploy_nuc_server.sh luigi     # left arm
-```
+Start the NUC servers from the workstation: `operate/deploy_nuc_server.sh mario` (right arm)
+and `operate/deploy_nuc_server.sh luigi` (left arm).
 
 This copies the server code and the `torque:` config to the NUC and starts the
 server. The log is `~/pylibfranka_server.log` on the NUC. Stop it with
@@ -77,9 +76,8 @@ Data lives in `~/franka_data`, never in the repo. Each run is a dated folder
 
 ## Quick start
 
-First time on a fresh checkout, run `operate/setup_workstation.sh`. It builds
-`~/franka_ws/.venv` and the baseline venvs. Before any script, run
-`source ~/franka_ws/.venv/bin/activate`. Run the commands below from `~/franka_ws`.
+Run the commands below from `~/franka_ws` with the venv active (see Setup).
+`operate/setup_workstation.sh` also builds the baseline venvs.
 
 ### Teleop (bimanual, GELLO)
 
@@ -94,12 +92,12 @@ First time on a fresh checkout, run `operate/setup_workstation.sh`. It builds
 ### Record
 
 `operate/record_data.sh <repo_id> <number_of_episodes> <task_name> <resume>`
-- `repo_id` is the Hugging Face dataset to write, for example `HuskyMango/test`. You need write
-  access, so run `hf login` first (log out if another user is logged in).
+- `repo_id` is the Hugging Face dataset to write, for example `HuskyMango/test`. Run `hf login` first.
 - `resume` is `true` to add to the newest earlier recording of that `repo_id`, `false` for a new one.
-- The recording is filed under `~/franka_data/recordings/<repo_id with / as __>/<timestamp>-record/dataset/`.
-  There is no output folder argument.
-- A Rerun viewer opens. The right arrow ends an episode, and again starts the next.
+- It is filed under `~/franka_data/recordings/<repo_id with / as __>/<timestamp>-record/dataset/`.
+- The script runs with `--display_data=false`, so no viewer opens. To watch, run a local Rerun
+  viewer on the workstation and forward its ports over ssh (see the script's header).
+  The right arrow ends an episode.
   The dataset is uploaded when all episodes are done.
 
 ### Replay and roll out
@@ -145,7 +143,8 @@ For the right arm you need only its control box on, FCI enabled and the server o
   `true` (default) or `false`, and `rig` is `single_arm_right` or `single_arm_franka`
   (default from `config/rig.yaml`). Example:
   `operate/single_arm_record_data_homed.sh HuskyMango/test_single 10 pick_block false home_pose gello_ee true`.
-  Right arrow ends an episode, left arrow re-records it, Escape stops the session.
+  Right arrow ends an episode, left arrow re-records it, Escape stops the session. Press
+  Enter in the terminal between episodes when prompted.
 - Homed rollout: `operate/single_arm_rollout_policy_homed.sh <repo_id> <num_episodes> <policy_repo_id> <home_pose_name> [control_mode] [depth]`.
   `repo_id` should start with `eval_`. `control_mode` is `JOINT_POS`, `EE_POS` (default) or
   `EE_DELTA` and must match how the policy was trained. The script has no rig argument: it
