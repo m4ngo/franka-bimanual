@@ -243,7 +243,7 @@ Clean: no blocking or major finding upheld.
 | T1 | Link check covers every doc; run_all line; remove panda_control | tests/repo_tests/check_doc_refs.py, tests/run_all.py entry, tests/README.md check lines, panda_control | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker | check exit codes, scratch-copy bad-link test, git submodule status | done |
 | T2 | Move the notes, fix all references, write REACH.md and policy/cluster/README.md `tricky` | the nine notes, references in code/comments/docs, LIBERO_SIM/ROLLOUT/SAIL links, rollouts/REACH.md, policy/cluster/README.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-2 | Spec validation 1-2,7-8, link script | done |
 | T3 | CLAUDE.md, TROUBLESHOOTING, robot/README, destination docs, coverage.md `tricky` | CLAUDE.md, docs/TROUBLESHOOTING.md, robot/README.md, OSC_TORQUE_STACK.md, config/README.md, docs/ENTRYPOINTS.md, tests/README.md, runs/README.md, coverage.md, RIGHT_ARM_RIG_HANDOFF.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-3 | line counts, link script, coverage spot checks | in_progress |
-| T4 | README.md rewrite; policy/README.md merge | README.md, policy/README.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-4 | line count, password check, link script | in_progress |
+| T4 | README.md rewrite; policy/README.md merge | README.md, policy/README.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-4 | line count, password check, link script | done |
 
 ## Log
 
@@ -264,3 +264,8 @@ Clean: no blocking or major finding upheld.
 - 2026-12-20 — Choice: T2, policy/cluster/README.md: <dockerhub-user> placeholder, pointer to policy/tillicum/
 - 2026-12-20 — Choice: T2, ROLLOUT.md: left bspline_lead link alone (checker accepts it)
 - 2026-12-20 — Choice: T2, ENTRYPOINTS.md:149 check description left for T3 (framos.py KD-tree docstring is out of scope, noted for the done card)
+- 2026-12-20 — T4 accepted (band: bigger-scout): scout checked README against scripts/config; 7 fixes sent back and applied (link text, display_data note, Enter between episodes, venv order, open_fci description, one index line per doc). Upload-at-end claim kept: push_to_hub defaults True in the record script.
+- 2026-12-20 — Choice: T4, README: dropped the 'remove old empty multi-fast/ baselines/ folders' step (its check_layout exception is now dead; lead re-keys)
+- 2026-12-20 — Choice: T4, README: dropped ping prerequisites, single-arm hardware list, home-pose JSON note, 'gripper issues' line (config and TROUBLESHOOTING cover them)
+- 2026-12-20 — Choice: T4, README: kept NUC addresses next to config links
+- 2026-12-20 — Choice: T4, policy/README.md: rollout commands left in place, train_pipeline detail merged, ACT wording dropped
