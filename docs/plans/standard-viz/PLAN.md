@@ -1,6 +1,6 @@
 ---
 slug: standard-viz
-status: verifying   # planning | ready-for-review | approved | implementing | verifying | done
+status: done   # planning | ready-for-review | approved | implementing | verifying | done
 created: 2026-12-19
 ---
 
@@ -457,3 +457,4 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 - 2026-12-20 — Choice: T13a, run_reach/run_residual `_save_viz`: no per-episode HTML any more, only latency and clouds; test_sysid_pages: old-module comparison replaced by repeatability check; test_episode_files and test_viz_geometry also registered; new tests have no sys.path.insert; `compare_real_libero_demos`/`compare_residual_rollouts` kept as out-folder labels... (removed from grep set by rewording, see T13a.md).
 - 2026-12-20 — Choice: T13b, ROLLOUT.md sim-replay note placed after run-layout paragraph; LIBERO_SIM.md PNG sheet text replaced by summary.html + methods table; ENTRYPOINTS.md `--runs` row follows cmd_summary `--out-dir`.
 - 2026-12-20: lead stopped the idle sub-lead, merged main (PR #8 and the multi-fast pin), ported its `test_sysid_plot_common.py` to `test_sysid_errors.py`, folded its `test_rollout_summary.py` cases into `test_summary_sheet.py`, and made self-skips exit 77 as main now expects.
+- 2026-12-20: the final verifier went idle without a report; the user asked for the pull request without waiting for it. Suite on fc30006 with real dependencies: 25 passed, 0 failed, 1 skipped (`check_libero_sim_rollout.py`).
