@@ -41,7 +41,7 @@ def save_latency_html(events: list[dict], path: str, title: str = "inference lat
                              name="backtrack: first goal behind the arm"), row=2, col=1)
     fig.update_layout(barmode="stack", title=title)
     fig.update_xaxes(title_text="step", row=2, col=1)
-    fig.write_html(path, include_plotlyjs="cdn")
+    fig.write_html(path, include_plotlyjs=True)
 
 
 def load_events(path: Path) -> list[dict]:

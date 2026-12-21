@@ -558,7 +558,7 @@ def run(args) -> int:
 
         label = f"{args.repo_id} vs LIBERO {sim_stem}"
         build_eef_figure(real, sim, evs, sim_base, summary,
-                         f"EE paths · {label}").write_html(out / "eef_aggregate.html", include_plotlyjs="cdn")
+                         f"EE paths · {label}").write_html(out / "eef_aggregate.html", include_plotlyjs=True)
         c, r = summary["commanded_delta"], summary["realised_step"]
         sub = (f"commanded ‖Δpos‖ median real {c['pos_norm_m']['real']['median'] * 100:.2f} cm vs "
                f"sim {c['pos_norm_m']['sim']['median'] * 100:.2f} cm · realised step median real "
@@ -566,7 +566,7 @@ def run(args) -> int:
                f"{r['pos_norm_m']['sim']['median'] * 100:.2f} cm · solid line = median, "
                f"dashed = sim's action clip")
         build_delta_figure(commanded, realised, f"Per-step deltas · {label}<br><sup>{sub}</sup>").write_html(
-            out / "delta_aggregate.html", include_plotlyjs="cdn")
+            out / "delta_aggregate.html", include_plotlyjs=True)
         (out / "summary.json").write_text(json.dumps(summary, indent=2))
         print(f"\nwrote {out / 'eef_aggregate.html'}\nwrote {out / 'delta_aggregate.html'}"
               f"\nwrote {out / 'summary.json'}")

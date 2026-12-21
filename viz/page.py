@@ -225,7 +225,7 @@ def _full_page(run: pd_.Run, ep: dict, sim: dict | None, out_dir: Path, others: 
                        out_dir=out_dir, others=others, warnings=meta["warnings"], notes=meta["notes"])
     div_id = "episode-figure"
     post = _SYNC_JS.format(id=div_id, fps=meta["fps"], stride=meta["stride"]) if video else ""
-    fig_html = fig.to_html(full_html=False, include_plotlyjs="cdn", div_id=div_id, post_script=post,
+    fig_html = fig.to_html(full_html=False, include_plotlyjs=True, div_id=div_id, post_script=post,
                            config={"responsive": True})
     vid = _video_html(video, run, out_dir, meta["video_box"])
     sections = [{"id": "header", "title": "Header"}] + list(meta["sections"])
@@ -283,7 +283,7 @@ def _reduced_page(run: pd_.Run, name: str, num: int | None, out_dir: Path, other
         post = ("var gd=document.getElementById('force-fig'),v=document.getElementById('video-el');"
                 "if(v){v.addEventListener('timeupdate',function(){Plotly.relayout(gd,"
                 "{'shapes[0].x0':v.currentTime,'shapes[0].x1':v.currentTime});});}")
-        fig_html = fig.to_html(full_html=False, include_plotlyjs="cdn", div_id="force-fig",
+        fig_html = fig.to_html(full_html=False, include_plotlyjs=True, div_id="force-fig",
                                post_script=post)
         body.append(f'<section class="block" id="sec-force"><h2>EE force '
                     f'<span class="muted">peak {f[i]:.1f} N at {t[i]:.1f} s</span></h2>{fig_html}</section>')
@@ -300,15 +300,16 @@ def _reduced_page(run: pd_.Run, name: str, num: int | None, out_dir: Path, other
 
 # --------------------------------------------------------------------- entry point
 
-def render_run_pages(run_dir, out_dir=None, episode=None, *, extra_sections=(),
+def render_run_pages(run_dir, out_dir=None, episode=None, *, sim=None, extra_sections=(),
                      html_sections=()) -> list[Path]:
     """Write `episode_<name>.html` for each episode of the run into `out_dir` (default the
     run folder); returns the paths. `episode` selects one by name or number.
 
-    A paired `sim_replay.hdf5` adds the overlay and writes `errors.json` beside the pages.
+    A paired `sim_replay.hdf5` adds the overlay and writes `errors.json` beside the pages;
+    `sim` names one kept elsewhere (the file or its folder).
     Raises ValueError for a run with nothing to draw or one that still needs `viz convert`.
     """
-    run = pd_.load_run(run_dir)
+    run = pd_.load_run(run_dir, sim)
     out_dir = Path(out_dir) if out_dir else run.path
     out_dir.mkdir(parents=True, exist_ok=True)
     want = None if episode is None else str(episode)

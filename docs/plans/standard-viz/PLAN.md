@@ -41,6 +41,8 @@ Append-only. A reversal is a new entry superseding the old, never an edit.
 | 13 | Fields the page needs that multi-fast's validator rejects (gripper, forecasts, chunk index, video) go in a companion `episodes_extra.hdf5` | `episode_hdf5.validate_episode` rejects unknown datasets (`episode_hdf5.py:307-308` at `ea594f2`) and multi-fast is not edited (decision 8) | defaulted |
 | 14 | The HTML summary sheet replaces `rollout_report.py`'s PNG sheets; sweep content becomes sheet sections | One summary sheet for everything is the IDEA's ask | defaulted |
 | 15 | Reach runs without a manifest `summary` are summarised from their `episodes.hdf5` attrs | MAP.md item 3; keeps runs on disk summarisable | defaulted |
+| 16 | `viz/plot_episodes.py` stays as a forwarder of a few lines to `python -m viz episode`, and `episode` takes `--sim`; the S8 grep's only hits are this file, its test and its line in EPISODE_HDF5.md. Supersedes decision 8's "keeps printing plot skipped" | While this was being built, main moved the multi-fast pin to a commit that calls `viz/plot_episodes.py`; deleting it would undo that fix ("every live entry point still works") | defaulted |
+| 17 | Pages embed plotly.js (about 4.6 MB each) instead of loading it from the CDN | Decision 2 says pages open offline; the old pages, contrary to its rationale, needed the network | defaulted |
 
 ## Spec
 
@@ -454,3 +456,4 @@ S5 `RunRecord(domain=...)` with named callers, reach manifests gain `run`,
 - 2026-12-20 — T13a and T13b accepted (band: self; workers idle without result cards; reports read, merged, run_all and S8 grep re-run). Sub-lead also fixed 6 stale `rollout.py#L` anchors in LIBERO_SIM.md and reworded the multi-fast `rollout_summary.yaml` file name in ENTRYPOINTS.md / SYSID.md so the S8 grep has no hits.
 - 2026-12-20 — Choice: T13a, run_reach/run_residual `_save_viz`: no per-episode HTML any more, only latency and clouds; test_sysid_pages: old-module comparison replaced by repeatability check; test_episode_files and test_viz_geometry also registered; new tests have no sys.path.insert; `compare_real_libero_demos`/`compare_residual_rollouts` kept as out-folder labels... (removed from grep set by rewording, see T13a.md).
 - 2026-12-20 — Choice: T13b, ROLLOUT.md sim-replay note placed after run-layout paragraph; LIBERO_SIM.md PNG sheet text replaced by summary.html + methods table; ENTRYPOINTS.md `--runs` row follows cmd_summary `--out-dir`.
+- 2026-12-20: lead stopped the idle sub-lead, merged main (PR #8 and the multi-fast pin), ported its `test_sysid_plot_common.py` to `test_sysid_errors.py`, folded its `test_rollout_summary.py` cases into `test_summary_sheet.py`, and made self-skips exit 77 as main now expects.

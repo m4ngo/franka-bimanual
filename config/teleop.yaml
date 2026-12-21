@@ -16,10 +16,11 @@ gello:
     left: {port: /dev/ttyUSB0}
 
 spacemouse:
-  # These are robosuite osc_pose.json's output_max, so full deflection is
-  # exactly a normalized +/-1 policy action -- teleop and policy drive the
-  # controller through identical units. clip_delta enforces the same bound
-  # downstream, so raising them past 0.05/0.5 only saturates earlier.
+  # Full deflection is one per-step delta of translation_scale / rotation_scale.
+  # They must not exceed osc_pose.json's output_max (torque.delta.pos_max_m /
+  # rot_max_rad, 0.05 / 0.5); clip_delta enforces that bound downstream, so
+  # raising them past it only saturates earlier. The rig runs below it for a
+  # gentler feel.
   translation_scale: 0.03   # metres per tick at full deflection
   rotation_scale: 0.1       # radians per tick at full deflection
   # Fraction of full deflection treated as zero, with the remainder rescaled so
@@ -40,8 +41,9 @@ spacemouse:
   # In EE_DELTA the goal is rebuilt from the MEASURED pose every step, so it can
   # never lead the arm by more than one clipped delta (0.05 m). In EE_POS the
   # target is the leader's own integrator and has no such reference: a held stick
-  # advances it 0.05 m per tick at 20 Hz whether or not the arm is keeping up, so
-  # against a stalled arm the goal ran 1 m/s away and kp*error grew without bound.
+  # advances it translation_scale per tick (translation_scale x fps m/s) whether or
+  # not the arm is keeping up, so against a stalled arm the goal ran away and
+  # kp*error grew without bound.
   # These cap how far the target may lead the arm, which is what bounds the
   # commanded force. Raise for a more responsive lead, lower for a softer one; at
   # the delta envelope itself (0.05 / 0.5) EE_POS becomes EE_DELTA.

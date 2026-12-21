@@ -28,7 +28,7 @@ Written for a hostile reader. Evidence below was produced on a bare machine: no 
 - The old-module comparison in `test_sysid_pages.py` became a repeatability check once the old module was deleted (T13a); T11 had shown identical numbers before deletion.
 - `run_reach.py` / `run_residual.py` `_save_viz` no longer write per-episode HTML (latency and clouds only); S2 names only `run_residual` and `reach_residual` as writers.
 - `rollout_summary.yaml` (a multi-fast output file name) is reworded in ENTRYPOINTS.md and SYSID.md so the S8 grep has no hits.
-- Real pages load Plotly from the CDN, as the old pages did.
+- `viz/plot_episodes.py` is kept as a forwarder for multi-fast (Decision 16).
 - `reach_residual` "base-only actual trail" overlay and the old reach-only panels (waypoint distance, floor clearance, per-joint q) are not on the new page (T3, T9 choices).
 - T3 and T11 were accepted on passing tests, not a line-by-line read.
 
@@ -69,7 +69,7 @@ $ git grep -nE "plot_episodes|residual_viz|rollout_viz|rollout_summary|rollout_r
 - Rollout writers (real_reach, residual, SAIL/B-Spline, libero) have only synthetic tests here; the first real run may expose layout or timing problems.
 - `write_sim_episode` in the libero rollout is not wrapped; a writer error would abort a sim run (T8, left as normal use does not hit it).
 - T5 converter writes `episodes.hdf5` in place (a failed validation after `--force` leaves the new file).
-- Pages need network once for the Plotly CDN.
+- Each page embeds plotly.js, about 4.6 MB (Decision 17).
 - `viz/recorder.py` was a copy of `EpisodeRecorder`; the old `residual_viz.py` is deleted, so only one copy remains.
 - `chunk_rel9` policy_action_format is documented in EPISODE_HDF5.md (T13b).
 

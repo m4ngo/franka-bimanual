@@ -142,7 +142,7 @@ temp file and renamed, so a crash never leaves a torn file) or
 - `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py`: one episode of `episodes.hdf5`.
 - `python -m viz episode <run>` (`viz/cmd_episode.py`): `episodes.hdf5` and, when present,
   `sim_replay.hdf5`, paired by episode name, plus `episodes_extra.hdf5` (below).
-  After a sim replay run `python -m viz episode <run>`, since multi-fast still prints plot skipped.
+  The multi-fast sim replays run it when they finish, through `viz/plot_episodes.py`.
 
 Readers use `episode_hdf5.read_episodes(path)`, which returns
 `(name, arrays, attrs, curve)` per episode, and `with_defaults(attrs)` for the

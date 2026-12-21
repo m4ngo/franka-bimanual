@@ -98,12 +98,16 @@ def _as_episode(row) -> dict:
             "curve": curve}
 
 
-def load_sims(run_dir) -> tuple[dict, dict]:
+def load_sims(run_dir, sim=None) -> tuple[dict, dict]:
     """({episode name: sim episode}, root attrs) from `<run_dir>/sim_replay.hdf5`; ({}, {})
-    without it. Refuses a file whose frame is not the sim's: a silently wrong frame renders
+    without it. `sim` names another sim file, or the folder holding one; it must exist. Refuses a file whose frame is not the sim's: a silently wrong frame renders
     as a plausible-looking divergence."""
-    path = Path(run_dir) / episode_files.SIM_FILE
+    path = Path(run_dir if sim is None else sim).expanduser()
+    if sim is None or path.is_dir():
+        path = path / episode_files.SIM_FILE
     if not path.is_file():
+        if sim is not None:
+            raise FileNotFoundError(f"no sim replay at {path}")
         return {}, {}
     from sysid.multifast import add_to_path
 
@@ -111,7 +115,7 @@ def load_sims(run_dir) -> tuple[dict, dict]:
     from utils.sysid import episode_hdf5
 
     out = {}
-    for row in episode_files.load_episodes(run_dir, "sim"):
+    for row in episode_hdf5.read_episodes(path):
         ep = _as_episode(row)
         at = ep["attrs"]
         if at.get("frame") != "base_sim" or at.get("ee_convention") != "robosuite_grip_site":
@@ -121,13 +125,13 @@ def load_sims(run_dir) -> tuple[dict, dict]:
     return out, episode_hdf5.read_root_attrs(path)
 
 
-def load_run(run_dir) -> Run:
+def load_run(run_dir, sim=None) -> Run:
     run_dir = episode_files.find_main_dir(run_dir)
     run = Run(path=run_dir, manifest=read_manifest(run_dir) if (run_dir / "manifest.json").is_file() else {},
               jsonl=read_jsonl(run_dir), forces=read_forces(run_dir))
     if episode_files.has_per_step_data(run_dir):
         run.episodes = [_as_episode(r) for r in episode_files.load_episodes(run_dir, "main")]
-        run.sims, run.sim_root_attrs = load_sims(run_dir)
+        run.sims, run.sim_root_attrs = load_sims(run_dir, sim)
         run.companion = episode_files.read_companion(run_dir)
     return run
 

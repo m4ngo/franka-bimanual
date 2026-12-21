@@ -80,7 +80,7 @@ setup_sail() {
     # diffusers pin (0.11.1) predates its own code -- diffusion_policy.py calls
     # EMAModel(parameters=...), the 0.12+ signature -- so a version that has it.
     pip "$py" "numpy==1.26.4" h5py psutil tqdm termcolor tensorboard tensorboardX \
-        imageio imageio-ffmpeg matplotlib "diffusers==0.21.4" \
+        imageio imageio-ffmpeg matplotlib "diffusers==0.21.4" "huggingface_hub<0.26" \
         scikit-learn einops pyzmq scipy opencv-python wandb robosuite
     pip "$py" --no-deps -e "$REPO_ROOT/policy/sail"
     workspace_pth "$py"

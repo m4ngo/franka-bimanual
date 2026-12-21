@@ -318,6 +318,6 @@ def run(args) -> int:
     print_summary(path, episodes, lo, hi)
     fig = build_figure(episodes, lo, hi, path.name)
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.write_html(str(out), include_plotlyjs="cdn")
+    fig.write_html(str(out), include_plotlyjs=True)
     print(f"\ncoverage figure saved to {out}")
     return 0

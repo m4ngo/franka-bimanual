@@ -169,8 +169,6 @@ Nothing is written into the repo. `--outputs-root` files runs under another roll
 skips the LeRobotDataset (the manifest and episode log are always written), and
 two runs of one method in the same second are refused rather than merged.
 
-After a sim replay run `python -m viz episode <run>`, since multi-fast still prints plot skipped.
-
 ### How a run knows its task
 
 The converters stamp the dataset id onto the HDF5 they write

@@ -630,12 +630,12 @@ def run(args) -> int:
     with out_folder(args.out_dir, args.repo_id, "compare_residual_rollouts", inputs) as out:
         label = f"rollouts vs real demos · {args.repo_id}"
         build_eef_figure(groups, summary, f"EE paths · {label}").write_html(
-            out / "rollout_eef_aggregate.html", include_plotlyjs="cdn")
+            out / "rollout_eef_aggregate.html", include_plotlyjs=True)
         build_deviation_figure(groups, metrics, summary,
                                f"Deviation and per-step deltas · {label}<br><sup>dot on each curve = "
                                f"median · 'demos' rows score each demo against the other "
                                f"{len(groups[DEMOS]) - 1} (leave-one-out)</sup>").write_html(
-            out / "rollout_deviation_aggregate.html", include_plotlyjs="cdn")
+            out / "rollout_deviation_aggregate.html", include_plotlyjs=True)
         (out / "summary.json").write_text(json.dumps(summary, indent=2))
         print(f"\nwrote {out / 'rollout_eef_aggregate.html'}\nwrote {out / 'rollout_deviation_aggregate.html'}"
               f"\nwrote {out / 'summary.json'}")

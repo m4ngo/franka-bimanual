@@ -21,10 +21,10 @@ try:
     import pyarrow  # noqa: F401
 except ImportError as e:
     print(f"SKIP: {e}")
-    sys.exit(0)
+    sys.exit(77)
 if not (ROOT / "sysid" / "multi-fast" / "utils" / "sysid" / "episode_hdf5.py").is_file():
     print("SKIP: multi-fast episode_hdf5.py is not present")
-    sys.exit(0)
+    sys.exit(77)
 
 from scipy.spatial.transform import Rotation
 

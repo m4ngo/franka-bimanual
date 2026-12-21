@@ -11,6 +11,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -29,7 +31,7 @@ try:
     from utils.sysid import episode_hdf5
 except ImportError as e:
     print(f"SKIP: {e}")
-    sys.exit(0)
+    sys.exit(77)
 
 from viz import episode_files as ef
 from viz import geometry
@@ -167,6 +169,29 @@ def test_overlay_and_errors_json_only_with_replay():
         assert e0["n_steps_compared"] == T
         assert abs(e0["position_error_m"]["max"] - 0.004 * np.sqrt(3)) < 1e-6, e0["position_error_m"]
         assert e0["rotation_error_rad"]["max"] < 1e-6
+
+
+def test_sim_replay_kept_elsewhere_through_the_name_multifast_calls():
+    with tempfile.TemporaryDirectory() as tmp:
+        run = make_run(Path(tmp) / "run", sim=True)
+        elsewhere = Path(tmp) / "elsewhere.hdf5"
+        (run / "sim_replay.hdf5").rename(elsewhere)
+        cmd = [sys.executable, str(ROOT / "viz" / "plot_episodes.py"), str(run / "episodes.hdf5"), "--sim"]
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+            [str(ROOT), str(ROOT / "config" / "franka_config"), os.environ.get("PYTHONPATH", "")])}
+        done = subprocess.run([*cmd, str(elsewhere)], env=env, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        assert "SIM REPLAY" in (run / "episode_000.html").read_text()
+        assert (run / "errors.json").is_file()
+        missing = subprocess.run([*cmd, str(run / "nope.hdf5")], env=env, capture_output=True, text=True)
+        assert missing.returncode == 1 and "no sim replay" in missing.stderr
+
+
+def test_page_opens_offline():
+    with tempfile.TemporaryDirectory() as tmp:
+        paths, _ = render(make_run(Path(tmp) / "run", names=("000",)))
+        assert '<script src="http' not in paths[0].read_text().replace("'", '"')
+        assert "cdn.plot.ly/plotly-" not in paths[0].read_text()
 
 
 def test_companion_missing_or_wrong_length_warns_and_drops_sections():

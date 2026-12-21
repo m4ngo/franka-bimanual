@@ -615,7 +615,7 @@ def save_aggregate_html(
         fig.update_xaxes(title_text="time (s)", row=r, col=2)
 
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    fig.write_html(path, include_plotlyjs="cdn")
+    fig.write_html(path, include_plotlyjs=True)
     print(f"aggregate visualization saved to {path}")
 
 

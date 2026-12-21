@@ -2,7 +2,7 @@
 
 The controller tests prove the stack matches robosuite given an action. These
 prove the teleop *produces* the right action: full stick deflection is a
-normalized +/-1 policy action, both channels share one device->base rotation,
+one configured step within the policy envelope, both channels share one device->base rotation,
 and the resulting goal pose matches what robosuite's set_goal builds from the
 equivalent normalized action.
 
@@ -62,15 +62,19 @@ def action_vec(act):
     return dp, Rotation.from_quat(dq).as_rotvec()
 
 
-def test_full_deflection_equals_one_normalized_policy_action():
-    """Stick at the stop == robosuite output_max == clip_delta's bound."""
+def test_full_deflection_is_one_configured_step_within_the_policy_envelope():
+    """Stick at the stop == one configured step, which must not exceed output_max
+    (clip_delta's bound); the rig may run below it for a gentler feel."""
     tel = make_teleop(_FakeState(y=1.0), deadzone=0.0)
+    ts = tel.config.translation_scale
+    rs = tel.config.rotation_scale
+    assert ts <= DELTA_POS_MAX and rs <= DELTA_ROT_MAX, (ts, rs)
     dp, _ = action_vec(tel.get_action())
-    assert np.isclose(dp[0], DELTA_POS_MAX), dp
+    assert np.isclose(dp[0], ts), dp
     tel = make_teleop(_FakeState(roll=1.0), deadzone=0.0)
     _, dr = action_vec(tel.get_action())
-    assert np.isclose(np.linalg.norm(dr), DELTA_ROT_MAX), dr
-    assert np.isclose(dr[0], DELTA_ROT_MAX), dr
+    assert np.isclose(np.linalg.norm(dr), rs), dr
+    assert np.isclose(dr[0], rs), dr
 
 
 def test_each_channel_uses_its_own_device_to_base_rotation():
@@ -328,9 +332,10 @@ def test_absolute_mode_integrates_the_same_deltas():
     rot = Rotation.identity()
     t_signs = np.asarray(cfg.translation_signs, dtype=np.float64)
     r_signs = np.asarray(cfg.rotation_signs, dtype=np.float64)
-    step_p = (LINEAR_DEVICE_TO_BASE @ np.array([0.0, 0.5, 0.0])) * t_signs * DELTA_POS_MAX
+    assert cfg.translation_scale <= DELTA_POS_MAX and cfg.rotation_scale <= DELTA_ROT_MAX
+    step_p = (LINEAR_DEVICE_TO_BASE @ np.array([0.0, 0.5, 0.0])) * t_signs * cfg.translation_scale
     step_r = Rotation.from_rotvec(
-        (ANGULAR_DEVICE_TO_BASE @ np.array([0.0, 0.0, 0.4])) * r_signs * DELTA_ROT_MAX)
+        (ANGULAR_DEVICE_TO_BASE @ np.array([0.0, 0.0, 0.4])) * r_signs * cfg.rotation_scale)
     for _ in range(4):
         act = tel.get_action()
         pos = pos + step_p
@@ -348,7 +353,7 @@ def test_ee_pos_target_cannot_run_away_from_the_arm():
     the arm by exactly one clipped delta no matter how long the stick is held. In
     EE_POS the target IS the leader's integrator: it advances translation_scale per
     tick whether or not the arm follows, so against a stalled arm it ran away at
-    translation_scale*fps (1.0 m/s at the defaults) and the OSC's kp*error grew
+    translation_scale*fps and the OSC's kp*error grew
     without bound. bind_pose_source caps the lead; nothing else does.
     """
     cfg = SpaceMouseConfig(prefix="r_", use_delta=False, deadzone=0.0)
@@ -384,7 +389,8 @@ def test_ee_pos_target_cannot_run_away_from_the_arm():
     for _ in range(200):
         d = free.get_action()
     step = np.linalg.norm([d["r_x"], d["r_y"], d["r_z"]])
-    assert np.isclose(step, DELTA_POS_MAX), "EE_DELTA step size changed"
+    assert cfg.translation_scale <= DELTA_POS_MAX
+    assert np.isclose(step, cfg.translation_scale), "EE_DELTA step size changed"
     return f"lead capped at {lead:.3f} m / {ang:.3f} rad; EE_DELTA step {step:g} m"
 
 

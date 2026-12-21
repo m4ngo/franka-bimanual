@@ -17,7 +17,7 @@ try:
     import h5py  # noqa: F401
 except ImportError:
     print("SKIP: h5py is not installed")
-    sys.exit(0)
+    sys.exit(77)
 
 from viz import episode_files as ef
 

@@ -24,7 +24,7 @@ try:
     from utils.sysid import episode_hdf5  # noqa: F401
 except ImportError as e:
     print(f"SKIP: {e}")
-    sys.exit(0)
+    sys.exit(77)
 
 from viz import sysid_sections as ss
 

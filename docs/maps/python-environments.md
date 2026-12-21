@@ -1,22 +1,12 @@
 # Map: Python environments, installs and venv paths
 
-Checked against: `a31905e` (origin/main, 2026-12-19). Covers: `operate/local_module_check.sh`, `pyproject.toml`, `requirements.txt`, `Dockerfile`, the six sub-`pyproject.toml`s, `policy/setup_baseline_envs.sh`, `policy/interpreters.py`, `.vscode/settings.json`, `operate/_config.sh`, `.gitmodules`, venv mentions in docs and scripts (grep). Supersedes the install paragraph of `packaging-and-config.md` (that map predates the directory move; its `scripts/` paths are now `operate/`).
+Checked against: `668501c` (origin/main, 2026-12-19). Updated for the workstation-setup merge: `operate/local_module_check.sh` is gone, `operate/setup_workstation.sh` replaced it; the sections below that still name `local_module_check.sh` (pins, venv-path table, existing checks) were not re-verified and describe `a31905e`. Covers: `operate/local_module_check.sh`, `pyproject.toml`, `requirements.txt`, `Dockerfile`, the six sub-`pyproject.toml`s, `policy/setup_baseline_envs.sh`, `policy/interpreters.py`, `.vscode/settings.json`, `operate/_config.sh`, `.gitmodules`, venv mentions in docs and scripts (grep). Supersedes the install paragraph of `packaging-and-config.md` (that map predates the directory move; its `scripts/` paths are now `operate/`).
 
 ## How a workstation is set up today
 
-There is no script. `operate/local_module_check.sh` is a file of commands to paste (the first line is a commented `# source /home/franka/.venv/bin/activate`, line 1). It assumes the venv already exists and holds lerobot.
+`operate/setup_workstation.sh [--no-baselines] [--dry-run]` (252 lines) builds `<repo>/.venv` (Python 3.12, uv). Steps, in order (`setup_workstation.sh:96-251`): preflight, venv (reused if 3.12, `:112-127`), `uv pip install -r requirements.txt` (`:133`), robot extras `net_franky pyspacemouse dynamixel-sdk` (`:141`), FRAMOS pyrealsense2 (skipped with a warning if `~/librealsense2` or `LIBREALSENSE_DIR` is missing, `:147-168`), the six packages with `--no-deps -e -C editable_mode=compat` (`:175`) then the repo root `--no-deps -e` without compat (`:179`), `PyGObject<3.52` (never fatal, `:188`), config check (`:206`), the two baseline venvs via `git submodule update --init policy/sail policy/bspline_policy` and `policy/setup_baseline_envs.sh` (`:226-247`), summary. Offline check of it: `tests/check_setup_workstation.py` (runs `--dry-run`; not registered in `tests/run_all.py`).
 
-```
-(by hand: uv venv, lerobot v0.5.1, deps)  -- nothing in the repo does this
-  -> uv pip install --no-build-isolation ~/librealsense2/wrappers/python/     (FRAMOS pyrealsense2, line 4)
-  -> uv pip install net_franky "PyGObject<3.52" pyspacemouse dynamixel-sdk   (line 7)
-  -> uv pip install --no-deps -e ~/franka_ws/<pkg> -C editable_mode=compat   x6 (lines 11-16)
-       order: config/franka_config, robot/lerobot_camera_arv, _camera_framos,
-              _robot_bimanual_franka, _teleoperator_gello, _teleoperator_spacemouse
-  -> uv pip install --no-deps -e ~/franka_ws    (repo root, NO compat mode, line 21; comment 17-20 says why)
-  -> checks: which python / which lerobot-teleoperate / python -m franka_config get control.rates.control_fps (lines 35-39)
-```
-Paths are hard-coded `~/franka_ws/...`. Uninstall and the multi-fast `.pth` recipe are comments (lines 23-33). Unneeded to repeat: no FRAMOS-missing handling exists; the script would just fail at line 4.
+Not installed by it: `stable_baselines3` (neither in `requirements.txt` nor installed; it is a folder in the multi-fast submodule, put on `sys.path` at run time by `sysid/multifast.py:add_to_path("stable-baselines3")`), LIBERO (also a multi-fast folder), and `sysid/multi-fast/.venv` (only a comment recipe for its `.pth`, `:26-30`). The script never inits the `sysid/multi-fast` submodule (only `policy/sail`, `policy/bspline_policy`). `requirements.txt` has no `pytest`.
 
 ## What the pins say
 

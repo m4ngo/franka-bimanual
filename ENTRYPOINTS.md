@@ -19,7 +19,7 @@ are its own. Use it for policy questions: would this residual have done the same
 thing in sim, and where does its behaviour diverge once the plant differs.
 
 Both write `sim_replay.hdf5` beside the real `episodes.hdf5` and then render
-the comparison (`compare_*.html`, `errors.json`) through `python -m viz episode`
+the comparison (the sim overlay on `episode_*.html`, `errors.json`) through `python -m viz episode`
 in the workstation venv; `--no-viz` skips that, and `python -m viz episode <run>`
 re-renders on its own.
 
@@ -110,7 +110,7 @@ task does.
 
 | script | compares | output |
 |---|---|---|
-| `python -m viz episode <run>` | `episodes.hdf5` against `sim_replay.hdf5`, episode by episode | `compare_<ep>.html` (3D + panels, gain row), `errors.json` (position, rotation, cursor lag, error by gain tercile) |
+| `python -m viz episode <run>` | `episodes.hdf5` against `sim_replay.hdf5`, episode by episode | `episode_<ep>.html` (3D + panels, gain row), `errors.json` (position, rotation, cursor lag, error by gain tercile) |
 | `sysid/multi-fast/scripts/sysid/rollout_fit.py --real-dir` | the fitted plant against the recording | per-trajectory HTML, the fit's summary YAML |
 | `sysid/delta_sweep.py --compare`, `joint_id.py --compare` | the sim and real probe runs | tables: travel vs amplitude, per-joint inertia and friction |
 | `sysid/tune.py` | live, while sweeping knobs | per-step response ratios |
@@ -166,12 +166,12 @@ Reach task, goal replay (is the arm's response the sim's):
 ```
 python rollouts/real_reach_rollout.py --episodes 5
 cd sysid/multi-fast && .venv/bin/python scripts/reach/replay_goals_in_sim.py ~/franka_data/rollouts/<rig>/<ts>-real_reach --episode 0 --plant sysid_2026_09_12
-# compare_ep000.html + errors.json are rendered at the end; python -m viz episode <run> re-renders
+# episode_ep000.html + errors.json are rendered at the end; python -m viz episode <run> re-renders
 ```
 
 Reach task, policy twin (would the residual have done the same in sim):
 ```
 python rollouts/residual/run_residual.py --residual-policy ft_policy_400000_steps.zip --seed 42 --policy both --num-episodes 3
 cd sysid/multi-fast && .venv/bin/python scripts/reach/rerun_policy_in_sim.py ~/franka_data/rollouts/<rig>/<ts>-reach_residual
-# compare_*.html + errors.json are rendered at the end
+# episode_*.html + errors.json are rendered at the end
 ```

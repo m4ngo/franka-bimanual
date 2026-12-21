@@ -75,6 +75,8 @@ def test_find_runs_groups_by_dataset_and_ignores_non_runs():
         assert found == [a1, b1, a2], found           # by folder name, newest last
         only_a = [p for p, _ in runs.iter_runs("rollouts", dataset="suite__task_a", kind_dir=root)]
         assert only_a == [a1, a2]
+        repo_id = [p for p, _ in runs.iter_runs("rollouts", dataset="suite/task_a", kind_dir=root)]
+        assert repo_id == [a1, a2]
         assert list(runs.iter_runs("rollouts", dataset="nope", kind_dir=root)) == []
 
 

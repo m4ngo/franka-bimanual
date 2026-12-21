@@ -9,12 +9,12 @@ Deliberately identical to what a base policy emits in simulation, so teleop
 demonstrations and policy rollouts drive the controller through the same units
 and conventions:
 
-- **Full stick deflection == a normalized +/-1 policy action.** pyspacemouse
-  normalizes its axes to [-1, 1], and ``translation_scale`` /
-  ``rotation_scale`` default to robosuite's ``osc_pose.json`` output_max
-  (0.05 m, 0.5 rad). Deflection therefore maps onto exactly the envelope
-  ``OperationalSpaceController.scale_action`` produces, which is also what
-  ``osc_torque_controller.clip_delta`` enforces downstream.
+- **Full stick deflection == one per-step delta of ``translation_scale`` /
+  ``rotation_scale``.** pyspacemouse normalizes its axes to [-1, 1]. The scales
+  must not exceed robosuite's ``osc_pose.json`` output_max (0.05 m, 0.5 rad),
+  the envelope ``OperationalSpaceController.scale_action`` produces and
+  ``osc_torque_controller.clip_delta`` enforces downstream; the rig may run
+  below it for a gentler feel.
 - **The rotation delta is an axis-angle vector**, as in ``set_goal_orientation``.
   It goes on the wire as the equivalent quaternion only because
   ``EE_FEATURE_KEYS`` is quaternion-shaped; ``BimanualFranka._delta_rotvec``
@@ -177,9 +177,8 @@ class SpaceMouse(Teleoperator):
         Anti-windup for the EE_POS integrator, and the reason EE_POS is safe to
         offer at all. ``cur_pos``/``cur_rot`` advance by up to one full delta per
         tick regardless of whether the arm follows, so with the arm slowed or
-        stalled the target runs away at ``translation_scale * fps`` -- 1.0 m/s at
-        the defaults -- and the OSC's ``kp * error`` grows with it until the torque
-        clamp. Bounding the lead bounds that force.
+        stalled the target runs away at ``translation_scale * fps``, and the
+        OSC's ``kp * error`` grows with it until the torque clamp. Bounding the lead bounds that force.
 
         EE_DELTA needs none of this: ``BimanualFranka`` rebuilds the goal from the
         MEASURED pose every step, so the lead is structurally one clipped delta.

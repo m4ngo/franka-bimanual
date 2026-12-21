@@ -175,7 +175,7 @@ def save_policy_pcd_html(
         )],
     )
 
-    fig.write_html(path, include_plotlyjs="cdn")
+    fig.write_html(path, include_plotlyjs=True)
 
 
 def _load_events(path: str) -> tuple[list[dict], bool, float]:
