@@ -274,7 +274,7 @@ def _reduced_page(run: pd_.Run, name: str, num: int | None, out_dir: Path, other
             t = np.arange(len(f)) / rate
         i = int(np.argmax(f))
         theme.use_plotly()
-        fig = go.Figure(go.Scatter(x=t, y=f, mode="lines", line=dict(color=theme.RED), name="|F|"))
+        fig = go.Figure(go.Scatter(x=t, y=f, mode="lines", line=dict(color=theme.FORCE), name="|F|"))
         fig.update_layout(height=280, margin=dict(l=40, r=10, t=10, b=40), xaxis_title="s",
                           yaxis_title="N", shapes=[dict(type="line", xref="x", yref="paper",
                                                         x0=0, x1=0, y0=0, y1=1,

@@ -39,7 +39,7 @@ def save_latency_html(events: list[dict], path: str, title: str = "inference lat
     fig.add_trace(go.Scatter(x=steps, y=col("obs_to_send_ms"), mode="lines+markers",
                              name="observation -> first goal sent", line_color=theme.INK), row=1, col=1)
     fig.add_trace(go.Scatter(x=steps, y=col("drift_mm"), mode="lines+markers",
-                             name="drift: observation -> first send", line_color=theme.MAGENTA), row=2, col=1)
+                             name="drift: observation -> first send", line_color=theme.PLUM), row=2, col=1)
     fig.add_trace(go.Scatter(x=steps, y=col("backtrack_mm"), mode="lines+markers",
                              name="backtrack: first goal behind the arm", line_color=theme.YELLOW), row=2, col=1)
     fig.update_layout(barmode="stack", title=title)

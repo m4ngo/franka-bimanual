@@ -115,7 +115,8 @@ Episode time is reported in **simulated** seconds, in `wall_time_s`, so
 machine; `clock_time_s` carries the real elapsed time beside it.
 
 Every page and image takes its colours from [viz/theme.py](../viz/theme.py): sim is blue and real
-is orange, the base policy aqua and the residual violet. Add a colour there, never in a plot.
+is orange, the base policy aqua and the residual violet, and nothing else uses those four. Add a colour
+there, never in a plot.
 
 `replay_goals_in_sim.py` and `rollout_fit.py` both track real goals open loop. The
 difference is the sim they build: `rollout_fit.py` rebuilds the fit's env exactly

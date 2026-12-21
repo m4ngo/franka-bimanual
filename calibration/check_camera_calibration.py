@@ -159,7 +159,7 @@ def main() -> None:
             print(f"{key}: {len(cloud)} points in the box; {_board_residual(cloud, calib_in_world, board_half)}")
             if len(cloud) > args.max_points:
                 cloud = cloud[rng.choice(len(cloud), args.max_points, replace=False)]
-            colour = theme.CATEGORICAL[i % len(theme.CATEGORICAL)]
+            colour = theme.SERIES[i % len(theme.SERIES)]
             traces.append(go.Scatter3d(
                 x=cloud[:, 0], y=cloud[:, 1], z=cloud[:, 2], mode="markers",
                 marker=dict(size=1.5, color=colour, opacity=0.6), name=f"{key} cloud",

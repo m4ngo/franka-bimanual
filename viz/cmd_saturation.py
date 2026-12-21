@@ -197,9 +197,9 @@ Plotly.newPlot('heat',[
    showlegend:false,shapes:[cursor(0)]},cfg);
 
 Plotly.newPlot('wrench',[
-  {type:'scatter',mode:'lines',x:D.t,y:D.wf,name:'|F| / force cap',line:{color:css('--blue'),width:2},
+  {type:'scatter',mode:'lines',x:D.t,y:D.wf,name:'|F| / force cap',line:{color:css('--force'),width:2},
    hovertemplate:'|F|/cap %{y:.3f}<extra></extra>'},
-  {type:'scatter',mode:'lines',x:D.t,y:D.wm,name:'|M| / moment cap',line:{color:css('--aqua'),width:2},
+  {type:'scatter',mode:'lines',x:D.t,y:D.wm,name:'|M| / moment cap',line:{color:css('--moment'),width:2},
    hovertemplate:'|M|/cap %{y:.3f}<extra></extra>'}],
   {...base,height:200,hovermode:'x unified',xaxis:{title:{text:'time (s)'},gridcolor:css('--grid')},
    yaxis:{title:{text:'asked / cap'},gridcolor:css('--grid'),rangemode:'tozero'},
@@ -222,7 +222,7 @@ play.onclick=()=>{ if(timer){clearInterval(timer);timer=null;play.textContent='P
 ['heat','wrench'].forEach(id=>document.getElementById(id).on('plotly_click',ev=>{
   const x=ev.points[0].x; let t=D.t.findIndex(v=>v>=x); if(t<0)t=D.t.length-1; slider.value=t; show(t);}));
 show(0);
-""".replace("__RAMP__", json.dumps(theme.BLUE_RAMP))
+""".replace("__RAMP__", json.dumps(theme.RAMP))
 
 
 def _legend(near: float) -> str:
@@ -310,9 +310,9 @@ const font={color:css('--ink2'),family:css('--font'),size:12};
 const L=(y)=>({paper_bgcolor:css('--surface'),plot_bgcolor:css('--surface'),font,height:240,margin:{l:48,r:8,t:8,b:30},
   yaxis:{title:{text:y},gridcolor:css('--grid'),rangemode:'tozero'},bargap:0.35,barcornerradius:4});
 const N=['J1','J2','J3','J4','J5','J6','J7'], cfg={displayModeBar:false,responsive:true};
-Plotly.newPlot('b1',[{type:'bar',x:N,y:B.near,marker:{color:css('--blue')},hovertemplate:'%{x}: %{y:.3f}% of law ticks<extra></extra>'}],L('% law ticks near clamp'),cfg);
+Plotly.newPlot('b1',[{type:'bar',x:N,y:B.near,marker:{color:css('--slate')},hovertemplate:'%{x}: %{y:.3f}% of law ticks<extra></extra>'}],L('% law ticks near clamp'),cfg);
 Plotly.newPlot('b2',[{type:'bar',x:N,y:B.over,marker:{color:css('--clamp')},hovertemplate:'%{x}: %{y:.3f}% of law ticks<extra></extra>'}],L('% law ticks over clamp'),cfg);
-Plotly.newPlot('b3',[{type:'bar',x:N,y:B.first,marker:{color:css('--blue')},hovertemplate:'%{x}: first in %{y} episodes<extra></extra>'}],L('episodes where joint is first near'),cfg);
+Plotly.newPlot('b3',[{type:'bar',x:N,y:B.first,marker:{color:css('--slate')},hovertemplate:'%{x}: first in %{y} episodes<extra></extra>'}],L('episodes where joint is first near'),cfg);
 Plotly.newPlot('b4',[{type:'bar',x:N,y:B.cap,marker:{color:css('--cap')},hovertemplate:'%{x}: %{y} capped ticks<extra></extra>'}],L('wrench-cap ticks attributed'),cfg);
 """
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -362,7 +362,7 @@ for(let j=0;j<NJ;j++){
 
 // 2. Pooled distribution of per-step peak u.
 Plotly.newPlot('dist',[...Array(NJ).keys()].map(j=>({type:'box',y:D.pooled[j],name:`J${j+1}`,boxpoints:'outliers',
-  marker:{color:css('--blue'),size:3},line:{color:css('--blue'),width:1.5},fillcolor:css('--blue-fill'),
+  marker:{color:css('--slate'),size:3},line:{color:css('--slate'),width:1.5},fillcolor:css('--slate-fill'),
   hovertemplate:`J${j+1} u %{y:.3f}<extra></extra>`})),
   {...base,height:320,showlegend:false,margin:{l:48,r:12,t:8,b:30},
    yaxis:{title:{text:'per-step peak u'},gridcolor:css('--grid'),rangemode:'tozero'},
@@ -395,7 +395,7 @@ function pick(j){ Plotly.react('map',mapTraces(j),lay,cfg);
   [...btns.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===j)); }
 for(let j=0;j<NJ;j++){const b=document.createElement('button');b.textContent=`J${j+1}`;b.onclick=()=>pick(j);btns.appendChild(b);}
 pick(D.default_joint);
-""".replace("__RAMP__", json.dumps(theme.BLUE_RAMP))
+""".replace("__RAMP__", json.dumps(theme.RAMP))
 
 
 def aggregate_html(d, eps: list[dict], run: dict, verdicts: dict, run_name: str, near: float) -> str:

@@ -771,7 +771,7 @@ def per_gain_html(sweep: dict) -> str | None:
     theme.use_plotly()
     fig = go.Figure([
         go.Bar(name="before fit", x=gains, y=[100 * r["before_m"] for r in rows], marker_color=theme.LINE),
-        go.Bar(name="after fit", x=gains, y=[100 * r["after_m"] for r in rows], marker_color=theme.SIM)])
+        go.Bar(name="after fit", x=gains, y=[100 * r["after_m"] for r in rows], marker_color=theme.ERROR)])
     fig.update_layout(barmode="group", height=260, margin=dict(l=50, r=10, t=10, b=40),
                       yaxis_title="EE position error (cm)")
     return ('<div class="muted">EE position error (cm) with each gain set to its fitted value, '

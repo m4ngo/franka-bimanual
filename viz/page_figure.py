@@ -133,9 +133,9 @@ def _panel_gains(b, row, col):
     n = len(kp)
     b.line(row, col, ts[:n], kp[:, :3].mean(axis=1), "kp pos", theme.REAL)
     b.line(row, col, ts[:n], kp[:, 3:].mean(axis=1), "kp ori", theme.YELLOW, width=1.5)
-    b.line(row, col, ts[:n], kd[:, :3].mean(axis=1), "kd pos", theme.AQUA, dash="dash",
+    b.line(row, col, ts[:n], kd[:, :3].mean(axis=1), "kd pos", theme.OLIVE, dash="dash",
            secondary=True)
-    b.line(row, col, ts[:n], kd[:, 3:].mean(axis=1), "kd ori", theme.VIOLET, dash="dash",
+    b.line(row, col, ts[:n], kd[:, 3:].mean(axis=1), "kd ori", theme.PLUM, dash="dash",
            width=1.5, secondary=True)
     if s is not None and len(s["kp"]):
         m = min(len(s["kp"]), len(ts))
@@ -146,7 +146,7 @@ def _panel_force(b, row, col):
     d, ts = b.d, b.ts
     f = np.linalg.norm(d["force"], axis=1)
     t = d["force_t"] if len(d["force_t"]) else ts[:len(f)]
-    b.line(row, col, t, f, "|F|", theme.RED)
+    b.line(row, col, t, f, "|F|", theme.FORCE)
     i = int(np.argmax(f))
     return f"peak {f[i]:.1f} N at {t[i]:.1f} s"
 
@@ -155,7 +155,7 @@ def _panel_error(b, row, col):
     d, s, ts = b.d, b.s, b.ts
     n = min(len(d["trace"]), len(s["trace"]))
     err_cm = np.linalg.norm(s["trace"][:n] - d["trace"][:n], axis=1) * 100.0
-    b.line(row, col, ts[:n], err_cm, "EE position error (cm)", theme.SIM, width=2.5)
+    b.line(row, col, ts[:n], err_cm, "EE position error (cm)", theme.ERROR, width=2.5)
     if len(d["ee_quat"]) >= n and len(s["ee_quat"]) >= n:
         b.line(row, col, ts[:n], _angle_deg(s["ee_quat"][:n], d["ee_quat"][:n]),
                "orientation error (deg)", theme.YELLOW, secondary=True)
@@ -297,13 +297,13 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
     # static scene
     if has_curve:
         add3d(go.Scatter3d(x=wp[:, 0], y=wp[:, 1], z=wp[:, 2], mode="lines",
-                           line=dict(color=theme.MAGENTA, width=3), name="commanded curve"))
+                           line=dict(color=theme.TARGET, width=3), name="commanded curve"))
         add3d(go.Scatter3d(x=[goal[0]], y=[goal[1]], z=[goal[2]], mode="markers",
-                           marker=dict(size=6, color=theme.MAGENTA, symbol="x"), name="goal"))
+                           marker=dict(size=6, color=theme.TARGET, symbol="x"), name="goal"))
         if succ:
-            add3d(_sphere(goal, succ, theme.MAGENTA, f"success radius {succ*1000:.0f} mm"))
+            add3d(_sphere(goal, succ, theme.TARGET, f"success radius {succ*1000:.0f} mm"))
         if keep is not None:
-            add3d(_sphere(keep[0], keep[1], theme.RED, f"keep-out r={keep[1]:.3f} m", 0.10))
+            add3d(_sphere(keep[0], keep[1], theme.BAD, f"keep-out r={keep[1]:.3f} m", 0.10))
     if floor is not None:
         add3d(_plane((mn[0], mx[0]), (mn[1], mx[1]), floor, theme.AXIS, f"floor z={floor:.3f}"))
     for arr, color, dash, name in ((trace, theme.REAL, "solid", "EE path (full)"),

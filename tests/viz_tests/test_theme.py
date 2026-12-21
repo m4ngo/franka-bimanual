@@ -30,9 +30,13 @@ def test_no_colour_outside_the_theme():
     assert not bad, "use viz/theme.py:\n  " + "\n  ".join(bad)
 
 
-def test_sim_and_real_never_share_a_colour_and_series_are_distinct():
-    assert len(set(theme.DOMAIN.values())) == len(theme.DOMAIN)
-    assert theme.series(3) == list(theme.CATEGORICAL[:3])
+def test_series_never_use_a_reserved_colour_and_are_distinct():
+    reserved = {theme.SIM, theme.REAL, theme.BASE, theme.RESIDUAL, *theme.AXES, *theme.OUTCOME.values()}
+    assert len({theme.SIM, theme.REAL, theme.BASE, theme.RESIDUAL}) == 4
+    for n in (1, 5, 6, 40):
+        assert not reserved & set(theme.series(n)), n
+    assert not reserved & {theme.TARGET, theme.FORCE, theme.MOMENT, theme.ERROR, *theme.RAMP}
+    assert theme.series(3) == list(theme.SERIES[:3])
     for n in (1, 8, 9, 30):
         assert len(set(theme.series(n))) == n, n
 
