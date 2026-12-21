@@ -227,7 +227,7 @@ first checks that this reproduces the recorded `kp`/`kd`; a trim ≠ 1 or anothe
 base is refused, because a rig deviation is by definition not "same actions".
 A recording whose schedule never moved stays on the fixed-mode path.
 
-Read `by_gain` in `rollout_summary.yaml` (and the table the rollout prints): pos
+Read `by_gain` in the rollout-fit summary YAML (and the table the rollout prints): pos
 RMSE over the low/mid/high terciles of `a_kp` and of `a_kd`. Flat across
 terciles, at the level the default-gain fit already shows, means the contract
 holds; a monotone trend in `a_kp` is a gain-dependent plant mismatch the
@@ -238,7 +238,7 @@ The same check runs on a task-shaped trajectory through the rollout path:
 `rollouts/real_trajectory_rollout.py --source arm --gain-amp 0.3` re-runs a
 dataset episode with the oscillation added to its own gain columns,
 `sysid/multi-fast/scripts/reach/replay_goals_in_sim.sh` follows the episode's
-`gain_action` under variable impedance, and `viz/plot_episodes.py` writes
+`gain_action` under variable impedance, and `python -m viz episode` writes
 the same `by_gain` into `errors.json`. A policy episode that recorded moving
 gains needs no `--gain-amp`; `sysid/lerobot_to_hdf5.py` also carries them per
 step. Every file in this chain is an episode HDF5 (`EPISODE_HDF5.md`).

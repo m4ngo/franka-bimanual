@@ -56,7 +56,6 @@ import franka_config as fc  # noqa: E402
 from rollouts.baselines import rollout_common as rc  # noqa: E402
 from rollouts.baselines import run_record as rr  # noqa: E402
 from rollouts.baselines.policy_math import lead_goal  # noqa: E402
-from viz.rollout_viz import render_after_run  # noqa: E402
 from rollouts.baselines.bspline_spline_plan import (  # noqa: E402
     GRIPPER_INDEX, POSE_DIM, HoldClock, SplinePlanner, decode_action as decode,
 )
@@ -295,7 +294,7 @@ def main() -> int:
         print(f"\r\nrun written to {run_dir.path}\r", flush=True)
         controller.disconnect()
         client.close()
-        render_after_run(run_dir.path)
+        rc.render_pages(run_dir.path)
     return 0
 
 

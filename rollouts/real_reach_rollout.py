@@ -11,8 +11,8 @@ code path against a fake arm.
 Traces land in <data root>/rollouts/<rig>/<timestamp>-real_reach/ (never in the repo,
 with a manifest.json beside them), as
 episodes.hdf5 (base frame, see EPISODE_HDF5.md; run metadata in its root attrs)
-plus one animated episode_NNN.html per episode. viz/plot_episodes.py
-re-renders it.
+plus one episode_<name>.html page per episode (viz.render_run_pages;
+`python -m viz episode <run>` re-renders it) and episodes_extra.hdf5 (gripper command).
 """
 
 import argparse
@@ -126,9 +126,11 @@ def open_rollout_run(rig: str, label: str, out: str | None, moves_arm: bool) -> 
 	`<data root>/rollouts`. The caller leaves the run (`with` or `__exit__`) so
 	its status is set. `moves_arm` is true only when the arm is commanded.
 	"""
-	return runs.new_run("rollouts", rig, label, moves_arm=moves_arm,
+	run = runs.new_run("rollouts", rig, label, moves_arm=moves_arm,
 						kind_dir=Path(out).expanduser() if out else None,
 						output_args=out_args(sys.argv))
+	run.update(run={"method": label, "domain": "real"})
+	return run
 
 
 def warn_off_limits(pos_w: np.ndarray, floor: float, keep_out) -> None:
@@ -143,20 +145,31 @@ def warn_off_limits(pos_w: np.ndarray, floor: float, keep_out) -> None:
 			print(f"  !! EE {gap:.4f} m from keep-out centre, inside {keep_out[1]:.4f} m")
 
 
-def write_viz(run_dir: Path, stride: int) -> None:
-	"""One animated HTML per episode, next to episodes.hdf5.
+def write_companion(run_dir: Path, name: str, fields: dict) -> None:
+	"""Upsert one episode's gripper series into episodes_extra.hdf5 (S2 companion).
+
+	Called after `flush`, so the main file always has the episode first. Empty
+	episodes (dry runs) get no entry.
+	"""
+	if not len(next(iter(fields.values()), [])):
+		return
+	from viz.episode_files import write_companion_episode
+	write_companion_episode(run_dir, name, fields)
+
+
+def write_viz(run_dir: Path) -> None:
+	"""One page per episode, next to episodes.hdf5, through the viz library.
 
 	Imported late on purpose: the episodes are already written by the time this
 	runs, so a missing plotly costs the rendering and not the traces.
 	"""
 	try:
-		from viz.plot_episodes import load_run, save_run_html
-		_, episodes = load_run(run_dir)
-		for path in save_run_html(run_dir, episodes, frame_stride=stride):
+		import viz
+		for path in viz.render_run_pages(run_dir):
 			print(f"viz -> {path}")
 	except Exception as e:
 		print(f"viz skipped ({type(e).__name__}: {e}); render later with\n"
-			  f"  python viz/plot_episodes.py {run_dir}")
+			  f"  python -m viz episode {run_dir}")
 
 
 def main() -> int:
@@ -172,7 +185,7 @@ def main() -> int:
 	ap.add_argument("--no-viz", action="store_true",
 					help="write episodes.hdf5 only, no episode HTML")
 	ap.add_argument("--viz-stride", type=int, default=1,
-					help="animate every Nth step in the HTML")
+					help="ignored; kept so old command lines still parse")
 	args = ap.parse_args()
 
 	cfg = fc.section("reach")
@@ -240,6 +253,9 @@ def main() -> int:
 				  f"cursor {info['next_waypoint_idx']}/{env._curve_len}{force_note(stats)}")
 			results.append((name, arrays, {**attrs, **force_attrs(arrays)}, curve))
 			flush(run_dir, results, meta, "rollouts/real_reach_rollout.py")
+			# The reach arm's gripper is held at the task's value: no reading, only the command.
+			write_companion(run_dir, name, {"gripper_goal": np.full(
+				len(arrays["qpos"]), float(cfg["task"]["gripper_norm"]))})
 
 		done_eps = [r for r in results if not r[2].get("dry_run")]
 		if done_eps:
@@ -247,7 +263,7 @@ def main() -> int:
 			print(f"\n{n_ok}/{len(done_eps)} succeeded")
 		print(f"traces -> {run_dir / episode_hdf5.REAL_FILE}")
 		if not args.no_viz:
-			write_viz(run_dir, args.viz_stride)
+			write_viz(run_dir)
 	finally:
 		robot.disconnect()
 		if run is not None:

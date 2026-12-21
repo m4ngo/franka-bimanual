@@ -100,11 +100,10 @@ from tqdm import tqdm
 from types import SimpleNamespace  # noqa: E402
 
 from sysid.run_folder import open_run  # noqa: E402
-from viz.sysid_plot_common import (  # noqa: E402
+from viz.sysid_sections import (  # noqa: E402
     compute_trajectory_errors,
     ee_path_from_qpos,
-    save_aggregate_html,
-    save_comparison_html,
+    render_sysid_pages,
     save_errors_json,
 )
 
@@ -214,7 +213,7 @@ class LeRobotTrajSource:
 
     The reference "eef_pos"/"eef_quat" come from an EE feature when the dataset
     carries one and from FK of the reference qpos otherwise -- see
-    viz.sysid_plot_common.ee_path_from_qpos for the frame.
+    viz.sysid_sections.ee_path_from_qpos for the frame.
     """
 
     def __init__(self, repo_id: str, root: str | None, episodes: list[int] | None,
@@ -1281,8 +1280,6 @@ def main() -> None:
             # analysis lives in multi-fast's fit pipeline, which consumes the
             # logged goals).
             if args.mode == "replay":
-                viz_out = str(run_dir / f"{i}_{output}.html")
-                save_comparison_html(traj, recorded, viz_out, fps=args.fps, frame_stride=args.viz_stride)
                 errors = compute_trajectory_errors(traj, recorded, name=output)
                 all_errors.append(errors)
                 save_errors_json(all_errors, str(run_dir / "errors.json"))
@@ -1323,9 +1320,15 @@ def main() -> None:
 
         if episode_pairs:
             try:
-                save_aggregate_html(episode_pairs, str(run_dir / "aggregate.html"), fps=args.fps)
+                # errors.json, the aggregate page and one episode page per pair (replay vs
+                # reference), plus the sysid sections when sweep.json sits in the run folder.
+                from viz.sysid_sections import SWEEP_FILE, load_sweep
+
+                render_sysid_pages(episode_pairs, run_dir, args.fps,
+                                   sweep=load_sweep(run_dir / SWEEP_FILE), argv=sys.argv,
+                                   errors=all_errors)
             except Exception:
-                logger.exception("aggregate visualization failed")
+                logger.exception("sysid pages failed")
 
         if sim_format_pairs:
             try:

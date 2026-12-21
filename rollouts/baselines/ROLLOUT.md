@@ -160,7 +160,7 @@ demonstrations, every method that learned from them, side by side.
       force_profiles.npz the end-effector force at every goal sent (see End-effector force)
       chunks.npz         every plan the policy returned, as base-frame poses, at the step it arrived
       episode_000.html   per-episode 3D page: arm, realized EE path, current plan, dispatched goals
-                         (written at run end; re-render with `python -m viz.rollout_viz <run dir>`)
+                         (written at run end; re-render with `python -m viz episode <run dir>`)
     20260912_151500-bspline/
     20260912_160200-multifast/
 ```
@@ -248,7 +248,7 @@ put it in `info["ee_force"]` like the sim env does.
 | `run_residual_openpi.py` | `force_profiles.npz` in `--viz-dir`, else `<output-dir>_force_profiles.npz` beside the dataset | printed only |
 
 Each episode's end-of-episode line prints `|F| mean/p95/max`, and
-`rollout_summary.py` shows an `|F| N avg/p95/max` column for every run that
+`python -m viz summary` shows an `|F| N avg/p95/max` column for every run that
 recorded it.
 
 **It is not the same quantity as the sim's.** robosuite's sensor sits between
@@ -291,7 +291,7 @@ EOF
 ## Reading the comparison
 
 ```bash
-python viz/rollout_summary.py HuskyMango/pickup-bowl
+python -m viz summary HuskyMango/pickup-bowl
 ```
 
 ```

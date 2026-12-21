@@ -14,15 +14,32 @@ import argparse
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from lerobot_robot_bimanual_franka import gain_schedule as gs
-from lerobot_robot_bimanual_franka.osc_torque_controller import resolve_gains
-from lerobot_robot_bimanual_franka.real_reach_geometry import base_to_world
-from viz.plot_episodes import (
-	_episode_arrays, _sim_arrays, build_reach_figure, compute_reach_errors, load_run,
-)
+from viz.geometry import to_world_real
+from viz.page_data import compute_reach_errors, episode_arrays, load_run, sim_arrays
+from viz.page_figure import build_episode_figure
+
+
+def base_to_world(arm, points):
+	return to_world_real(points, arm)
+
+
+def _episode_arrays(ep, arm):
+	return episode_arrays(ep, arm)
+
+
+def _sim_arrays(sim, arm):
+	return sim_arrays(sim, arm)
+
+
+def build_reach_figure(ep, arm, sim=None):
+	"""The page's figure for one episode, with `sim` drawn over it when given."""
+	return build_episode_figure(_episode_arrays(ep, arm), ep,
+								_sim_arrays(sim, arm) if sim is not None else None, sim, arm=arm)
 
 
 def synth_sim(ep: dict, arm: str, offset=(0.0, 0.0, 0.0), lag: int = 0) -> dict:
@@ -123,7 +140,7 @@ def check(ep: dict, arm: str) -> list[str]:
 	# (d)/(e) figure integrity, both with and without sim
 	sim = synth_sim(ep, arm)
 	for label, kw in (("hardware-only", {}), ("with-sim", {"sim": sim})):
-		f = build_reach_figure(ep, arm=arm, **kw)
+		f = build_reach_figure(ep, arm, **kw)
 		req(all(len(fr.traces) == len(fr.data) for fr in f.frames),
 			f"{label}: every frame supplies one trace per index")
 		req(all(tuple(fr.traces) == tuple(f.frames[0].traces) for fr in f.frames),
@@ -140,12 +157,18 @@ def check(ep: dict, arm: str) -> list[str]:
 	# (f) transport check surfaces
 	sim = synth_sim(ep, arm)
 	sim["attrs"]["goal_transport_max_m"] = 1e-3
-	fig = build_reach_figure(ep, arm=arm, sim=sim)
-	req("REPLAY NOT FAITHFUL" in fig.layout.title.text,
-		"an unfaithful goal transport is called out in the title")
+	fig = build_reach_figure(ep, arm, sim=sim)
+	req(any("REPLAY NOT FAITHFUL" in w for w in fig.layout.meta["warnings"]),
+		"an unfaithful goal transport is called out on the page")
 
 	# (g) a record whose gain action moved: the error-by-gain table appears, the
 	# round trip is still exactly zero, and the figure grows a gain panel.
+	try:
+		from lerobot_robot_bimanual_franka import gain_schedule as gs
+		from lerobot_robot_bimanual_franka.osc_torque_controller import resolve_gains
+	except ImportError as e:
+		print(f"  SKIP  (g) gain checks need the robot package: {e}")
+		return fails
 	req("by_gain" not in compute_reach_errors(d, _sim_arrays(synth_sim(ep, arm), arm), ep,
 											  synth_sim(ep, arm)),
 		"no gain record -> no by_gain")
@@ -177,14 +200,9 @@ def check(ep: dict, arm: str) -> list[str]:
 		req(bg["a_kp"]["low"]["range"][1] <= bg["a_kp"]["mid"]["range"][0] + 1e-12
 			<= bg["a_kp"]["high"]["range"][0] + 1e-12, "terciles are ordered")
 	f = build_reach_figure(gep, arm=arm, sim=gsim)
-	titles = [a.text for a in f.layout.annotations] if f.layout.annotations else []
-	titles = {ax.title.text for ax in (f.layout[k] for k in f.layout if k.startswith("yaxis"))
-			  if ax.title.text}
-	req("gain action (-1..1)" in titles and "kp, kd (log)" in titles,
-		"with-gain figure carries the gain panel: action on the left axis, kp/kd on the right")
 	names = {tr.name for tr in f.data if tr.name}
-	req({"a_kp", "a_kd", "kp", "kd"} <= names, "gain panel draws a_kp, a_kd, kp and kd")
-	req("kp (sim)" in names and "kd (sim)" in names, "gain panel draws the sim's resolved kp/kd dashed")
+	req("gains" in [x["id"] for x in f.layout.meta["sections"]], "a varying kp/kd gives the gains panel")
+	req({"kp pos", "kd pos", "sim kp pos"} <= names, "gains panel draws kp, kd and the sim's kp")
 	req(all(len(fr.traces) == len(fr.data) for fr in f.frames),
 		"with-gain: every frame supplies one trace per index")
 	return fails
@@ -196,7 +214,7 @@ def main() -> int:
 	ap.add_argument("--episode", type=int, default=0)
 	args = ap.parse_args()
 
-	_, eps = load_run(args.run)
+	eps = load_run(args.run).episodes
 	ep = next(e for e in eps if int(e["attrs"].get("episode", -1)) == args.episode
 			  and not e["attrs"].get("dry_run"))
 	arm = ep["attrs"].get("arm", "left")

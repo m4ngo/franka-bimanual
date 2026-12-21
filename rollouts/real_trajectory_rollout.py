@@ -3,7 +3,7 @@
 
 Emits the same `episodes.hdf5` the reach rollout does (base frame, see
 EPISODE_HDF5.md), so `sysid/multi-fast/scripts/reach/replay_goals_in_sim.py` and
-`viz/plot_episodes.py` consume it unchanged. There is just no curve.
+`python -m viz episode` consume it unchanged. There is just no curve.
 `--episode N` records one episode; `--all` records every episode of the
 dataset into one file, as `ep000`, `ep001`, ... -- the input the plant fit
 wants, once `sysid/merge_episodes.py` has joined it with an excitation run.
@@ -41,7 +41,7 @@ quadrature kp/kd oscillation on top of the recording's own gain columns, which
 turns any dataset episode into a task-shaped gain-excitation run.
 
 Output: <data root>/rollouts/<repo, / -> __>/<ts>-real_traj_<source>/episodes.hdf5 (+ manifest.json)
-(+ one HTML per episode unless --no-viz). Under --all the file is rewritten
+(+ episodes_extra.hdf5 with the gripper, + one page per episode unless --no-viz). Under --all the file is rewritten
 after every episode, so a fault mid-run keeps the episodes already done.
 
 The arm source records `obs_timing: post_period` (row t is the state after
@@ -63,11 +63,14 @@ from lerobot_robot_bimanual_franka.ee_kinematics import eef_poses_from_qpos  # n
 from lerobot_robot_bimanual_franka.reach_record import (  # noqa: E402
 	POLICY_ACTION_LEROBOT, EpisodeRecorder,
 )
-from rollouts.real_reach_rollout import flush, open_rollout_run, run_metadata, write_viz  # noqa: E402
+from rollouts.real_reach_rollout import (  # noqa: E402
+	flush, open_rollout_run, run_metadata, write_companion, write_viz,
+)
 from rollouts.replay_dataset import NUM_JOINTS, episode_goals, episode_slice  # noqa: E402
 
 KEY = "r"      # both single-arm profiles expose their arm under r_
 GAIN = slice(8, 10)   # kp, kd: the last two action columns
+GRIPPER = NUM_JOINTS  # gripper: column 7 of both the state and the action rows
 
 
 def open_dataset(repo_id: str, root: str | None) -> LeRobotDataset:
@@ -180,7 +183,8 @@ def _main(opened: list) -> int:
 	ap.add_argument("--gain-freq", type=float, default=gs.DEFAULT_FREQ_HZ)
 	ap.add_argument("--gain-ramp-s", type=float, default=gs.DEFAULT_RAMP_S)
 	ap.add_argument("--no-viz", action="store_true")
-	ap.add_argument("--viz-stride", type=int, default=2)
+	ap.add_argument("--viz-stride", type=int, default=2,
+					help="ignored; kept so old command lines still parse")
 	args = ap.parse_args()
 
 	if args.gain_amp != 0.0 and args.source != "arm":
@@ -234,9 +238,13 @@ def _main(opened: list) -> int:
 	results = []
 	stopped = None
 	if args.source == "dataset":
+		pending = []
 		for episode in episodes:
 			ep, goals, space = prepare(episode)
 			results.append(record_from_dataset(rec, ep, goals, episode, space))
+			# Row t is the state before action t, as in the main file.
+			pending.append((results[-1][0], {"gripper": ep["states"][:, GRIPPER],
+											 "gripper_goal": ep["actions"][:, GRIPPER]}))
 	else:
 		from lerobot.robots.utils import make_robot_from_config
 		robot = make_robot_from_config(cfg)
@@ -253,14 +261,20 @@ def _main(opened: list) -> int:
 					stopped = str(e)
 					break
 				flush(run_dir, results, meta, producer)
+				if not args.dry_run:
+					# The gripper reading is not taken per step here; only the command is known.
+					write_companion(run_dir, results[-1][0], {"gripper_goal": goals[:, GRIPPER]})
 		finally:
 			robot.disconnect()
 	print(f"{len(results)} episode(s) -> {flush(run_dir, results, meta, producer)}")
+	if args.source == "dataset":
+		for name, fields in pending:
+			write_companion(run_dir, name, fields)
 	if stopped:
 		print(f"STOPPED: {stopped}; {len(episodes) - len(results)} episode(s) not recorded")
 		run.update(stopped=stopped)
 	if not args.no_viz:
-		write_viz(run_dir, args.viz_stride)
+		write_viz(run_dir)
 	return 1 if stopped else 0
 
 

@@ -85,7 +85,7 @@ franka:
   joint_accel_safety_factor: 0.75
   # FR3 joint ranges (franka_description robots/fr3/joint_limits.yaml). These are
   # the FR3's, not the Panda's -- joint 6 differs by half a radian. Read only by
-  # viz/plot_dataset_coverage.py to show how much of the range a dataset
+  # python -m viz coverage to show how much of the range a dataset
   # covers; nothing in the control path bounds q against them.
   joint_position_min_rad: [-2.7437, -1.7837, -2.9007, -3.0421, -2.8065, 0.5445, -3.0159]
   joint_position_max_rad: [2.7437, 1.7837, 2.9007, -0.1518, 2.8065, 4.5169, 3.0159]

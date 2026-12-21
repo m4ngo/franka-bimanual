@@ -8,7 +8,7 @@
 layout: groups `traj_libero_*` (the policy acting in the LIBERO scene) and
 `traj_lifted_*` (the same action sequence replayed from `lifted_init_qpos` in
 a bare env), a normalised 7-dim OSC delta as `action`, a `skeleton` dataset,
-and none of the frame attrs. `plot_dataset_coverage.py` reads that as is, but
+and none of the frame attrs. `python -m viz coverage` reads that as is, but
 `merge_episodes.py` validates against the schema and refuses it. This writes
 the same trajectories in the layout everything else reads, so a task rollout
 can be merged with a real recording:

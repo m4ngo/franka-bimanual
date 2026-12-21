@@ -72,6 +72,6 @@ Plain functions with known inputs and hand-worked answers (no robot, no sim):
 
 - `rollouts_tests/test_force_log.py`: `force_stats`, `note`, `force_attrs`.
 - `rollouts_tests/test_sail_schedule.py`: `ScheduledPlan` row times, `pose`, `velocity`, `index_at`, `entry`.
-- `viz_tests/test_sysid_plot_common.py`: trajectory errors, world-frame offset, comparison HTML.
+- `viz_tests/test_sysid_errors.py`: trajectory errors, world-frame offset, aggregate HTML.
 - `sysid_tests/test_leading_trim.py`: `leading_trim`, `steps_over_qvel_limit`.
 - `policy_tests/test_policy_common.py`: `canonical_rotvec`, `pos_rotvec_gripper`, `parse_image_size`.

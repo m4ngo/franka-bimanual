@@ -18,8 +18,8 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from rollouts.residual import env_wrapper
-from viz.residual_viz import EpisodeRecorder, rig_frames, save_episode_html, save_rollout_html, save_policy_pcd_npz
-from viz.residual_viz import _propagate_pose_traj
+from viz.recorder import EpisodeRecorder, propagate_pose_traj
+from viz.cmd_pcd import save_policy_pcd_npz
 from rollouts.residual.env_wrapper import (
     ee_pose_to_world,
     to_sim_world_points,
@@ -324,7 +324,7 @@ def _run_episode(
         fps: target control frequency; each step sleeps for the remainder of 1/fps.
         task: task description string included in every recorded frame.
         recorder: optional EpisodeRecorder; when provided, per-step state is
-            appended so save_episode_html can be called after the episode.
+            appended so the clouds can be saved after the episode.
         infer_lead: how many steps ahead of a chunk's first execution the
             inference for it is started, on a worker thread. 1 disables the
             overlap (inference blocks the loop, the old behaviour).
@@ -438,7 +438,7 @@ def _run_episode(
                         Rotation.from_quat(step[3:7]).as_rotvec() for step in base_chunk[:_RESIDUAL_HORIZON]
                     ], dtype=np.float32)
                     base_traj = np.vstack([ee3, ee3 + np.cumsum(base_deltas, axis=0)])
-                    base_traj_pose = _propagate_pose_traj(ee_pose_xyzw, base_deltas, base_rotvecs)
+                    base_traj_pose = propagate_pose_traj(ee_pose_xyzw, base_deltas, base_rotvecs)
                     if residual is not None and len(res_chunk) > 0:
                         K_res = min(len(res_chunk), _RESIDUAL_HORIZON)
                         # Same headroom clip as the execution path so plots show
@@ -452,7 +452,7 @@ def _run_episode(
                             base_rotvecs[:K_res] / _ROT_SCALE + res_chunk[:K_res, 5:8], -1.0, 1.0
                         ).astype(np.float32) * _ROT_SCALE
                         total_traj = np.vstack([ee3, ee3 + np.cumsum(total_deltas, axis=0)])
-                        total_traj_pose = _propagate_pose_traj(ee_pose_xyzw, total_deltas, total_rotvecs)
+                        total_traj_pose = propagate_pose_traj(ee_pose_xyzw, total_deltas, total_rotvecs)
                     else:
                         total_traj = base_traj.copy()
                         total_traj_pose = base_traj_pose.copy()
@@ -624,19 +624,13 @@ def _save_viz(
     fps: float,
     rig_profile: str,
 ) -> None:
-    """Dispatch to save_rollout_html (base only) or save_episode_html (residual)."""
-    frames = rig_frames(rig_profile)
-    if residual is None:
-        save_rollout_html(recorder, path, title=f"base policy — {title}",
-                          frame_stride=frame_stride, fps=fps, **frames)
-    else:
-        save_episode_html(recorder, path, title=f"residual — {title}",
-                          frame_stride=frame_stride, fps=fps, **frames)
+    """Free-run writer: no run folder, so no episodes.hdf5 for `python -m viz episode`;
+    only the policy-input clouds are written."""
     if recorder.policy_pcd_events:
         pcd_path = (path[:-len(".html")] if path.endswith(".html") else path) + "_policy_pcd.npz"
         centered = residual is not None and residual.center_on_eef
         save_policy_pcd_npz(recorder.policy_pcd_events, pcd_path, center_on_eef=centered, fps=fps)
-        print(f"saved policy-input clouds to {pcd_path} (plot with plot_policy_pcd.py)")
+        print(f"saved policy-input clouds to {pcd_path} (plot with `python -m viz pcd`)")
 
 
 def _record_reach_target(recorder: "EpisodeRecorder | None", base_policy) -> None:
@@ -664,7 +658,7 @@ def main() -> None:
     )
     parser.add_argument("--save-videos", action="store_true",
                         help="Write one time-aligned mp4 per camera into --viz-dir "
-                             "(frame index == control step; see stitch_videos.py)")
+                             "(frame index == control step; see `python -m viz stitch`)")
     parser.add_argument("--video-cams", nargs="+", default=None,
                         help="Camera obs keys to record (default: all connected cameras)")
     add_dump_obs_arg(parser)
