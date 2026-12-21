@@ -307,7 +307,7 @@ nothing here builds the simulator, so it is not applied. It adds:
   shook the arm. The paper describes its hardware executor instead (Sec. 4.4
   "Action scheduling"; App. D.1, a 100 Hz spline-interpolated schedule tracked
   in pose and velocity; App. J, Table J.5, kp 300 / kv 34.6), and that is what
-  runs on the arm: [ROLLOUT.md](ROLLOUT.md), "How each method runs".
+  runs on the arm: [ROLLOUT.md](../rollouts/baselines/ROLLOUT.md), "How each method runs".
 - **The precision labels mostly say "slow" on `filter-10-6-bowl-plate`.** AWE
   needed 68 waypoints per demonstration there against 19 on `9-16-libero-90-9`
   (more rotation and vertical travel), so DBSCAN's 2.5 cm `eps` clusters 92% of

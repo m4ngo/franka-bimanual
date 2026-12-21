@@ -1224,7 +1224,7 @@ def add_dump_obs_arg(p, extra_help: str = "") -> None:
     gets one timestamped subfolder per invocation."""
     p.add_argument("--dump-obs-dir", nargs="?", const="", default=None, metavar="DIR",
                    help="dump every residual_obs bundle (+ residual output) to npz, for the "
-                        "Tier 1/2 checks in STUDENT_INPUT_PARITY.md. Bare: into obs_dump/ "
+                        "Tier 1/2 checks in rollouts/residual/STUDENT_INPUT_PARITY.md. Bare: into obs_dump/ "
                         "inside the run folder; with DIR: under DIR, one timestamped "
                         "subfolder per invocation." + extra_help)
 

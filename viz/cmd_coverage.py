@@ -1,7 +1,7 @@
 """Coverage figure for one episode HDF5 file: where the end-effector went, how
 it was oriented, and how each joint moved over time.
 
-Every episode in the file (EPISODE_HDF5.md) is drawn together, so the union is
+Every episode in the file (docs/EPISODE_HDF5.md) is drawn together, so the union is
 the dataset's coverage -- what a plant fit or a policy trained on it has
 actually seen. One colour per episode across every panel; clicking an episode
 in the legend hides it everywhere.
@@ -301,7 +301,7 @@ def print_summary(path: Path, episodes: list[dict], lo: np.ndarray, hi: np.ndarr
 # ---------------------------------------------------------------------- main
 
 def add_arguments(ap) -> None:
-    ap.add_argument("dataset", help="episode HDF5 file (EPISODE_HDF5.md layout, or the sysid collect layout)")
+    ap.add_argument("dataset", help="episode HDF5 file (docs/EPISODE_HDF5.md layout, or the sysid collect layout)")
     ap.add_argument("--output", default=None,
                     help="HTML to write (default: <dataset>_coverage.html beside the file)")
 

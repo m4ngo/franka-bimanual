@@ -108,7 +108,7 @@ def _sign_continuous(q: np.ndarray, first: np.ndarray | None = None) -> np.ndarr
 
 
 class SimTrace:
-    """One episode's per-step record, in the episode HDF5 layout (EPISODE_HDF5.md).
+    """One episode's per-step record, in the episode HDF5 layout (docs/EPISODE_HDF5.md).
 
     Row t is the state AFTER step t (`obs_timing = post_period`); the start is in
     `init_qpos` / `ee_pos0` / `ee_quat0` / `qvel0`. Positions are in the sim's base

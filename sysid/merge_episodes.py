@@ -19,7 +19,7 @@ Episodes keep their names unless renamed; `--prefix` applies to the file listed
 just before it, `--rename old=new` to one episode, and `--validate` suffixes the
 named episodes `_validate` and every other one `_train` (the split the fit's
 val_regex reads). Names must end up unique. The output is validated before it is
-written and lands in the layout everything reads (EPISODE_HDF5.md).
+written and lands in the layout everything reads (docs/EPISODE_HDF5.md).
 """
 
 import argparse

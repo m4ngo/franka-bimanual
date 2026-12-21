@@ -1,6 +1,6 @@
 """Episode files of a run: the main layout, the companion file, and how they join.
 
-Main files (`episodes.hdf5`, `sim_replay.hdf5`) follow EPISODE_HDF5.md and are read
+Main files (`episodes.hdf5`, `sim_replay.hdf5`) follow docs/EPISODE_HDF5.md and are read
 through multi-fast's `utils.sysid.episode_hdf5`; nothing new goes in them. Fields the
 page needs that the main layout does not allow live in `episodes_extra.hdf5`:
 
