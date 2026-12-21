@@ -4,7 +4,7 @@
     python sysid/lerobot_to_hdf5.py ~/franka_data/sysid-8-28
     python sysid/lerobot_to_hdf5.py sysid-8-28 --episodes 0,1,2 --dry-run
 
-Writes one multi-episode episode file (EPISODE_HDF5.md; `action_format =
+Writes one multi-episode episode file (docs/EPISODE_HDF5.md; `action_format =
 absolute_pose_quat`, base frame), which is what
 `sysid/multi-fast/scripts/sysid/fit_sim_controller.py` loads through `fit.real_dir`.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert a multi-fast task-rollout file into an episode file (EPISODE_HDF5.md).
+"""Convert a multi-fast task-rollout file into an episode file (docs/EPISODE_HDF5.md).
 
     python sysid/collect_to_episodes.py sysid/multi-fast/logs/sysid_task/<run>/data.hdf5 <out.hdf5>
     python sysid/collect_to_episodes.py <run>/data.hdf5 <out.hdf5> --kind lifted

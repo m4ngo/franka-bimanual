@@ -241,7 +241,7 @@ dataset episode with the oscillation added to its own gain columns,
 `gain_action` under variable impedance, and `python -m viz episode` writes
 the same `by_gain` into `errors.json`. A policy episode that recorded moving
 gains needs no `--gain-amp`; `sysid/lerobot_to_hdf5.py` also carries them per
-step. Every file in this chain is an episode HDF5 (`EPISODE_HDF5.md`).
+step. Every file in this chain is an episode HDF5 (`docs/EPISODE_HDF5.md`).
 
 `--all` in place of `--episode` records every episode of the dataset into one
 `episodes.hdf5` (rewritten after each episode, so a fault keeps what is done).

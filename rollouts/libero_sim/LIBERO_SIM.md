@@ -18,7 +18,7 @@ demos re-recorded there ([The environment](#the-environment)), or
 directories.
 
 **To train and evaluate all four on libero_10, libero_goal and libero_spatial,
-follow [NEW_DIFFUSION_POLICY_ARCH.md](../../NEW_DIFFUSION_POLICY_ARCH.md).** It is
+follow [TRAIN_AND_EVAL_SIM.md](../../docs/TRAIN_AND_EVAL_SIM.md).** It is
 the copy-paste runbook, from converting the demos to the report's charts, on the
 stock plant. This file explains how each step works.
 
@@ -637,7 +637,7 @@ bash policy/tillicum/sync.sh lerobot HuskyMango/10-6-bowl-plate   # the recordin
    The three `sync.sh` lines are what `bash policy/tillicum/send_datasets.sh
    <user> ~/franka_data/training/real/<ts>-prep/task_10-6-bowl-plate` runs in one go,
    and `fetch_policies.sh <user> <repo_id>` is step 6's fetch. The whole loop, up
-   to the real evaluation and its report, is [TRAIN_AND_EVAL.md](../../TRAIN_AND_EVAL.md).
+   to the real evaluation and its report, is [TRAIN_AND_EVAL.md](../../docs/TRAIN_AND_EVAL.md).
 
 2. On Tillicum, on a compute node, pull the images:
 

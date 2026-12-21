@@ -3,7 +3,7 @@
 Shared by `rollouts/real_reach_rollout.py`, `rollouts/real_trajectory_rollout.py`
 and `tests/rollouts_tests/check_real_reach_offline.py`, so every producer emits the same
 episode and the sim replay and the figure consume one layout: the episode HDF5
-described in EPISODE_HDF5.md (sysid/multi-fast/utils/sysid/episode_hdf5.py).
+described in docs/EPISODE_HDF5.md (sysid/multi-fast/utils/sysid/episode_hdf5.py).
 
 Everything is recorded in the arm's BASE frame, O_T_EE convention, xyzw
 quaternions -- the frame the goals were produced in. The figure maps base to

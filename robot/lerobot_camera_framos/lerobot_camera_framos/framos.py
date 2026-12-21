@@ -314,7 +314,7 @@ class FramosCamera(Camera):
     ) -> np.ndarray:
         """Project depth to world space, optionally crop to a world-axis-aligned
         BOX of half-extent `radius_m` around `center` (matching the sim collect
-        crop; see STUDENT_INPUT_PARITY.md F8), filter out isolated/lone points
+        crop; see rollouts/residual/STUDENT_INPUT_PARITY.md F8), filter out isolated/lone points
         (points without enough nearby neighbors — a spatial density filter
         analogous to blob detection, see `_filter_lone_points`), then randomly
         subsample to `num_points`. Cropping/filtering/downsampling all happen

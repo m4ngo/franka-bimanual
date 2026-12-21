@@ -12,7 +12,7 @@ two stages). RealReach owns the curve, the cursor, success and the wire.
 Each episode can run the base alone, the residual on it, or both in succession
 on the same curve (`policy`). Everything lands in one
 <data root>/rollouts/<rig>/<timestamp>-reach_residual/ (a manifest.json beside):
-episodes.hdf5 (base frame, EPISODE_HDF5.md; one group per episode and variant),
+episodes.hdf5 (base frame, docs/EPISODE_HDF5.md; one group per episode and variant),
 episodes_extra.hdf5 (gripper and the base and total chunk forecasts, written
 after each episode), and one episode page per episode and variant from
 `viz.render_run_pages`.

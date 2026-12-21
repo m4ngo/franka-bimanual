@@ -85,7 +85,7 @@ class Entry:
 
 REGISTRY = [
     Entry("repo", "check_layout.py"),
-    Entry("repo", "check_doc_refs.py", SUBMODULE),
+    Entry("repo", "check_doc_refs.py"),
     Entry("repo", "check_setup_workstation.py"),
     Entry("config", "test_config.py", mod("yaml", "numpy", "scipy")),
     Entry("control", "test_osc_stack.py", SUBMODULE + ROBOT_PKG, timeout=1200),

@@ -75,3 +75,55 @@ Plain functions with known inputs and hand-worked answers (no robot, no sim):
 - `viz_tests/test_sysid_errors.py`: trajectory errors, world-frame offset, aggregate HTML.
 - `sysid_tests/test_leading_trim.py`: `leading_trim`, `steps_over_qvel_limit`.
 - `policy_tests/test_policy_common.py`: `canonical_rotvec`, `pos_rotvec_gripper`, `parse_image_size`.
+
+## Control tests
+
+`control_tests/` run against robosuite's **actual** `OperationalSpaceController` class: mujoco and
+pylibfranka are stubbed, while the real controller and the real `_ArmSession._compute_tau` run. They
+need the `sysid/multi-fast` submodule's robosuite source, and anything importing
+`lerobot_robot_bimanual_franka` needs `lerobot` and `rpyc`. Each runs alone too:
+
+    python tests/control_tests/test_osc_stack.py          # send_action -> goal -> tau vs robosuite
+    python tests/control_tests/test_spacemouse_action.py  # stick deflection -> tau vs the sim policy
+    python tests/control_tests/test_grippers.py           # WSG MOVE coalescing + fault recovery (loopback fake)
+
+Run them after touching `osc_torque_controller.py`, `bimanual_franka.py`, `pylibfranka_control.py`,
+`safety.py`, `wsg.py` or the SpaceMouse. They cover the gain remap, the delta envelope, the
+goal-orientation hold rule, both `uncouple_pos_ori` settings, the nullspace reference, the torque
+clamp and rate limiter, and that every hardware-bridging knob is a no-op at its default.
+
+Coverage worth knowing about:
+
+- **Per axis**, both signs and several magnitudes: translation matches to about 1e-14, rotation to
+  about 1e-8 (robosuite's `quat2mat` rounds through float32).
+- **Trajectories over all 3^6 = 729 combinations** of translation and rotation axis signs, with the
+  arm state evolving between steps. Single-step tests cannot catch a `goal_ori` divergence, because
+  the disagreement only compounds once it is carried across steps.
+- **Device axis to base axis** for the SpaceMouse, asserted rather than assumed:
+  `x -> lin Y-, y -> lin X+, z -> lin Z+, roll -> ang X+, pitch -> ang Y+, yaw -> ang Z-`.
+
+What not to "fix":
+
+- `test_torque_limits_are_the_only_thing_that_rescales_tau` is a **structural** test, not a numerical
+  one. It reads `ControlLoop.run`'s source and rejects any second scaling of tau, any `guard` or
+  `brake` shaped name, and any `set_tuning` parameter beyond `friction_kc`; inside the law it allows
+  only the two counted `_cap_norm` calls on the wrench. It is written that way because a
+  reintroduced velocity guard passes every numerical test in the file; it only fires outside their
+  range. If it fails, a limit layer came back. Remove that, not the assertion.
+- **A tuning knob must be pinned in the parity harness, or it silently disables the suite.**
+  `make_robot` builds the robot from `SingleArmFrankaConfig`, so any field it does not override is
+  inherited from the rig and fed to *both* sides of the comparison, and the test then asserts that
+  the rig agrees with itself. This happened: `ee_rotation_fudge=0.35` turned 8 tests red with the
+  control stack untouched. `_SIM_PARITY_KNOBS` lists what is pinned, and
+  `test_every_hardware_knob_is_pinned` fails on any config field not classified as pinned,
+  session-side or inert, including one newly added to a robot config. Read it that way when it
+  starts failing after a merge.
+- `lambda_rcond` is pinned at 0.0 in `check_osc_parity.py` and in `test_osc_stack.py`'s
+  `make_session`, because robosuite has no conditioning term and a nonzero default would report as
+  a controller regression on every case.
+- `orientation_error` is robosuite's sin-based `0.5*sum(rc_i x rd_i)`, so a t-radian error reports
+  `sin(t)`: a 4% shortfall at the 0.5 rad envelope bound. A test pins it. Do not turn it into a true
+  axis-angle error, or the controller stops matching the policies' training dynamics.
+- `ActionSafetyScreen` is bypassed in the parity tests (robosuite has no equivalent) and tested
+  separately. If a parity test starts failing on a downward-z action, suspect the worktable floor
+  before the controller.

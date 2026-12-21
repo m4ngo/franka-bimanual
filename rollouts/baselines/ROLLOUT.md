@@ -226,13 +226,13 @@ child publishes it with every state
 free slot of the state block
 ([pylibfranka_shm.py:106](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py#L106)). The server appends
 it to the state bundle, and the workstation unpacks it
-([`_unpack`](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py#L53)) and exposes it per arm as
-[`BimanualFranka.last_ee_wrench`](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py#L602).
+([`_unpack`](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py#L56)) and exposes it per arm as
+[`BimanualFranka.last_ee_wrench`](../../robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py#L623).
 
 **When it is sampled.** Once per goal sent, right after `send_action`, from the
 latest state read: for SAIL and B-Spline that is the observation thread's, which
 their goals are sent on as their anchor, so the value repeats between camera
-frames ([`Dispatcher.send`](rollout_common.py#L458)), and `_run_episode` for
+frames ([`Dispatcher.send`](rollout_common.py#L467)), and `_run_episode` for
 `run_residual.py` ([run_residual.py:745](../residual/run_residual.py#L745))
 and `run_residual_openpi.py`. The reach scripts (`real_reach_rollout.py` and
 `run_residual.py` with a FAST `.zip`) read it in `RealReach.step`
@@ -244,7 +244,7 @@ put it in `info["ee_force"]` like the sim env does.
 | run | per step | per episode |
 |---|---|---|
 | SAIL, B-Spline, `run_residual.py` (best.pt) | `force_profiles.npz` in the run directory: `ee_force_003`, `ee_torque_003` and `time_003` (seconds since the episode started) for episode 3 | `ee_force_n` in `episodes.jsonl`; the run's average in the manifest's `summary.ee_force_n` |
-| reach (`real_reach_rollout.py`, FAST `.zip`) | `ee_force` and `ee_torque` datasets in `episodes.hdf5` ([EPISODE_HDF5.md](../../EPISODE_HDF5.md)) | attrs `ee_force_mean_n`, `_median_n`, `_p95_n`, `_max_n` |
+| reach (`real_reach_rollout.py`, FAST `.zip`) | `ee_force` and `ee_torque` datasets in `episodes.hdf5` ([docs/EPISODE_HDF5.md](../../docs/EPISODE_HDF5.md)) | attrs `ee_force_mean_n`, `_median_n`, `_p95_n`, `_max_n` |
 | `run_residual_openpi.py` | `force_profiles.npz` in `--viz-dir`, else `<output-dir>_force_profiles.npz` beside the dataset | printed only |
 
 Each episode's end-of-episode line prints `|F| mean/p95/max`, and
@@ -352,10 +352,10 @@ now is the paper's ([`ScheduledPlan`](sail_schedule.py#L50)):
   1/fast_hz or 1/slow_hz as the precision window says;
 - the plan in hand keeps running while the next is inferred, and the next takes
   over when it lands, at the row due then; the old plan's later rows are
-  dropped ([`install`](sail_rollout.py#L173));
+  dropped ([`install`](sail_rollout.py#L168));
 - the next request goes out `execute_n_actions` (8) rows after a plan took over,
   by row H - `inf_delay` (12) at the latest, and earlier when the measured
-  inference time would run the plan dry ([`request`](sail_rollout.py#L156));
+  inference time would run the plan dry ([`request`](sail_rollout.py#L151));
 - EAG conditions the next inference on the current plan's rows from the
   observation's time on, and drops guidance when the arm, at that observation,
   is more than `pos_teb` / `ori_teb` from where the plan wanted it -- upstream's
@@ -570,7 +570,7 @@ touching `rollout_common.py`, either bridge's `rollout.py`, `schedule.py` or
 
 ## First run on hardware
 
-Operator on the e-stop. Preflight per `RIGHT_ARM_RIG_HANDOFF.md` (want
+Operator on the e-stop. Preflight per [docs/TROUBLESHOOTING.md](../../docs/TROUBLESHOOTING.md) (want
 `RobotMode.Idle []`) and `policy/check_policy_server.py` against the server,
 then walk up:
 
