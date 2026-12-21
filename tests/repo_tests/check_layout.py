@@ -110,12 +110,6 @@ ALLOWED_TOKEN_PARTS = (
 )
 # Check 6: single lines allowed to name an old location, as (file, text found on the line).
 OLD_NAMES_LINE_OK = (
-    # The README tells the user to delete the empty folders git leaves behind after the move.
-    ("README.md", "remove the old empty `multi-fast/` and `baselines/` folders"),
-    # Tree drawings in CLAUDE.md list a folder under its new parent: `config/` > `home_poses/`,
-    # `policy/` > `pipelines/`, `rollouts/` > `baselines/`.
-    ("CLAUDE.md", "├── policy/  "),
-    ("CLAUDE.md", "├── rollouts/  "),
     # runs/ names the config files it hashes relative to config/ (`home_poses/*.json`).
     ("runs/provenance.py", "`home_poses/*.json`"),
     ("tests/runs_tests/_runs_check_core.py", '"home_poses/a.json"'),
@@ -136,7 +130,7 @@ OLD_NAMES_LINE_OK = (
     # locations in this repo.
     ("policy/tillicum/sync.sh", "scripts/cluster/"),
     ("policy/tillicum/sync.sh", "$DEST/multi-fast/"),
-    ("NEW_DIFFUSION_POLICY_ARCH.md", "scripts/cluster/"),
+    ("docs/TRAIN_AND_EVAL_SIM.md", "scripts/cluster/"),
     ("policy/sail_bridge/train.py", "(scripts/train.py:235)"),
 )
 # Whole files allowed to name old locations.
