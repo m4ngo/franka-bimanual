@@ -144,7 +144,7 @@ composes in, as `env_wrapper.chunk_to_relative` does on the arm, and refuses a
 server, frame size or environment that is not the one the base was trained for
 ([`_load_lerobot_dp_policy`](../../sysid/multi-fast/utils/base_policy_utils.py#L1155)). The
 previous frame travels in the observation as `<key>_prev`
-([`_with_prev`](../../sysid/multi-fast/utils/envs/wrappers.py#L556)): FAST draws the base
+([`_with_prev`](../../sysid/multi-fast/utils/envs/wrappers.py#L557)): FAST draws the base
 twice per state, so a history kept by the base would queue one frame twice. The
 replay buffer leaves those keys out
 ([FAST's buffer](../../sysid/multi-fast/stable-baselines3/stable_baselines3/fast/fast.py#L375)).
