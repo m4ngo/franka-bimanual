@@ -73,9 +73,9 @@ Two things to look at in training:
 
 - The gripper residual now has real effect, so exploration noise can open or close the hand. If early
   training drops objects, lower `residual_mag` before anything else.
-- The real hand opens to `gripper.franka_hand.open_width_mm` (40 mm), and the arm now reports that
-  measured width. Sim opens to 80 mm. An open hand therefore reads `robot0_gripper_qpos` of about
-  0.02 on the arm and 0.04 in sim. The patches do not change this.
+- The real hand opens to 40 mm and sim to 80 mm. The arm reports open as fully open
+  (`robot0_gripper_qpos` 0.04), as sim does, so a held object reads twice as wide as the same object
+  in sim: 25 mm gives 0.025 on the arm and 0.0125 in sim. The patches do not change this.
 
 ## What was tested
 

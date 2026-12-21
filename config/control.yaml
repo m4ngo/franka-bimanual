@@ -441,9 +441,8 @@ gripper:
     release_pull_back_mm: 10.0
     close_join_timeout_s: 1.0
   franka_hand:
-    true_max_mm: 80.0          # the width {arm}_gripper = 1.0 stands for
-    # What "open" commands. Narrower than true_max_mm, so an open hand reports
-    # open_width_mm / true_max_mm, not 1.0, when the width is measured.
+    # What "open" commands, and the width {arm}_gripper = 1.0 stands for. The hand can
+    # reach 80 mm; an open hand reads 1.0 because both use this one number.
     open_width_mm: 40.0
     move_speed_m_s: 0.5        # the hand's top speed; libfranka raises above it
     grasp_force_n: 10.0
@@ -459,7 +458,7 @@ gripper:
     rpyc_timeout_s: 30.0
     estimate:
       start_delay_s: 0.6
-      speed_mm_s: 110.0
+      speed_mm_s: 55.0         # open_width_mm in 0.73 s, the timing old recordings hold
 
 noise:
   # Gaussian goal noise, std dev per axis per step, for runs that turn it on

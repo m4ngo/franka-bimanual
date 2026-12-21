@@ -30,8 +30,7 @@ POSITION_SOURCES = ("measured", "estimated")
 
 
 class FrankaGripper:
-    GRIPPER_TRUE_MAX_MM = _HAND["true_max_mm"]
-    _OPEN_MM = _HAND["open_width_mm"]
+    GRIPPER_TRUE_MAX_MM = _HAND["open_width_mm"]  # open, and what 1.0 stands for
     _MOVE_SPEED_M_S = _HAND["move_speed_m_s"]
     _DEFAULT_FORCE = _HAND["grasp_force_n"]
     _MIN_COMMAND_INTERVAL_S = _HAND["min_command_interval_s"]
@@ -109,7 +108,7 @@ class FrankaGripper:
         return self._hand_call(hand, "grasp", width_m, 1.0, force_n, 1.0, 1.0)
 
     def _hand_open(self, hand, speed_m_s: float) -> bool:
-        return self._hand_call(hand, "move", self._OPEN_MM / 1e3, min(speed_m_s, self._MOVE_SPEED_M_S))
+        return self._hand_call(hand, "move", self.GRIPPER_TRUE_MAX_MM / 1e3, min(speed_m_s, self._MOVE_SPEED_M_S))
 
     # ---------------------------------------------------------- measured width
 
@@ -184,7 +183,7 @@ class FrankaGripper:
         if self.position_source == "estimated":
             return abs(self.position - target_mm) <= tol_mm
         if target_mm > self.GRIPPER_TRUE_MAX_MM / 2:
-            return self.position >= self._OPEN_MM - tol_mm
+            return self.position >= self.GRIPPER_TRUE_MAX_MM - tol_mm
         with self._lock:
             return not self._is_open and not self._running
 

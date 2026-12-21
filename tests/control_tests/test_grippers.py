@@ -389,6 +389,7 @@ def test_measured_width_follows_the_fingers():
     try:
         assert h.g.home() and _wait(lambda: abs(h.g.position - 40.0) < 0.5), h.g.position
         assert h.g.at(MAX), "an open hand does not count as open"
+        assert MAX == 40.0, "an open hand must read 1.0"
 
         (h.dir / "object").write_text("0.025")
         h.command(0.0)
@@ -439,7 +440,7 @@ def test_the_estimate_is_only_reported_when_asked_for():
     h = _LocalHand(position_source="estimated")
     try:
         h.g.home()
-        assert h.g.position == MAX and h.g.at(MAX), "the old estimate calls an open hand 80 mm"
+        assert h.g.position == MAX and h.g.at(MAX), "the estimate does not call an open hand open"
         assert _wait(lambda: abs(h.g._measured[0] - 40.0) < 0.5)
         (h.dir / "object").write_text("0.025")
         h.command(0.0)

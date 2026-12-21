@@ -412,7 +412,7 @@ def main() -> None:
                     help="run the hand from its own NUC process with a width sampler, to time the finger motion")
     ap.add_argument("--speed", type=float, default=FrankaGripper._MOVE_SPEED_M_S, help="m/s (default: FrankaGripper's)")
     ap.add_argument("--force", type=float, default=FrankaGripper._DEFAULT_FORCE, help="grasp force in N (default: FrankaGripper's)")
-    ap.add_argument("--open-mm", type=float, default=FrankaGripper._OPEN_MM, help="width 'o' opens to (default: FrankaGripper's)")
+    ap.add_argument("--open-mm", type=float, default=FrankaGripper.GRIPPER_TRUE_MAX_MM, help="width 'o' opens to (default: FrankaGripper's)")
     ap.add_argument("--cycles", type=int, default=3, help="--bench open/close cycles")
     ap.add_argument("--gap-s", type=float, default=0.1, help="--bench delay from the close to the open sent behind it")
     ap.add_argument("--server-ip", help="override arms.yaml server_ip")
