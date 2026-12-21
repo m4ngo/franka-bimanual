@@ -487,10 +487,14 @@ class Dispatcher:
         self._prev_send = t_send
         self._log_window()
 
-    def _dispatched_goal(self, action: dict) -> tuple[np.ndarray, np.ndarray]:
+    def _dispatched_goal(self, action: dict) -> tuple[np.ndarray, np.ndarray] | None:
+        """For the episode file only: None, never an error in the send loop, for an action
+        that carries no pose."""
         goal = None if self.dry_run else getattr(self.controller, "_last_osc_goal", {}).get(ARM_KEY)
         if goal is not None:
             return np.array(goal[0], dtype=np.float64), np.array(goal[1], dtype=np.float64)
+        if any(k not in action for k in EE_ACTION_KEYS[:7]):
+            return None
         vals = np.array([action[k] for k in EE_ACTION_KEYS[:7]], dtype=np.float64)
         return vals[:3], vals[3:]
 

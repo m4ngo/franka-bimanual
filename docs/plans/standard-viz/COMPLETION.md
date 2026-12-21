@@ -84,3 +84,11 @@ Verifier attempt 1 reported two gaps (REMEDIATION-1.md): `test_episode_files.py`
 ## Remediation 2
 
 Verifier attempt 2 (commit 80dbd5a) confirmed Remediation 1 and found two cosmetic S1 gaps (REMEDIATION-2.md): orientation panel title differs between the two mockups, and the 3D view header was missing. Fixed in `viz/page_figure.py` (title by overlay; header annotations). Evidence: `test_episode_page.py` PASS after the change. This fix was not independently re-verified (the verifier model timed out repeatedly; see the lead message).
+
+## After the sub-lead: merge with main, and the checks that could not run before
+
+The lead merged origin/main (PR #8, multi-fast pin `bf60e0f`) and ran the previously skipped checks in a scratch venv with lerobot 0.5.1, torch (CPU), rpyc, zmq and hydra, and the multi-fast, robosuite, FAST, SAIL and B-Spline sources checked out:
+
+- `check_real_reach_offline.py`, `check_reach_compare_offline.py`, `check_residual_executor_offline.py`: pass.
+- `check_baseline_rollout_offline.py`: failed with `KeyError: 'r_x'` (`Dispatcher._dispatched_goal` raised in the send loop for an action without a pose; main passes). Fixed: it returns None. 116/116 pass.
+- `check_libero_sim_rollout.py`: still not run; it needs the LIBERO interpreter and data.
