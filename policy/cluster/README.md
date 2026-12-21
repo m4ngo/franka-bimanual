@@ -19,8 +19,9 @@ The SAIL, B-Spline and ZAP jobs on Tillicum are a different path:
 | `train_diffusion_multigpu.sh` | Same, for the diffusion policy |
 | `train_act_4gpu.slurm` | The `sbatch` file; runs `train_multigpu.sh` inside the image with `apptainer exec` |
 
-All four scripts take the same arguments: dataset repo id, policy repo id, batch size,
-steps, resume (`true` or `false`).
+The three `.sh` scripts take the same arguments: dataset repo id, policy repo id, batch size,
+steps, resume (`true` or `false`). The `.slurm` file takes none: its values are set inside it
+(see Before submitting).
 
 ## Build and push
 
