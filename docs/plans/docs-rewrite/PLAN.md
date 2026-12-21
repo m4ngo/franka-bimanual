@@ -242,7 +242,7 @@ Clean: no blocking or major finding upheld.
 |---|-----------|--------------------|------|-----------|------------|--------|
 | T1 | Link check covers every doc; run_all line; remove panda_control | tests/repo_tests/check_doc_refs.py, tests/run_all.py entry, tests/README.md check lines, panda_control | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker | check exit codes, scratch-copy bad-link test, git submodule status | done |
 | T2 | Move the notes, fix all references, write REACH.md and policy/cluster/README.md `tricky` | the nine notes, references in code/comments/docs, LIBERO_SIM/ROLLOUT/SAIL links, rollouts/REACH.md, policy/cluster/README.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-2 | Spec validation 1-2,7-8, link script | done |
-| T3 | CLAUDE.md, TROUBLESHOOTING, robot/README, destination docs, coverage.md `tricky` | CLAUDE.md, docs/TROUBLESHOOTING.md, robot/README.md, OSC_TORQUE_STACK.md, config/README.md, docs/ENTRYPOINTS.md, tests/README.md, runs/README.md, coverage.md, RIGHT_ARM_RIG_HANDOFF.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-3 | line counts, link script, coverage spot checks | in_progress |
+| T3 | CLAUDE.md, TROUBLESHOOTING, robot/README, destination docs, coverage.md `tricky` | CLAUDE.md, docs/TROUBLESHOOTING.md, robot/README.md, OSC_TORQUE_STACK.md, config/README.md, docs/ENTRYPOINTS.md, tests/README.md, runs/README.md, coverage.md, RIGHT_ARM_RIG_HANDOFF.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-3 | line counts, link script, coverage spot checks | done |
 | T4 | README.md rewrite; policy/README.md merge | README.md, policy/README.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-4 | line count, password check, link script | done |
 
 ## Log
@@ -269,3 +269,5 @@ Clean: no blocking or major finding upheld.
 - 2026-12-20 — Choice: T4, README: dropped ping prerequisites, single-arm hardware list, home-pose JSON note, 'gripper issues' line (config and TROUBLESHOOTING cover them)
 - 2026-12-20 — Choice: T4, README: kept NUC addresses next to config links
 - 2026-12-20 — Choice: T4, policy/README.md: rollout commands left in place, train_pipeline detail merged, ACT wording dropped
+- 2026-12-20 — T3 accepted (band: self, tricky; I read CLAUDE.md in full, TROUBLESHOOTING in full, coverage head; figures cross-checked against control.yaml and OSC_TORQUE_STACK.md).
+- 2026-12-20 — Choice: T3, figures for cross_coupling_compensation taken from control.yaml comments (301 poses, 0.88 median, 0.18 worst) and OSC_TORQUE_STACK.md; worker's own Choices are in reports/T3.md. I re-keyed check_layout.py exceptions myself (dropped README and two CLAUDE.md tree lines, NEW_DIFFUSION -> docs/TRAIN_AND_EVAL_SIM.md) and turned the policy/README.md yaml link into plain code text.
