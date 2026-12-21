@@ -171,7 +171,7 @@ def standard_panels(d: dict, s: dict | None, T: int) -> list[Panel]:
         panels.append(Panel("position", "EE position: real vs sim" if s is not None
                             else "EE position vs goal", _panel_position))
         if len(d["ee_quat"]) == T and len(d["commanded_quat"]) == T:
-            panels.append(Panel("orientation", "EE orientation error vs goal", _panel_orientation))
+            panels.append(Panel("orientation", "EE orientation vs goal", _panel_orientation))
     if len(d["gripper"]) == T and T or len(d["gripper_goal"]) == T and T:
         panels.append(Panel("gripper", "Gripper", _panel_gripper))
     kp, kd = d["kp"], d["kd"]
