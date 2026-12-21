@@ -2,7 +2,7 @@
 
 Every script that moves the real arm, runs the sim, or compares the two, grouped
 by what you want to do. Workstation venv (`~/franka_ws/.venv`) unless the row says
-`sysid/multi-fast/.venv`. File formats are in `EPISODE_HDF5.md`.
+`sysid/multi-fast/.venv`. File formats are in [EPISODE_HDF5.md](EPISODE_HDF5.md).
 
 ## replay vs rerun, in one paragraph
 
@@ -74,7 +74,7 @@ re-renders on its own.
 ## Rolling a baseline out in LIBERO (`sysid/multi-fast/.venv` + the policy's venv)
 
 The sim half of the SAIL / B-Spline comparison, described in full in
-[rollouts/libero_sim/LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md). The env is **stock**
+[rollouts/libero_sim/LIBERO_SIM.md](../rollouts/libero_sim/LIBERO_SIM.md). The env is **stock**
 robosuite -- no plant, controller or gripper overrides -- because that is the
 model `regenerate_libero_dataset.py` recorded the demonstrations under.
 
@@ -85,13 +85,13 @@ model `regenerate_libero_dataset.py` recorded the demonstrations under.
 | `policy/tillicum/submit_libero_train.sh <suite> --tasks "3 4" --steps N --apply` | on Tillicum: the same trainings as a Slurm array, one GPU each, all at once, in the image `policy/tillicum/Dockerfile` builds | the same layout under `/gpfs/scrubbed/$USER/franka_home/franka_data/`, synced back by rsync |
 | `rollouts/libero_sim/libero_rollout.sh --backend sail\|bspline --start-server --ckpt <C> --task <i>` | one task: policy server in its own venv, LIBERO env in multi-fast's, absolute pose targets inverted to OSC deltas. SAIL runs its own OSC gains (`baselines.sail.sim_osc`); `--osc-kp` and `--osc-damping-ratio` override them | a run dir under `~/franka_data/rollouts/<suite>/`, with each episode's wrist force in `force_profiles.npz` |
 | `rollouts/libero_sim/libero_rollout.sh --backend pi05 --task <i>` | multi-fast's base policy (pi0.5) on the same env, init states and clock; loads in-process, no server | a run dir filed as `pi05` |
-| `sysid/multi-fast/scripts/distill/eval.sh libero_90_target libero.task_id=<i> plant=... student.log_dir=~/checkpoints student.id=<id>` | a ZAP student (`~/checkpoints/<id>`) on its pi0.5 base, on the sysid plant; see [A ZAP student from multi-fast](rollouts/libero_sim/LIBERO_SIM.md#a-zap-student-from-multi-fast) | success rate on stdout; with `save_video=True`, mp4s and point-cloud HTML under `~/checkpoints/<id>/<suite>_<i>/` |
+| `sysid/multi-fast/scripts/distill/eval.sh libero_90_target libero.task_id=<i> plant=... student.log_dir=~/checkpoints student.id=<id>` | a ZAP student (`~/checkpoints/<id>`) on its pi0.5 base, on the sysid plant; see [A ZAP student from multi-fast](../rollouts/libero_sim/LIBERO_SIM.md#a-zap-student-from-multi-fast) | success rate on stdout; with `save_video=True`, mp4s and point-cloud HTML under `~/checkpoints/<id>/<suite>_<i>/` |
 | `rollouts/libero_sim/evaluate.py <prep dir> --tasks-file ...` | that rollout for every task and all three backends; tags them all with one sweep id and prints the pooled table at the end. `--save-video` for an mp4 per episode (~145 KB), `--extra --speed-up-times N` to sweep B-Spline's speed | the same run dirs, each carrying `run.sweep` |
 | `python -m viz summary --sweep <id>\|latest` | one sweep's rollouts wherever they landed, plus a pooled row per backend | the comparison table |
 | `python -m viz summary --sweep <id> [<id> ...]` | an HTML summary sheet per task, with a section per sweep (the same content: stat tiles, outcome per task, every episode, episode length, run parameters including the OSC gains and step limit, and for runs that recorded it the wrist force per task, peak force and every force profile overlaid) plus a methods table comparing the sweeps | `<root>/eval/<dataset>/<ts>-summary/` |
 | `python -m viz summary --runs <run-dir> [<run-dir> ...] --out-dir <dir>` | the same sheet for real-arm run directories, one row per run (`--labels` names them) | the summary sheet under `<dir>` |
 | `python -m viz stitch --runs <base-run> <residual-run> -o <dir>` | episode N of each run stacked, cameras side by side, with a wall-clock timer and race bar per run; H.264 | `<dir>/episode_NNN.mp4`, `<dir>/all_episodes.mp4` |
-| `python -m viz package <repo_id>` | the real comparison for one task: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP, their sheets, `python -m viz summary` table, per-episode 3D pages and labelled clips (TRAIN_AND_EVAL.md) | `~/franka_data/eval/<dataset>/<ts>-real_eval/` and its `.zip` |
+| `python -m viz package <repo_id>` | the real comparison for one task: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP, their sheets, `python -m viz summary` table, per-episode 3D pages and labelled clips ([TRAIN_AND_EVAL.md](TRAIN_AND_EVAL.md)) | `~/franka_data/eval/<dataset>/<ts>-real_eval/` and its `.zip` |
 | `python -m viz collect <out-dir> <id> [<id> ...]` | those sheets, each sweep's `python -m viz summary` table, and every rollout video, in one handover folder, videos split by outcome | `<out-dir>/*.png`, `<sweep>.summary.txt`, `videos/<sweep>/<task>/{success,timeout}/`, `index.json` |
 | `tests/rollouts_tests/check_libero_sim_rollout.py --task <T> [--targets reached] [--osc-kp ...]` | replays a demo's own recorded targets through the executor; `--targets reached` replays SAIL's targets on SAIL's schedule instead, to measure a controller | pass/fail per demo, the delta-vs-recorded error, and the share of control steps at a torque limit |
 

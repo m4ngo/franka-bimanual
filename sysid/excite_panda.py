@@ -561,7 +561,7 @@ def _pose_action(recorded: dict) -> np.ndarray:
 
 def save_dual_hdf5(episodes: list[tuple[str, dict, dict]], path: Path,
                    space: str) -> None:
-    """Write one multi-episode file in the episode layout (EPISODE_HDF5.md).
+    """Write one multi-episode file in the episode layout (docs/EPISODE_HDF5.md).
 
     `space` selects which array lands in `action`; every other field is the same
     recorded data in both files.

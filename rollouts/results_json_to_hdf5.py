@@ -6,7 +6,7 @@ episodes.hdf5 + sim_replay.hdf5, the layout everything now reads.
   python rollouts/results_json_to_hdf5.py <data root>/rollouts/*/*-real_traj_* --remove-json
 
 The JSON files are left in place unless --remove-json is given, and it only
-removes them after the written files validate. See EPISODE_HDF5.md.
+removes them after the written files validate. See docs/EPISODE_HDF5.md.
 
 results.json stored the measured trace in WORLD frame; the episode files are
 base frame, so this is the one place `robot_base_in_world` is inverted -- the

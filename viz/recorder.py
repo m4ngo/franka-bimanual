@@ -338,7 +338,7 @@ def save_episode_files(run_dir, episode, root_attrs: dict | None = None,
     curve = episode[3] if len(episode) > 3 else None
     problems = episode_hdf5.validate_episode(name, arrays, attrs, curve, legacy_ok=False)
     if problems:
-        raise ValueError("episode does not conform to EPISODE_HDF5.md:\n  " + "\n  ".join(problems))
+        raise ValueError("episode does not conform to docs/EPISODE_HDF5.md:\n  " + "\n  ".join(problems))
     run_dir = Path(run_dir)
     written = [str(episode_hdf5.upsert_episodes(
         run_dir / episode_hdf5.REAL_FILE, [episode], root_attrs=root_attrs, producer=producer))]

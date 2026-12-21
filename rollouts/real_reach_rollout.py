@@ -10,7 +10,7 @@ code path against a fake arm.
 
 Traces land in <data root>/rollouts/<rig>/<timestamp>-real_reach/ (never in the repo,
 with a manifest.json beside them), as
-episodes.hdf5 (base frame, see EPISODE_HDF5.md; run metadata in its root attrs)
+episodes.hdf5 (base frame, see docs/EPISODE_HDF5.md; run metadata in its root attrs)
 plus one episode_<name>.html page per episode (viz.render_run_pages;
 `python -m viz episode <run>` re-renders it) and episodes_extra.hdf5 (gripper command).
 """

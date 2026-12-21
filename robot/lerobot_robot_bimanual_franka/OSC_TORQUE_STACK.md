@@ -39,7 +39,7 @@ The robot wrapper exposes three action modes through `BimanualFranka`:
 
 Every action also carries `kp` and `kd` gain channels. Those are not direct gains; they are exponentiated into the sim-parity gain range before being sent to the NUC.
 
-The robot-side entry point is [BimanualFranka.send_action](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py). It does four things in order:
+The robot-side entry point is [BimanualFranka.send_action](lerobot_robot_bimanual_franka/bimanual_franka.py). It does four things in order:
 
 1. Reuses the cached kinematic snapshot from `get_observation()` when it is still fresh.
 2. Converts the action gains into OSC gain vectors with `resolve_gains()` or joint impedance scalars.
@@ -107,7 +107,7 @@ The workstation and the NUC do not share a process. They communicate in two step
 1. `RobotDriver` opens an RPyC connection to the server and asks it to start the control process for a given robot IP.
 2. The server and the control loop exchange goals and state through a single shared-memory block.
 
-The client-side wrapper is [franka_process.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py).
+The client-side wrapper is [franka_process.py](lerobot_robot_bimanual_franka/franka_process.py).
 
 ### Why the split exists
 
@@ -115,7 +115,7 @@ The torque loop cannot live in the same Python process as the RPyC server. Proto
 
 ### Shared-memory layout
 
-The layout is defined in [pylibfranka_shm.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_shm.py).
+The layout is defined in [pylibfranka_shm.py](lerobot_robot_bimanual_franka/pylibfranka_shm.py).
 
 - The goal block is written by the server and read by the control loop.
 - The state block is written by the control loop and read by the server.
@@ -156,7 +156,7 @@ That reconstruction is important because the Jacobian is not sent over the wire.
 
 ## NUC-Side Server
 
-The server is [pylibfranka_server.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py). It runs on the NUC and owns only the shared-memory channel and the control process lifecycle.
+The server is [pylibfranka_server.py](lerobot_robot_bimanual_franka/pylibfranka_server.py). It runs on the NUC and owns only the shared-memory channel and the control process lifecycle.
 
 Each robot IP gets one `_ArmSession`. That session:
 
@@ -169,7 +169,7 @@ The server also keeps the `SlaveService` base class, because the gripper client 
 
 ## Realtime Control Loop
 
-The control loop is [pylibfranka_control.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py).
+The control loop is [pylibfranka_control.py](lerobot_robot_bimanual_franka/pylibfranka_control.py).
 
 This is the code that actually talks to libfranka. It runs the realtime `readOnce()` / `writeOnce()` cycle and computes torques from the latest goal and state.
 
@@ -214,7 +214,7 @@ At each tick the loop does:
 
 ## OSC Torque Computation
 
-The OSC implementation lives in [osc_torque_controller.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py).
+The OSC implementation lives in [osc_torque_controller.py](lerobot_robot_bimanual_franka/osc_torque_controller.py).
 
 It is a torque-domain port of robosuite’s `OperationalSpaceController` in `impedance_mode="variable"`.
 
@@ -247,20 +247,20 @@ Those are combined into a desired force and a desired torque.
 
 Two details matter here:
 
-The wrench is always the **coupled** `lambda_full @ [force, torque]`, i.e. osc.py's `uncouple_pos_ori=False`. It is baked into `OSCTorqueController` -- no flag, no config key, no constructor argument -- and `test_coupled_wrench_is_baked_in_and_matches_robosuite` asserts it stays that way.
+How the wrench is formed is set by the `uncouple_pos_ori` flag (`torque.osc.uncouple_pos_ori` in `config/control.yaml`, read as `DEFAULT_UNCOUPLE_POS_ORI`; it is also sent to the NUC with each goal). It is `true` in config today. The two settings:
 
-osc_pose.json sets `True`, which applies `lambda_pos`/`lambda_ori` to the two halves separately: it sizes the translation force as if rotation were free and scales the moment by the ~0.002 kg m^2 wrist inertia, which left joint 4 at 0.25x breakaway on +X and put orientation commands under breakaway friction. The coupled form is the exact operational-space solution: response is the commanded acceleration, cross-coupling is zero, and X went from 43-71% to ~100% of command, pose-independently.
+- `false` is osc.py exactly: the wrench is `lambda_full @ [force, torque]`, where `lambda_full` inverts the 6x6 operational-space inertia. The realised acceleration is the commanded one on every axis, with no cross terms. The cost is that the 6x6 can be near singular. Measured values for this are in the comments of `torque.osc.uncouple_pos_ori` and `torque.osc.cross_coupling_compensation` in `control.yaml`; they include 4974 Nm demanded at a near-singular pose and joint speed at 4.7x the datasheet limit.
+- `true` forms the two halves separately: `[lambda_pos @ force, lambda_ori @ torque]`, each from a 3x3 inverse. Nothing 6x6 is inverted. The cross terms are not cancelled, so a pure rotation leaks linear acceleration into the flange (up to 60.8 m/s^2 over the 301 poses measured), and a pure rotation walks the flange off its position.
 
-Two modifications come with it, both baked in and both inseparable from the choice:
+`torque.osc.cross_coupling_compensation` (off in `control.yaml` today) is read only when uncoupling is `true`. It adds the term `-coupling @ (lambda_ori @ desired_torque)` to the force before `lambda_pos` is applied, which cancels the rotation-to-translation leak exactly, because `lambda_pos` is the inverse of the position block. It is one-sided on purpose: cancelling both directions is the 6x6 inverse. Its price is rotation speed, since the compensating force has a moment about the EE: realised angular acceleration is `(I - B^T Lp B Lo) t`, with a median of 0.88 of the command and a worst case of 0.18 over the measured envelope. It is a deviation from sim, not a step toward it: osc.py under `uncouple_pos_ori: true` has the same leak. Leave it off when scoring against a sim reference or running a sim-trained policy.
 
-1. **`lambda_full` is damped** by `LAMBDA_DLS_MU` (0.025). The coupled form inverts a 6x6 whose condition number runs 6.4e3 at the home pose and 1.2e7 as joint 4 extends; undamped, a full 5 cm delta at that reach commanded 156 Nm against an 87 Nm clamp, and a saturated clamp is maximum-force motion, which the robot reports as `cartesian_reflex`. At 0.025 the same pose asks 22.5 Nm and the home pose moves 18.6 -> 18.4 Nm.
-2. **The orientation->force block is dropped** (`lambda_full[:3, 3:]`). That block is the force which cancels the linear acceleration a pure moment implies -- correct only if the moment is actually delivered. Under breakaway friction the wrist stalls while the proximal joints deliver the compensating force in full, so what survives is a standing push: 9.1 N for a 0.05 rad residual at the home pose, 5.7x the force a 1 mm position error makes. Nothing opposes it, because EE_DELTA rebuilds `goal_pos` from the measured pose every step and no position error ever accumulates, so the arm settles into a ~5.7 cm/s drift at rest.
+`torque.osc.lambda_rcond` (0.005 in `control.yaml`) zeroes small singular values when `lambda_full` is inverted. It only matters with `uncouple_pos_ori: false`. Ticks where it dropped a direction are counted in `RobotDriver.lambda_trunc_ticks`. The parity harness pins it at 0.0, which is robosuite's behaviour.
 
-Both are asserted behaviourally in `tests/control_tests/test_osc_stack.py` (`test_dls_bounds_lambda_full_near_a_singularity`, `test_pure_orientation_error_produces_no_translational_wrench`) rather than by transcription, and the parity harnesses apply the same two modifications to their robosuite reference so a *third* divergence still fails them.
+The flag and both modifications are exercised in `tests/control_tests/test_osc_stack.py` (`test_uncouple_flag_matches_robosuite_both_ways`, `test_cross_coupling_compensation_cancels_the_rotation_to_translation_leak`, `test_cross_coupling_compensation_is_one_sided_by_construction`, `test_lambda_conditioning_bounds_the_near_singular_torque`, `test_uncoupling_is_plumbed_to_the_control_loop`).
+
+The wrench is then capped by norm (`torque.limits.ee_force_max_n` and `ee_moment_max_nm`, counted in `wrench_cap_ticks`) before `J^T`. The parity harness pins the caps at infinity.
 
 Watch `clamp_trips` in the NUC health log: it is the signal that a gain is out of range for the pose.
-
-The final task wrench is then projected back to joint torques with `J^T`.
 
 ### Gravity and coriolis
 
@@ -276,7 +276,7 @@ An optional Coulomb friction feedforward term is added only in OSC mode. It is m
 
 ## Joint Impedance Path
 
-`JOINT_POS` and homing do not use OSC. They use [JointImpedanceController](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py).
+`JOINT_POS` and homing do not use OSC. They use [JointImpedanceController](lerobot_robot_bimanual_franka/osc_torque_controller.py).
 
 There are two subcases:
 
@@ -346,19 +346,19 @@ Same as above, except the action already carries the absolute pose instead of a 
 
 The most relevant sanity checks are:
 
-- [tests/control_tests/check_osc_parity.py](tests/control_tests/check_osc_parity.py) for numeric parity against robosuite’s controller.
-- [tests/control_tests/check_osc_e2e.py](tests/control_tests/check_osc_e2e.py) for the end-to-end goal-to-torque path.
-- [operate/check_osc_axes.py](operate/check_osc_axes.py) for per-axis physical response.
+- [tests/control_tests/check_osc_parity.py](../../tests/control_tests/check_osc_parity.py) for numeric parity against robosuite’s controller.
+- [tests/control_tests/check_osc_e2e.py](../../tests/control_tests/check_osc_e2e.py) for the end-to-end goal-to-torque path.
+- [operate/check_osc_axes.py](../../operate/check_osc_axes.py) for per-axis physical response.
 
 ## Reading Order
 
 If you want to inspect the stack in source order, start here:
 
-1. [bimanual_franka.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py)
-2. [safety.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/safety.py)
-3. [franka_process.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/franka_process.py)
-4. [pylibfranka_server.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_server.py)
-5. [pylibfranka_control.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/pylibfranka_control.py)
-6. [osc_torque_controller.py](robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/osc_torque_controller.py)
+1. [bimanual_franka.py](lerobot_robot_bimanual_franka/bimanual_franka.py)
+2. [safety.py](lerobot_robot_bimanual_franka/safety.py)
+3. [franka_process.py](lerobot_robot_bimanual_franka/franka_process.py)
+4. [pylibfranka_server.py](lerobot_robot_bimanual_franka/pylibfranka_server.py)
+5. [pylibfranka_control.py](lerobot_robot_bimanual_franka/pylibfranka_control.py)
+6. [osc_torque_controller.py](lerobot_robot_bimanual_franka/osc_torque_controller.py)
 
 That order follows the actual command path from policy code to torques.

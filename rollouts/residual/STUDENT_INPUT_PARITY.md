@@ -6,11 +6,12 @@ sim2real failures larger than dynamics error alone can explain; the goal is to
 rule out input-contract bugs (frame leaks, channel misordering, unit errors)
 systematically rather than one at a time.
 
-Sim-side citations refer to the multi-fast snapshot vendored in this workspace
-(`sysid/multi-fast/`), which is BEHIND the plan-of-record repo — re-verify line
-numbers there before acting on them. Real-side citations are this repo
-(branch `sysid-tracking`, 2026-07-19). The proprio orientation-frame fix
-(`--raw-proprio`, 45.03° / 6.9 mm sim-convention correction) is already in.
+Sim-side citations refer to the multi-fast submodule (`sysid/multi-fast/`) as it
+was on 2026-07-19. They were not re-checked when this note moved (the submodule is
+not downloaded in every checkout): re-verify them there before acting on them.
+Real-side citations name files and functions in this repo and carry no line
+numbers, which drift. The proprio orientation-frame fix (`--raw-proprio` in
+`rollouts/residual/run_reach.py`, 45.03° / 6.9 mm sim-convention correction) is in.
 
 ---
 
@@ -26,7 +27,7 @@ token = `[base_action_step(7), waypoint_xyz(3), proprio(17)]` — note proprio
 Sim concat order = `proprio_keys` order (`cfg/distill/train.yaml:69`,
 `utils/distill/dataset.py:421`). `policy.py:165` asserts slots 0:3 are eef_pos.
 
-| slot | sim (training) | real (`run_residual.py:235-244`) | parity |
+| slot | sim (training) | real (`run_reach.py`, `_infer_chunk`) | parity |
 |---|---|---|---|
 | 0:3 | `robot0_eef_pos` — EE-site pos, sim WORLD frame, raw meters | fk pos + sim-convention correction, world frame via calibration (`proprio_frame="world"`) | frame ORIGIN unverified — see finding F5 |
 | 3:7 | `robot0_eef_quat` — xyzw, world frame | fk quat + 45° hand-body correction, world-rotated | fixed by `--raw-proprio` commit; verify numerically (Tier 3) |
@@ -43,7 +44,7 @@ No normalization or noise is applied to proprio in the student pipeline
 |---|---|---|
 | source | rendered MuJoCo depth, cams `[agentview ×3 perturbed views, robot0_eye_in_hand]`, one view sampled per training step | 2 FRAMOS D415e scene cams (no wrist depth) |
 | frame | camera → world via stored extrinsics (`dataset.py:251`) | world via chessboard calibration |
-| crop | axis-aligned BOX, half_extent 0.4 m around eef (`pointcloud.py:275`) | SPHERE, radius 0.4 m around eef (`bimanual_franka.py:302`) — F8 |
+| crop | axis-aligned BOX, half_extent 0.4 m around eef (`pointcloud.py:275`) | world-axis-aligned BOX around eef, half-extent `depth_crop_radius_m` (`framos.get_cropped_point_cloud`, called from `bimanual_franka.py`) — F8 |
 | count | 4096 stored → 2048 random subsample at train (eval ~4096) | 2048, fixed per-camera quota |
 | centering | `center_on_eef: True` (train.yaml) — subtract world eef_pos | from `ckpt["data_kwargs"]`, enforced in `_prepare_pcd` (F6 fixed 2026-07-19) |
 | rgb | dropped (`use_rgb: False`) → xyz only | xyz only |
@@ -71,7 +72,7 @@ drx, dry, drz, grip]` — DAMPING FIRST** (SB3 `fast/utils.py:57-78`,
 
 | step | sim (`StudentPredictor.predict_diffused`) | real |
 |---|---|---|
-| clip | gains ±0.5, residual ±0.2 | same constants (`policy_wrapper.py:203-206`) |
+| clip | gains ±0.5, residual ±0.2 | same constants (`policy_wrapper.py`, `ResidualPolicy.gains_mag` / `residual_bound`, from `residual.gains_mag` / `residual.residual_mag` in `config/policy.yaml`) |
 | combine | `clip(base + residual, −1, 1)` | residual headroom-clipped so executed total == sim's clip (F7 fixed 2026-07-19) |
 | gains | `[damping, kp]` → env exp-maps | `kp = res[0]; kd = res[1]` — **F1: reads damping as kp** |
 
@@ -80,7 +81,7 @@ drx, dry, drz, grip]` — DAMPING FIRST** (SB3 `fast/utils.py:57-78`,
 ## 2. Findings (ranked)
 
 - **F1 — residual gain channels swapped** — FIXED 2026-07-19: robot stiffness
-  was driven by the student's damping output. `run_residual.py` now reads
+  was driven by the student's damping output. `run_reach.py` now reads
   `kp = res[1]` (stiffness), `kd = res[0]` (damping; inert on this stack but
   kept in the right channel for logging/parity). Ordering verified first-hand
   at three sim sites: SB3 `fast/utils.augment_controller_action` prepend,
@@ -144,21 +145,25 @@ drx, dry, drz, grip]` — DAMPING FIRST** (SB3 `fast/utils.py:57-78`,
 
 - **F9 — gripper residual clip mismatch** (found 2026-07-19 while speccing the
   parity scripts): sim eval clips channels 2:9 (pose AND grip) to
-  ±residual_mag (0.2); real clips grip to ±`_RESIDUAL_MAG` (1.0)
-  (`policy_wrapper.py:206` / `env_wrapper.py:18`). Fix: `_RESIDUAL_MAG = 0.2`.
+  ±residual_mag; real clipped grip to ±`_RESIDUAL_MAG`, which was 1.0 then. Now
+  `_RESIDUAL_MAG` in `env_wrapper.py` is read from `residual.residual_mag` in
+  `config/policy.yaml`, and `ResidualPolicy` clips channels 2: (grip included) to
+  `residual_bound`, which is that value, or the checkpoint's `teacher.residual_mag`
+  when it has one. Check the config key matches the checkpoint's sim value.
 
-Status: F1-F7 fixed 2026-07-19 (F5 pending re-dump verification); F8 fixed
-(box crop) + Tier-2 audit shows clouds within training scene-variation
-(real↔train chamfer 0.170 < train↔train baseline 0.200); F9 OPEN (one-line
-fix; Tier-1 found no |grip|>0.2 events in the 2026-07-19 dumps, so currently
-immaterial). Update this list as fixes land.
+Status as of 2026-07-19 (not re-run since): F1-F7 fixed (F5 pending re-dump
+verification); F8 box crop in place, and the Tier-2 audit showed clouds within
+training scene-variation (real↔train chamfer 0.170 < train↔train baseline
+0.200); F9's constant is now config-driven (see above); Tier-1 found no
+|grip|>0.2 events in the 2026-07-19 dumps. Update this list as fixes land.
 
 ---
 
 ## 3. Verification plan
 
 ### Tier 0 — contract fixes + pin
-Fix F1–F4, F6, F7. Add `test_student_input_parity.py` asserting channel
+Fix F1–F4, F6, F7. Add a `test_student_input_parity.py` (not written yet; no such
+file exists) asserting channel
 order/scales/conventions of the real wrapper against constants imported from
 multi-fast (companion to `test_controller_parity.py`), so the contract cannot
 drift silently again.
@@ -197,17 +202,20 @@ Tier 1 harness (validates the fixes) → instrument + Tier 2 → Tier 3.
 
 ## 4. Pointers
 
-- Real: `rollouts/residual/run_residual.py` (obs assembly ~195-320),
+- Real: `rollouts/residual/run_reach.py` (obs assembly in `_infer_chunk`),
+  `rollouts/residual/run_residual.py` (entry point),
   `rollouts/residual/policy_wrapper.py` (`ResidualPolicy`),
   `rollouts/residual/env_wrapper.py` (scales, `current_ee_pose`,
   `chunk_to_relative`, `split_gripper`),
-  `robot/lerobot_robot_bimanual_franka/.../bimanual_franka.py` (point cloud,
-  world calibration `_r_robot_in_world`).
+  `robot/lerobot_robot_bimanual_franka/lerobot_robot_bimanual_franka/bimanual_franka.py`
+  (point cloud, world calibration `_r_robot_in_world`),
+  `robot/lerobot_camera_framos/lerobot_camera_framos/framos.py` (`get_cropped_point_cloud`).
 - Sim: `sysid/multi-fast/utils/distill/{policy,dataset,inference}.py`,
   `sysid/multi-fast/utils/envs/{robomimic,libero,pointcloud}.py`,
   `sysid/multi-fast/cfg/distill/{train,collect,eval}.yaml`.
 - Checkpoint contract: `ckpt["model_init_kwargs"]` (architecture) and
   `ckpt["data_kwargs"]` (preprocessing) — eval must reconstruct preprocessing
   from `data_kwargs`, never hardcode.
-- Related: `CONTROL_STACK.md` (action path), `SIM_VS_REAL_CONTROL.md`
-  (controller gap), `sysid/SYSID.md` (dynamics fitting pipeline).
+- Related: [`sysid/SYSID.md`](../../sysid/SYSID.md) (dynamics fitting pipeline),
+  [`robot/lerobot_robot_bimanual_franka/OSC_TORQUE_STACK.md`](../../robot/lerobot_robot_bimanual_franka/OSC_TORQUE_STACK.md)
+  (action path).

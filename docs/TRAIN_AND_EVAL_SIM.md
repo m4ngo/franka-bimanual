@@ -31,10 +31,10 @@ report's charts use the names above. A *task index* is a task's position in its
 suite in LIBERO's own order, 0-9; everything for task 3 of libero_goal is filed
 under `libero_goal_default/task_3`.
 
-How each step works is in [rollouts/libero_sim/LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md).
+How each step works is in [rollouts/libero_sim/LIBERO_SIM.md](../rollouts/libero_sim/LIBERO_SIM.md).
 An earlier version of this comparison re-recorded the demos on the fitted
 `sysid_2026_09_16` plant first; that route is in LIBERO_SIM.md's
-[The matched comparison](rollouts/libero_sim/LIBERO_SIM.md#the-matched-comparison).
+[The matched comparison](../rollouts/libero_sim/LIBERO_SIM.md#the-matched-comparison).
 
 ## Status (2026-11-03)
 
@@ -144,7 +144,7 @@ Tillicum, /gpfs/scrubbed/<user>/
    exit
    ```
 3. **multi-fast on Tillicum under your own account**, for step 6. Follow
-   [sysid/multi-fast/scripts/cluster/README.md](sysid/multi-fast/scripts/cluster/README.md)
+   [sysid/multi-fast/scripts/cluster/README.md](../sysid/multi-fast/scripts/cluster/README.md)
    steps 2 and 3 (the container and your folders), with two differences.
    `bash policy/tillicum/sync.sh multifast` (on the workstation) replaces its
    `git clone`. And step 4's `sed` goes over every job script:
@@ -483,7 +483,7 @@ wrist sensor; about 5 N at rest is the gripper's own weight.
 | step 1: `... exists; delete it to convert over it` | that task's LeRobot dataset was converted already. Delete `~/.cache/huggingface/lerobot/<suite>_default/task_<i>` or add `--skip lerobot`, then re-run the gripper labels, since `sail.hdf5` was rewritten |
 | step 3: `expected [7 joints, gripper] states, got width 9` | `--ee-state=as-recorded` is missing from the diffusion job |
 | step 3, submit: `no .../franka_src/...` | step 2's `sync.sh code` has not run |
-| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md#training-on-tillicum) |
+| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](../rollouts/libero_sim/LIBERO_SIM.md#training-on-tillicum) |
 | `the policy's demos were recorded in ..., but this rollout runs in ...` | `--plant` names a plant other than the one the policy's demos came from |
 | `no reply from the dp policy server`, or `dp_up` returns without `ready` | the server did not start; read `~/franka_data/dp_server.log` |
 | `dp_server.log`: `Address already in use` | a server from an earlier loop is still up: `kill $DP_PID`, or `ss -ltnp \| grep 5557` for its pid |

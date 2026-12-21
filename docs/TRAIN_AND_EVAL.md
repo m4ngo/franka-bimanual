@@ -1,7 +1,7 @@
 # Record, train, and evaluate: SAIL, B-Spline, and ZAP
 
 Guide to running task evaluation loop. The same loop in sim (LIBERO) is
-[NEW_DIFFUSION_POLICY_ARCH.md](NEW_DIFFUSION_POLICY_ARCH.md).
+[TRAIN_AND_EVAL_SIM.md](TRAIN_AND_EVAL_SIM.md).
 
 ```
 record dataset → filter dataset + convert to baselines → send dataset to 
@@ -101,7 +101,7 @@ again should resume from wherever it stopped.
 
 **First time only.** Pull the two docker images on a Tillicum compute node. Make
 sure to pull again after rebuilding the baselines image, which is needed whenever
-`policy/` changes ([LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe)).
+`policy/` changes ([LIBERO_SIM.md](../rollouts/libero_sim/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe)).
 
 ```bash
 ssh $TUSER@tillicum.hyak.uw.edu
@@ -259,6 +259,6 @@ scp franka@deepblue:/home/franka/franka_data/eval/HuskyMango__filter-<name>/<tim
 | `send_datasets.sh`: `no sail.hdf5 ...` | step 2's convert line has not run |
 | submit: `no .../franka_src/...` | the code is out of date; run `send_datasets.sh` again |
 | `squeue` shows `PD` for hours | read the REASON column: `QOSMaxGRESPerUser` is your GPU cap, so your other jobs have to finish first |
-| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](rollouts/libero_sim/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe) |
+| `progress.sh`: `FAILED: ...` | it prints the log path; the troubleshooting tables are in [LIBERO_SIM.md](../rollouts/libero_sim/LIBERO_SIM.md#a-real-recording-all-three-methods-on-the-shared-recipe) |
 | a SAIL or B-Spline rollout refuses the home pose | `$HOME_POSE` is not where the recording started; set it to the pose you recorded from |
 | `python -m viz package`: `no ... run with at least 20 episodes` | that condition has no finished 20-episode run yet; the report covers the rest |
