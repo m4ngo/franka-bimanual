@@ -240,7 +240,7 @@ Clean: no blocking or major finding upheld.
 
 | # | Objective | Ownership boundary | Lane | Session id | Validation | Status |
 |---|-----------|--------------------|------|-----------|------------|--------|
-| T1 | Link check covers every doc; run_all line; remove panda_control | tests/repo_tests/check_doc_refs.py, tests/run_all.py entry, tests/README.md check lines, panda_control | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker | check exit codes, scratch-copy bad-link test, git submodule status | in_progress |
+| T1 | Link check covers every doc; run_all line; remove panda_control | tests/repo_tests/check_doc_refs.py, tests/run_all.py entry, tests/README.md check lines, panda_control | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker | check exit codes, scratch-copy bad-link test, git submodule status | done |
 | T2 | Move the notes, fix all references, write REACH.md and policy/cluster/README.md `tricky` | the nine notes, references in code/comments/docs, LIBERO_SIM/ROLLOUT/SAIL links, rollouts/REACH.md, policy/cluster/README.md | standard (claude-sonnet-5-5) | wc-b6d9e33b7c76-worker-2 | Spec validation 1-2,7-8, link script | in_progress |
 | T3 | CLAUDE.md, TROUBLESHOOTING, robot/README, destination docs, coverage.md `tricky` | CLAUDE.md, docs/TROUBLESHOOTING.md, robot/README.md, OSC_TORQUE_STACK.md, config/README.md, docs/ENTRYPOINTS.md, tests/README.md, runs/README.md, coverage.md, RIGHT_ARM_RIG_HANDOFF.md | standard (claude-sonnet-5-5) |  | line counts, link script, coverage spot checks | pending |
 | T4 | README.md rewrite; policy/README.md merge | README.md, policy/README.md | standard (claude-sonnet-5-5) |  | line count, password check, link script | pending |
@@ -249,3 +249,10 @@ Clean: no blocking or major finding upheld.
 
 - 2026-12-20: overlap looks after creating this plan and before review: only the package coordinator is active; no overlap.
 - For the done card: passwords stay in git history; `bringup.sh` starts the old controller; right arm base equals the left in `config/world.yaml` and its comments are stale.
+
+- 2026-12-20 — T1 accepted (band: scout): scout read, matches Spec 4/5.
+- 2026-12-20 — Choice: T1, check_doc_refs.py: mailto: links skipped
+- 2026-12-20 — Choice: T1, check_doc_refs.py: unparsable #L fragment is a problem, not a crash
+- 2026-12-20 — Choice: T1, check_doc_refs.py: SKIP lines print only when no problem
+- 2026-12-20 — Choice: T1, check_doc_refs.py: tests/README.md left untouched
+- 2026-12-20 — Choice: T1, worker didn't report its choices fully; I listed 5 more: .gitmodules parsed by regex; 'N references checked' line on every exit; unknown doc argument counts as a problem; git failure message to stdout; _rel returns absolute path outside repo. Scout noted `#L` prefix test would match heading anchors like #Limits (minor; lead to tighten to L\d+ if time).
