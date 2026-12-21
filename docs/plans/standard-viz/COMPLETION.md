@@ -80,3 +80,7 @@ All implementation: standard tier, claude-sonnet-5-5 (T1-T13b). Fix rounds: T9, 
 ## Remediation 1
 
 Verifier attempt 1 reported two gaps (REMEDIATION-1.md): `test_episode_files.py` registered without the submodule need, and the orientation panel title differing from the mockup. Fixed in `tests/run_all.py:108` and `viz/page_figure.py:174`. Evidence: `test_episode_page.py` PASS after the title change; `run_all.py --layer viz` now skips `test_episode_files.py` for the submodule instead of failing. The earlier "PASS" for the submodule-dependent tests was obtained with a partial multi-fast copy on `PYTHONPATH`, not the full checkout.
+
+## Remediation 2
+
+Verifier attempt 2 (commit 80dbd5a) confirmed Remediation 1 and found two cosmetic S1 gaps (REMEDIATION-2.md): orientation panel title differs between the two mockups, and the 3D view header was missing. Fixed in `viz/page_figure.py` (title by overlay; header annotations). Evidence: `test_episode_page.py` PASS after the change. This fix was not independently re-verified (the verifier model timed out repeatedly; see the lead message).
