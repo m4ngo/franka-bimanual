@@ -37,7 +37,7 @@ franka_ws/
 ├── calibration/  camera calibration code and per-camera matrices
 ├── policy/       diffusion recipe, SAIL and B-Spline bridges, training, policy/pipelines/ recipes
 ├── rollouts/     real rollouts: rollouts/baselines/, rollouts/residual/, rollouts/libero_sim/
-├── sysid/        gain and friction identification; sysid/multi-fast is the sim (submodule)
+├── sysid/        gain and friction identification (sysid/SYSID.md); sysid/multi-fast is the sim
 ├── viz/          plots, reports, episode and rollout viewers
 ├── runs/         the dated run folders and their manifests (python -m runs)
 ├── tests/        every no-robot check, one folder per layer; run_all.py runs them
