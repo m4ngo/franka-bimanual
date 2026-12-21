@@ -9,8 +9,8 @@ systematically rather than one at a time.
 Sim-side citations refer to the multi-fast submodule (`sysid/multi-fast/`) as it
 was on 2026-07-19. They were not re-checked when this note moved (the submodule is
 not downloaded in every checkout): re-verify them there before acting on them.
-Real-side citations name files and functions in this repo and carry no line
-numbers, which drift. The proprio orientation-frame fix (`--raw-proprio` in
+Citations name files and functions and carry no line numbers, which drift (the
+old ones no longer pointed at the code they named). The proprio orientation-frame fix (`--raw-proprio` in
 `rollouts/residual/run_reach.py`, 45.03° / 6.9 mm sim-convention correction) is in.
 
 ---
@@ -18,21 +18,21 @@ numbers, which drift. The proprio orientation-frame fix (`--raw-proprio` in
 ## 1. The input contract
 
 `CrossAttentionPolicy.forward(point_cloud, proprio, base_action)`
-(`sysid/multi-fast/utils/distill/policy.py:342`). All float32. Each cross-attention
+(`sysid/multi-fast/utils/distill/policy.py`). All float32. Each cross-attention
 token = `[base_action_step(7), waypoint_xyz(3), proprio(17)]` — note proprio
 (including absolute eef_pos) enters EVERY token raw.
 
 ### 1a. proprio (17,)
 
 Sim concat order = `proprio_keys` order (`cfg/distill/train.yaml:69`,
-`utils/distill/dataset.py:421`). `policy.py:165` asserts slots 0:3 are eef_pos.
+`utils/distill/dataset.py`). `policy.py` asserts slots 0:3 are eef_pos.
 
 | slot | sim (training) | real (`run_reach.py`, `_infer_chunk`) | parity |
 |---|---|---|---|
 | 0:3 | `robot0_eef_pos` — EE-site pos, sim WORLD frame, raw meters | fk pos + sim-convention correction, world frame via calibration (`proprio_frame="world"`) | frame ORIGIN unverified — see finding F5 |
 | 3:7 | `robot0_eef_quat` — xyzw, world frame | fk quat + 45° hand-body correction, world-rotated | fixed by `--raw-proprio` commit; verify numerically (Tier 3) |
 | 7:9 | `robot0_gripper_qpos` — TWO finger joint positions, METERS (≈ ±0.02–0.04) | `split_gripper` = `(g, −g)`, g = r_gripper × 0.04 m (Panda hand on rig; width/80 mm obs) | F3 fixed 2026-07-19 |
-| 9:11 | `controller_state` = `[damping_norm, kp_norm]`, log-normalized, [0,0] at defaults (`utils/envs/robomimic.py:181-187`) | `[prev_kd, prev_kp]` — last-applied normalized gain actions (= sim convention) | F2 fixed 2026-07-19 |
+| 9:11 | `controller_state` = `[damping_norm, kp_norm]`, log-normalized, [0,0] at defaults (`utils/envs/robomimic.py`) | `[prev_kd, prev_kp]` — last-applied normalized gain actions (= sim convention) | F2 fixed 2026-07-19 |
 | 11:17 | `robot0_eef_vel` — MEASURED world-frame twist | `J(q) @ dq` measured twist, rotated to the proprio frame | F4 fixed 2026-07-19 |
 
 No normalization or noise is applied to proprio in the student pipeline
@@ -43,8 +43,8 @@ No normalization or noise is applied to proprio in the student pipeline
 | aspect | sim | real |
 |---|---|---|
 | source | rendered MuJoCo depth, cams `[agentview ×3 perturbed views, robot0_eye_in_hand]`, one view sampled per training step | 2 FRAMOS D415e scene cams (no wrist depth) |
-| frame | camera → world via stored extrinsics (`dataset.py:251`) | world via chessboard calibration |
-| crop | axis-aligned BOX, half_extent 0.4 m around eef (`pointcloud.py:275`) | world-axis-aligned BOX around eef, half-extent `depth_crop_radius_m` (`framos.get_cropped_point_cloud`, called from `bimanual_franka.py`) — F8 |
+| frame | camera → world via stored extrinsics (`dataset.py`) | world via chessboard calibration |
+| crop | axis-aligned BOX, half_extent 0.4 m around eef (`pointcloud.py`) | world-axis-aligned BOX around eef, half-extent `depth_crop_radius_m` (`framos.get_cropped_point_cloud`, called from `bimanual_franka.py`) — F8 |
 | count | 4096 stored → 2048 random subsample at train (eval ~4096) | 2048, fixed per-camera quota |
 | centering | `center_on_eef: True` (train.yaml) — subtract world eef_pos | from `ckpt["data_kwargs"]`, enforced in `_prepare_pcd` (F6 fixed 2026-07-19) |
 | rgb | dropped (`use_rgb: False`) → xyz only | xyz only |
@@ -67,8 +67,8 @@ real base-frame composition — z-yaw absorbed by train augment, tilt is not).
 ### 1d. Output (5 steps × 9) and downstream handling
 
 Per-step order (variable impedance): **`[damping, stiffness, dx, dy, dz,
-drx, dry, drz, grip]` — DAMPING FIRST** (SB3 `fast/utils.py:57-78`,
-`dataset.py:373-395`, `inference.py:246-252`). No tanh/clip inside the model.
+drx, dry, drz, grip]` — DAMPING FIRST** (SB3 `fast/utils.py`,
+`dataset.py`, `inference.py`). No tanh/clip inside the model.
 
 | step | sim (`StudentPredictor.predict_diffused`) | real |
 |---|---|---|
