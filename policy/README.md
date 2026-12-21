@@ -144,23 +144,41 @@ the two baselines here plus `lerobot-train` for the residual pipeline's base
 policy -- from one yaml, so nothing has to be started or found by hand:
 
 ```bash
-cp policy/pipelines/example.yaml policy/pipelines/pickup-bowl.yaml     # dataset, name, epochs, wandb ...
+cp policy/pipelines/libero-90-9.yaml policy/pipelines/pickup-bowl.yaml     # dataset, name, epochs, wandb ...
 python policy/train_pipeline.py start  policy/pipelines/pickup-bowl.yaml
 python policy/train_pipeline.py status                  # newest run; or pass its directory
 python policy/train_pipeline.py summary                 # summary.png: loss curves, paths, links
 python policy/train_pipeline.py retry sail              # a failed stage again; status shows why it failed
-python policy/train_pipeline.py stop
+python policy/train_pipeline.py stop                    # kills the runner and every training it started
 ```
+
+In the yaml set `dataset` (the LeRobot repo id, found under `~/franka_data` or the
+HF cache), `name`, the epochs and steps, and `diffusion.policy_repo_id` (the Hub
+model the base policy is pushed to, or `null` to skip the push). A misspelt key
+is an error, not a silent default. Start from the template
+[pipelines/libero-90-9.yaml](pipelines/libero-90-9.yaml).
 
 `start` converts in the foreground, then launches the trainings detached (they
 outlive the terminal) through a runner that keeps `pipeline.json` and
 `links.md` current and draws `summary.png` when the last one ends. A stage that
-runs out of GPU memory beside the others is re-run on its own once they end;
+runs out of GPU memory beside the others is re-run on its own, once, after they end;
 any other failure is shown by `status` with its error line and relaunched with
 `retry`, which resumes it from its last checkpoint. Each stage is taken from an
 earlier run of the same recording with the same settings -- linked if that run
 finished it, resumed from its last checkpoint if not -- unless `start --retrain
-<stage>` is passed. One run is one directory:
+<stage>` is passed (`all` retrains every stage). What counts as "the same
+training" is `STAGE_IDENTITY` in the script: the `diffusion` settings for the base
+policy, and the `convert` section plus the stage's own settings for SAIL and
+B-Spline. The earlier run must also carry the current
+[diffusion_recipe.py](diffusion_recipe.py) fingerprint. A reused stage shows as
+`reused` in `status`, with a `from` line, and its `<stage>/` and `logs/<stage>.log`
+point at the earlier run. A resumed one shows `resuming`. Resuming is exact for
+the diffusion base policy (lerobot restores step, optimizer and schedule;
+[lerobot_train_recipe.py](training/lerobot_train_recipe.py) restores the live
+weights and EMA, and carries on the earlier wandb run, or runs without wandb if
+that run was deleted) and for B-Spline. SAIL resumes the model, EMA and
+learning-rate schedule; robomimic saves no optimizer state, so AdamW's moments
+restart. One run is one directory:
 
 ```
 ~/franka_data/training/<dataset>/<timestamp>-<name>/
@@ -172,14 +190,31 @@ finished it, resumed from its last checkpoint if not -- unless `start --retrain
   logs/{convert,diffusion,bspline,sail,pipeline}.log
 ```
 
-Every run converts its own copy of the data on purpose: SAIL's labelling passes
-write into the HDF5 in place, so two runs with different `err_threshold`s must
-not share one. `parallel: false` runs the trainings one after another when
-three at once would not fit on the GPU. `start --dry-run` prints the exact
+`status` shows, per stage, the state, pid, elapsed time, progress (`step
+54800/200000 loss 0.012`, `epoch 31/501`, or SAIL's fraction), the newest
+checkpoint, the wandb link and the log path. A failed stage also shows its
+`error` (the last exception line of its log) and the `retry` command for it.
+`summary` writes `summary.png` at any time; the runner writes it itself when the
+last training ends.
+
+`retry <stage> [<run-dir>] [--now]` moves the stage's log to
+`logs/<stage>.attempt<N>.log` and launches it again from the last checkpoint it
+left in the run: diffusion's `checkpoints/last`, B-Spline's
+`checkpoints/latest.ckpt`, SAIL's newest `model_epoch_N.pth` (SAIL's labelling of
+the HDF5 is kept too). While other stages are training it waits for them, since
+the three share the GPU; `--now` launches at once. The runner takes the request
+within a few seconds; if it has exited, a new one starts and takes over once the
+old one is gone.
+
+Every run converts its own copy of the data (about 2.2 GB at 224x224) on
+purpose: SAIL's labelling passes write into the HDF5 in place, so two runs with
+different `err_threshold`s must not share one. `parallel: false` runs the
+trainings one after another. Three at once take about 31 of the GPU's 32 GB at the
+defaults, and the last to reach the GPU can run out of memory. `start --dry-run` prints the exact
 commands and `start --no-train` only converts. `wandb.enable: false` silences
 all three; with it on, SAIL takes the entity from `wandb.entity` or the
-`wandb login` default. Checkpoints are about 1 GB each, so keep the save
-frequencies near the template's.
+`wandb login` default. Checkpoints are about 1 GB each, so keep `save_freq`,
+`checkpoint_every` and `save_every` near the template's.
 
 A step should take well under a second. If SAIL sits at several seconds per
 step with the GPU idle, the data pipeline is the bottleneck: the file was
