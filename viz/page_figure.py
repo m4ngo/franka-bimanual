@@ -171,7 +171,8 @@ def standard_panels(d: dict, s: dict | None, T: int) -> list[Panel]:
         panels.append(Panel("position", "EE position: real vs sim" if s is not None
                             else "EE position vs goal", _panel_position))
         if len(d["ee_quat"]) == T and len(d["commanded_quat"]) == T:
-            panels.append(Panel("orientation", "EE orientation vs goal", _panel_orientation))
+            panels.append(Panel("orientation", "EE orientation error vs goal" if s is not None
+                                else "EE orientation vs goal", _panel_orientation))
     if len(d["gripper"]) == T and T or len(d["gripper_goal"]) == T and T:
         panels.append(Panel("gripper", "Gripper", _panel_gripper))
     kp, kd = d["kp"], d["kd"]
@@ -427,6 +428,14 @@ def build_episode_figure(d: dict, ep: dict, s: dict | None = None, sim: dict | N
         fig.add_annotation(text=text, x=xd[0], y=yd[1], xref="paper", yref="paper",
                            xanchor="left", yanchor="bottom", showarrow=False, yshift=4,
                            font=dict(size=12))
+    scene = fig.get_subplot(1, 1)
+    sx, sy = scene.domain.x, scene.domain.y
+    fig.add_annotation(text="<b>3D view: arm, EE path, goal</b>", x=sx[0], y=sy[1], xref="paper",
+                       yref="paper", xanchor="left", yanchor="bottom", showarrow=False, yshift=4,
+                       font=dict(size=12))
+    fig.add_annotation(text="always", x=sx[1], y=sy[1], xref="paper", yref="paper",
+                       xanchor="right", yanchor="bottom", showarrow=False, yshift=4,
+                       font=dict(size=10, color="#5b6570"))
     video_box = None
     if has_video:
         cw = np.array(COLUMN_WIDTHS) / sum(COLUMN_WIDTHS) * (1 - H_SPACING * 2)
