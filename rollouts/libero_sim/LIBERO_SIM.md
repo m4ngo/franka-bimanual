@@ -959,10 +959,10 @@ Success rate is the fraction where LIBERO's own goal predicate fired.
 Time-to-success is over successes only -- a failure's duration is just the
 timeout.
 
-For an HTML sheet instead of a table -- stat tiles, outcome per task, every episode
-as a dot, episode-length histogram, the run's parameters straight from the
-manifest, OSC gains and step limit included, and the wrist force
-([below](#wrist-force)) -- use `python -m viz summary --sweep`. It takes any number
+For an HTML sheet instead of a table -- bar charts comparing the methods (success rate,
+completion time, successes per minute, peak [wrist force](#wrist-force), how episodes
+ended) with every episode as a dot, outcome per task, and the run's parameters straight
+from the manifest, OSC gains and step limit included -- use `python -m viz summary --sweep`. It takes any number
 of sweep ids and writes one `summary.html` under
 `<data root>/eval/<dataset>/<timestamp>-summary/`, with a section per sweep and, when
 there is more than one, a methods table comparing them (`--no-comparison` leaves it

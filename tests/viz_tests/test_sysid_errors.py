@@ -7,6 +7,7 @@ Run: python tests/viz_tests/test_sysid_errors.py
 
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from viz import sysid_sections as spc
+from viz import theme
 
 T = 12
 
@@ -96,6 +98,9 @@ def test_save_aggregate_html_writes_a_page():
         spc.save_aggregate_html([("x", ref, rec)], str(path), fps=20.0)
         text = path.read_text()
     assert "<html" in text.lower() and "Plotly.newPlot" in text
+    # The reference (sim, dashed) is drawn first in the sim colour, the recording in the real one.
+    dashed = re.search(r'"line":\{[^}]*"dash":"dash"[^}]*\}', text).group(0)
+    assert theme.SIM in dashed and text.index(theme.SIM) < text.index(theme.REAL)
 
 
 def main() -> int:

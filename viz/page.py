@@ -20,28 +20,26 @@ from pathlib import Path
 
 import numpy as np
 
-from viz import episode_files, geometry
+from viz import episode_files, geometry, theme
 from viz import page_data as pd_
 from viz.labels import config_label
 
-CSS = """
-*{box-sizing:border-box}body{margin:0;font:12px/1.35 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1d2125;background:#fff}
-.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px}.muted{color:#5b6570}
-a{color:#1a5fb4;text-decoration:none}
-header{padding:10px 16px 8px;border-bottom:1px solid #c4cbd2}
+CSS = theme.ROOT_CSS + """
+*{box-sizing:border-box}body{margin:0;font:12px/1.35 var(--font);color:var(--ink);background:var(--surface)}
+.mono{font-family:var(--mono);font-size:11px}.muted{color:var(--muted)}
+a{color:var(--link);text-decoration:none}
+header{padding:10px 16px 8px;border-bottom:1px solid var(--line)}
 .top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.title{font-size:18px;font-weight:700}
-.badge{border:1px solid #1d2125;padding:0 6px;font-weight:600}.pill{color:#fff;padding:1px 8px;font-weight:600}
+.badge{border:1px solid var(--ink);padding:0 6px;font-weight:600}.pill{padding:1px 8px;font-weight:600}
 .nav{margin-left:auto}.prov{margin-top:6px;line-height:1.5}
 #sec-figure{position:relative;padding:0 6px}
-#sec-video{position:absolute;border:1px dashed #9aa5b1;background:#fff;padding:4px;overflow:hidden}
-#sec-video video{width:100%;max-height:calc(100% - 20px);background:#2a2f36}
-section.block{margin:10px 16px;border:1px dashed #9aa5b1;padding:6px 10px}
+#sec-video{position:absolute;border:1px dashed var(--axis);background:var(--surface);padding:4px;overflow:hidden}
+#sec-video video{width:100%;max-height:calc(100% - 20px);background:var(--ink)}
+section.block{margin:10px 16px;border:1px dashed var(--axis);padding:6px 10px}
 section.block h2{font-size:13px;margin:0 0 4px}
-.note{margin:10px 16px;padding:8px 10px;background:#f4f6f8;border-left:3px solid #9aa5b1}
+.note{margin:10px 16px;padding:8px 10px;background:var(--panel);border-left:3px solid var(--axis)}
 table.kv td{padding:1px 14px 1px 0}
 """
-OUTCOME_COLORS = {"success": "#1f7a3d", "failure": "#b3261e", "timeout": "#b3261e",
-                  "aborted": "#8a6d00"}
 
 
 # ---------------------------------------------------------------- shared header
@@ -101,11 +99,11 @@ def header_html(run: pd_.Run, name: str, attrs: dict, *, steps: int | None, fps:
     num = pd_.episode_number(name, attrs)
     row = run.jsonl.get(num) if num is not None else None
     label, key = _outcome(attrs, row)
-    color = OUTCOME_COLORS.get(key, "#5b6570")
+    color = theme.OUTCOME.get(key, theme.LINE)
     domain = _domain(run)
     badges = f'<span class="badge">{domain.upper()}</span>'
     if has_sim:
-        badges += ' <span class="badge" style="color:#8e44ad;border-color:#8e44ad">+ SIM REPLAY</span>'
+        badges += ' <span class="badge" style="color:var(--sim);border-color:var(--sim)">+ SIM REPLAY</span>'
     stats = []
     if steps and fps:
         stats.append(f"duration {steps / fps:.1f} s &middot; {steps} steps at {fps:g} Hz")
@@ -136,7 +134,7 @@ def header_html(run: pd_.Run, name: str, attrs: dict, *, steps: int | None, fps:
         prov.append(f' &nbsp;&nbsp; <span class="muted">rig</span> {_esc(env["rig_profile"])}')
     if sim_note:
         prov.append(f'<br><span class="muted">sim replay</span> {_esc(sim_note)}')
-    banner = "".join(f'<div style="color:#b3261e;font-weight:700">{_esc(w)}</div>' for w in warnings)
+    banner = "".join(f'<div style="color:var(--bad);font-weight:700">{_esc(w)}</div>' for w in warnings)
     banner += "".join(f'<div class="muted">{_esc(n)}</div>' for n in notes)
     total = len(others)
     of = f" of {total}" if total > 1 else ""
@@ -144,7 +142,7 @@ def header_html(run: pd_.Run, name: str, attrs: dict, *, steps: int | None, fps:
         '<header id="sec-header"><div class="top">'
         f'<div class="title">{_esc(config_label(m))}</div>{badges}'
         f'<div>task <b>{_esc(_task(m, attrs))}</b></div><div>episode <b>{_esc(name)}</b>{of}</div>'
-        f'<span class="pill" style="background:{color}">{_esc(label)}</span>'
+        f'<span class="pill" style="background:{color};color:{theme.text_on(color)}">{_esc(label)}</span>'
         f'<span class="muted">{" &middot; ".join(stats)}</span>'
         f'<div class="nav">{" &nbsp; ".join(nav)}</div></div>'
         f'<div class="mono prov">{"".join(prov)}</div>{banner}</header>')
@@ -275,11 +273,12 @@ def _reduced_page(run: pd_.Run, name: str, num: int | None, out_dir: Path, other
             rate = float(run.forces["control_freq"]) if "control_freq" in run.forces else 20.0
             t = np.arange(len(f)) / rate
         i = int(np.argmax(f))
-        fig = go.Figure(go.Scatter(x=t, y=f, mode="lines", line=dict(color="firebrick"), name="|F|"))
+        theme.use_plotly()
+        fig = go.Figure(go.Scatter(x=t, y=f, mode="lines", line=dict(color=theme.FORCE), name="|F|"))
         fig.update_layout(height=280, margin=dict(l=40, r=10, t=10, b=40), xaxis_title="s",
                           yaxis_title="N", shapes=[dict(type="line", xref="x", yref="paper",
                                                         x0=0, x1=0, y0=0, y1=1,
-                                                        line=dict(color="red", width=1))])
+                                                        line=dict(color=theme.INK, width=1))])
         post = ("var gd=document.getElementById('force-fig'),v=document.getElementById('video-el');"
                 "if(v){v.addEventListener('timeupdate',function(){Plotly.relayout(gd,"
                 "{'shapes[0].x0':v.currentTime,'shapes[0].x1':v.currentTime});});}")

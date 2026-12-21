@@ -19,6 +19,7 @@ import franka_config as fc
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from viz import theme
 from viz.geometry import franka_fk_chain
 
 # Robot base pose in world (config/world.yaml). Subtracting the translation from a
@@ -529,7 +530,7 @@ def save_errors_json(
 def save_aggregate_html(
     items: list[tuple[str, dict[str, np.ndarray], dict[str, np.ndarray]]],
     path: str,
-    title: str = "Sysid aggregate: sim (orange) vs real (blue)",
+    title: str = "Sysid aggregate: sim (blue) vs real (orange)",
     fps: float = 20.0,
 ) -> None:
     """One static overview across all episodes of a run.
@@ -538,7 +539,7 @@ def save_aggregate_html(
 
     Layout
     ------
-    Left        : 3D overlay of every EE path — sim orange, real blue
+    Left        : 3D overlay of every EE path — sim blue, real orange
                   (Scatter3d has no dash support, so color/opacity carry the coding).
     Right row 1 : start-relative rotation magnitude per episode, sim dashed / real solid.
     Right row 2 : real-vs-sim geodesic rotation error per episode (the drift-curve
@@ -548,6 +549,7 @@ def save_aggregate_html(
     import plotly.graph_objects as go
     from plotly.subplots import make_subplots
 
+    theme.use_plotly()
     fig = make_subplots(
         rows=2, cols=2,
         specs=[
@@ -559,21 +561,19 @@ def save_aggregate_html(
         vertical_spacing=0.1,
         subplot_titles=(None, "start-relative |rotation| (rad)", "rotation error real↔sim (rad)"),
     )
-    palette = ["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00", "#a65628",
-               "#f781bf", "#999999", "#66c2a5", "#fc8d62", "#8da0cb", "#e78ac3",
-               "#a6d854", "#ffd92f", "#e5c494", "#b3b3b3", "#1b9e77", "#d95f02"]
+    palette = theme.series(len(items))
 
     for idx, (name, ref, recorded) in enumerate(items):
         ref_pos = ref["eef_pos"] - resolve_world_frame_offset(ref)
         rep_pos = recorded["eef_pos"]
         fig.add_trace(go.Scatter3d(
             x=ref_pos[:, 0], y=ref_pos[:, 1], z=ref_pos[:, 2],
-            mode="lines", line=dict(color="darkorange", width=3), opacity=0.45,
+            mode="lines", line=dict(color=theme.SIM, width=3), opacity=0.45,
             name=name, legendgroup=name, showlegend=True,
         ), row=1, col=1)
         fig.add_trace(go.Scatter3d(
             x=rep_pos[:, 0], y=rep_pos[:, 1], z=rep_pos[:, 2],
-            mode="lines", line=dict(color="royalblue", width=3), opacity=0.45,
+            mode="lines", line=dict(color=theme.REAL, width=3), opacity=0.45,
             name=name, legendgroup=name, showlegend=False,
         ), row=1, col=1)
 
@@ -585,12 +585,12 @@ def save_aggregate_html(
         m_rep = np.linalg.norm(_relative_rotvec_series(rep_quat), axis=1)
         fig.add_trace(go.Scatter(
             x=np.arange(len(m_ref), dtype=np.float32) / fps, y=m_ref,
-            mode="lines", line=dict(color="darkorange", width=1, dash="dash"),
+            mode="lines", line=dict(color=theme.SIM, width=1, dash="dash"),
             opacity=0.6, name=name, legendgroup=name, showlegend=False,
         ), row=1, col=2)
         fig.add_trace(go.Scatter(
             x=np.arange(len(m_rep), dtype=np.float32) / fps, y=m_rep,
-            mode="lines", line=dict(color="royalblue", width=1.5),
+            mode="lines", line=dict(color=theme.REAL, width=1.5),
             opacity=0.7, name=name, legendgroup=name, showlegend=False,
         ), row=1, col=2)
 
@@ -598,7 +598,7 @@ def save_aggregate_html(
         gap = _geodesic_angles(rep_quat[:T_min], ref_quat[:T_min])
         fig.add_trace(go.Scatter(
             x=np.arange(T_min, dtype=np.float32) / fps, y=gap,
-            mode="lines", line=dict(color=palette[idx % len(palette)], width=1.5),
+            mode="lines", line=dict(color=palette[idx], width=1.5),
             name=name, legendgroup=name, showlegend=False,
         ), row=2, col=2)
 
@@ -768,9 +768,10 @@ def per_gain_html(sweep: dict) -> str | None:
     if not rows:
         return None
     gains = [r["gain"] for r in rows]
+    theme.use_plotly()
     fig = go.Figure([
-        go.Bar(name="before fit", x=gains, y=[100 * r["before_m"] for r in rows], marker_color="#bbbbbb"),
-        go.Bar(name="after fit", x=gains, y=[100 * r["after_m"] for r in rows], marker_color="#7b2d8b")])
+        go.Bar(name="before fit", x=gains, y=[100 * r["before_m"] for r in rows], marker_color=theme.LINE),
+        go.Bar(name="after fit", x=gains, y=[100 * r["after_m"] for r in rows], marker_color=theme.ERROR)])
     fig.update_layout(barmode="group", height=260, margin=dict(l=50, r=10, t=10, b=40),
                       yaxis_title="EE position error (cm)")
     return ('<div class="muted">EE position error (cm) with each gain set to its fitted value, '
@@ -789,6 +790,7 @@ def sweep_scores_html(sweep: dict) -> str | None:
         return None
     xk, lk = knobs[0], (knobs[1] if len(knobs) > 1 else None)
     chosen = _chosen(sweep)
+    theme.use_plotly()
     fig = go.Figure()
     groups: dict = {}
     for c in cands:
@@ -804,7 +806,7 @@ def sweep_scores_html(sweep: dict) -> str | None:
     best = [c for c in cands if _same(c["setting"], chosen)]
     if best:
         fig.add_trace(go.Scatter(x=[best[0]["setting"][xk]], y=[best[0]["score"]], mode="markers",
-                                 name="best", marker=dict(symbol="diamond", size=14, color="#7b2d8b")))
+                                 name="best", marker=dict(symbol="diamond", size=14, color=theme.INK)))
     fig.update_layout(height=300, margin=dict(l=50, r=10, t=10, b=40), xaxis_title=f"{xk} scale",
                       yaxis_title="score (lower is better)")
     return (f'<div class="muted">score (lower is better) against {html.escape(xk)} scale'
@@ -826,7 +828,7 @@ def candidates_html(sweep: dict, top: int = 5) -> str | None:
                 shown.append((i + 1, c))
     rows = []
     for rank, c in shown:
-        hl = ' style="background:#f1e6f4"' if _same(c["setting"], chosen) else ""
+        hl = ' style="background:var(--highlight)"' if _same(c["setting"], chosen) else ""
         label = _setting_text(c["setting"]) + (" (default)" if _same(c["setting"], default) else "")
         err = c.get("mean_err_m")
         rows.append(f"<tr{hl}><td>{rank}</td><td>{html.escape(label)}</td><td>{c['score']:.2f}</td>"

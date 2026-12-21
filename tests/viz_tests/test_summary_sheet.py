@@ -17,7 +17,7 @@ from pathlib import Path
 
 import runs
 from viz import summary as S
-from viz import summary_html
+from viz import summary_charts, summary_html
 from viz.labels import config_label
 
 try:
@@ -166,6 +166,85 @@ def test_sweep_adds_per_task_table_and_osc_columns():
         page = _page(infos, root)
         assert "Sweep sw1: outcome per task" in page and "KS9 turn on the stove" in page
         assert ">300<" in page and ">0.5<" in page and "5 cm" in page
+
+
+def _episodes(d: Path, rows) -> None:
+    """(verdict, seconds, peak N) per episode, as the rollouts write episodes.jsonl."""
+    (d / "episodes.jsonl").write_text("".join(json.dumps(
+        {"success": v == "success", "verdict": v, "wall_time_s": t,
+         "ee_force_n": {"mean": 1.0, "median": 1.0, "p95": 2.0, "max": f}}) + "\n" for v, t, f in rows))
+
+
+def test_charts_draw_every_number_the_runs_recorded():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for i, (speed, rows) in enumerate((
+                (1, [("success", 10.0, 8.0), ("success", 14.0, 9.0), ("timeout", 36.0, 20.0)]),
+                (2, [("success", 6.0, 11.0), ("failure", 5.0, 30.0), ("aborted", 1.0, 4.0)]))):
+            m = _manifest("bspline", "real", speed=speed)
+            del m["summary"]
+            _episodes(_make(root, f"ds/2026120{i + 1}_000000-bspline", m), rows)
+        infos = [S.load_run(p, m) for p, m in runs.iter_runs("rollouts", kind_dir=root)]
+        first, second = (S.Entry(i.label, i.domain, [i]) for i in infos)
+        assert first.success_times == [10.0, 14.0] and first.episode_peaks == [8.0, 9.0, 20.0]
+        assert abs(first.successes_per_min - 2.0) < 1e-9 and abs(second.successes_per_min - 5.0) < 1e-9
+        assert second.outcomes == {"success": 1, "failure": 1, "timeout": 0, "aborted": 1, "other": 0}
+        page = _page(infos, root)
+        for title in ("Success rate", "Completion time", "Successes per minute", "Peak contact force",
+                      "How episodes ended"):
+            assert page.count(f"<h3>{title}</h3>") == 1, title
+        assert page.index("<h3>") < page.index("<table>")
+        assert page.count("<circle") == 3 + 6                 # successes, then every episode's peak
+        assert "5.00 /min" in page and "2 of 3 episodes" in page and "<script" not in page
+
+
+def test_charts_leave_out_what_no_run_recorded_and_pool_sweeps():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for sweep, ok in (("sw1", 10), ("sw2", 0)):
+            for i in range(2):
+                m = _manifest("sail", "sim", speed=1, sweep=sweep, ok=ok, mean=None, peak=None)
+                m["summary"]["ee_force_n"] = None
+                _make(root, f"libero__{i}/2026120{sweep[-1]}_00000{i}-sail", m)
+        infos = [S.load_run(p, m) for p, m in runs.iter_runs("rollouts", kind_dir=root)]
+        page = _page(infos, root)
+        assert "<h3>Success rate</h3>" in page
+        for title in ("Completion time", "Successes per minute", "Peak contact force", "How episodes ended"):
+            assert title not in page, title
+        # The newest sweep is on top; the older one, which the top leaves out, has its own chart.
+        assert page.count("<h3>Success rate</h3>") == 2 and "0 of 40 episodes" in page
+        hidden = summary_html.render("t", infos, root, "test", hide_methods=True)
+        assert hidden.count("<h3>Success rate</h3>") == 2
+
+
+def test_pngs_are_slide_sized_and_linked_from_the_page():
+    try:
+        import matplotlib  # noqa: F401
+    except ImportError:
+        print("SKIP test_pngs_are_slide_sized_and_linked_from_the_page: matplotlib is not installed")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for i, domain in enumerate(("sim", "real")):
+            m = _manifest("bspline", domain, speed=1)
+            m["summary"]["total_episode_time_s"] = 300.0
+            _episodes(_make(root, f"ds/2026120{i + 1}_000000-bspline", m), [("success", 9.0, 8.0)] * 20)
+        infos = [S.load_run(p, m) for p, m in runs.iter_runs("rollouts", kind_dir=root)]
+        made = summary_html.write("Task: t", infos, root, "test")
+        assert [p.name for p in made] == ["summary.html", "summary.png", "summary_success.png", "summary_time.png",
+                                          "summary_throughput.png", "summary_force.png"], made
+        for p in made[1:]:
+            data = p.read_bytes()
+            size = tuple(int.from_bytes(data[k:k + 4], "big") for k in (16, 20))
+            assert data[:4] == b"\x89PNG" and size == (1920, 1080), (p.name, size)
+            assert f'href="{p.name}"' in made[0].read_text()
+
+
+def test_wilson_interval_and_axis_ends():
+    lo, hi = summary_charts.wilson(18, 20)
+    assert abs(lo - 0.699) < 1e-3 and abs(hi - 0.972) < 1e-3
+    assert summary_charts.wilson(0, 5)[0] == 0.0 and summary_charts.wilson(5, 5)[1] == 1.0
+    assert [summary_charts.nice_max(v) for v in (0, 0.7, 1, 12, 21, 85)] == [1.0, 0.8, 1, 20, 30, 100]
 
 
 def main() -> int:

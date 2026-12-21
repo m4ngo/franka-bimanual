@@ -33,15 +33,10 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from viz import theme
+
 NUM_JOINTS = 7
 
-# Up to eight episodes get a fixed categorical hue each; past that, episodes are
-# coloured by their order on a sequential ramp so the legend still reads.
-_EPISODE_COLORS = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100",
-                   "#e87ba4", "#008300", "#4a3aa7", "#e34948")
-_RANGE_COLOR = "#e4e3df"
-_SPAN_COLOR = "#52514e"
-_BOUNDARY_COLOR = "#b3b2ab"
 
 
 # ---------------------------------------------------------------------- io
@@ -116,14 +111,6 @@ def rotvecs_about_base(q_xyzw: np.ndarray, q_ref_xyzw: np.ndarray) -> np.ndarray
     return (Rotation.from_quat(q_xyzw) * Rotation.from_quat(q_ref_xyzw).inv()).as_rotvec()
 
 
-def episode_colors(n: int) -> list[str]:
-    import plotly.colors
-
-    if n <= len(_EPISODE_COLORS):
-        return list(_EPISODE_COLORS[:n])
-    return plotly.colors.sample_colorscale("Viridis", np.linspace(0.0, 0.85, n))
-
-
 def _axis_refs(fig, row: int, col: int = 1) -> tuple[str, str]:
     """("x3", "y3")-style references for one xy subplot, read off the axes'
     anchors rather than assumed from the row: scenes take no xy numbers."""
@@ -137,10 +124,11 @@ def build_figure(episodes: list[dict], lo: np.ndarray, hi: np.ndarray, title: st
     import plotly.graph_objects as go
     from plotly.subplots import make_subplots
 
-    colors = episode_colors(len(episodes))
+    colors = theme.series(len(episodes))
     q_ref = mean_quat(np.concatenate([e["eef_quat"] for e in episodes]))
     strip_row = 3
     joint_rows = list(range(4, 4 + NUM_JOINTS))
+    theme.use_plotly()
     fig = make_subplots(
         rows=3 + NUM_JOINTS, cols=2,
         specs=[[{"type": "scene"}, {"type": "scene"}],
@@ -202,7 +190,7 @@ def build_figure(episodes: list[dict], lo: np.ndarray, hi: np.ndarray, title: st
         fig.add_trace(go.Bar(
             base=[t0], x=[T / e["fps"]], y=[0], orientation="h", width=1.0,
             marker=dict(color=c, line=dict(width=0)), text=name, textposition="inside",
-            insidetextanchor="start", textfont=dict(size=9, color="white"), constraintext="inside",
+            insidetextanchor="start", textfont=dict(size=9, color=theme.SURFACE), constraintext="inside",
             hovertemplate=f"{name}<br>%{{base:.1f}} .. %{{customdata:.1f}} s<extra></extra>",
             customdata=[t0 + T / e["fps"]],
             name=name, legendgroup=name, showlegend=False,
@@ -210,13 +198,13 @@ def build_figure(episodes: list[dict], lo: np.ndarray, hi: np.ndarray, title: st
         if t0 > 0:
             for xr, yr in joint_refs:
                 fig.add_shape(type="line", xref=xr, yref=f"{yr} domain", x0=t0, x1=t0, y0=0, y1=1,
-                              line=dict(color=_BOUNDARY_COLOR, width=1, dash="dot"))
+                              line=dict(color=theme.LINE, width=1, dash="dot"))
         t0 = t[-1] + 1.0 / e["fps"]
 
     # The mean orientation is the origin of the rotation panel.
     fig.add_trace(go.Scatter3d(
         x=[0.0], y=[0.0], z=[0.0], mode="markers",
-        marker=dict(color=_SPAN_COLOR, size=5, symbol="x"),
+        marker=dict(color=theme.MUTED, size=5, symbol="x"),
         hovertemplate="mean orientation<extra></extra>", showlegend=False,
     ), row=1, col=2)
 
@@ -226,7 +214,7 @@ def build_figure(episodes: list[dict], lo: np.ndarray, hi: np.ndarray, title: st
     idx = np.arange(NUM_JOINTS)
     fig.add_trace(go.Bar(
         base=lo, x=hi - lo, y=idx, orientation="h", width=0.66,
-        marker=dict(color=_RANGE_COLOR, line=dict(width=0)),
+        marker=dict(color=theme.GRID, line=dict(width=0)),
         customdata=np.stack([idx + 1, hi], axis=1),
         hovertemplate="joint %{customdata[0]}: FR3 range %{base:.3f} .. %{customdata[1]:.3f} rad"
                       "<extra></extra>",
@@ -234,7 +222,7 @@ def build_figure(episodes: list[dict], lo: np.ndarray, hi: np.ndarray, title: st
     ), row=2, col=1)
     fig.add_trace(go.Bar(
         base=q_lo, x=q_hi - q_lo, y=idx, orientation="h", width=0.5,
-        marker=dict(color=_SPAN_COLOR, opacity=0.35, line=dict(width=0)),
+        marker=dict(color=theme.MUTED, opacity=0.35, line=dict(width=0)),
         customdata=np.stack([idx + 1, q_hi, (q_hi - q_lo) / (hi - lo)], axis=1),
         hovertemplate="joint %{customdata[0]}: dataset %{base:.3f} .. %{customdata[1]:.3f} rad"
                       "<br>%{customdata[2]:.1%} of range<extra></extra>",
@@ -243,7 +231,7 @@ def build_figure(episodes: list[dict], lo: np.ndarray, hi: np.ndarray, title: st
     for j in range(NUM_JOINTS):
         fig.add_annotation(x=hi[j], y=j, xref=range_x, yref=range_y, xanchor="left",
                            text=f" {100 * (q_hi[j] - q_lo[j]) / (hi[j] - lo[j]):.0f}%",
-                           showarrow=False, font=dict(size=10, color=_SPAN_COLOR))
+                           showarrow=False, font=dict(size=10, color=theme.MUTED))
     fig.update_yaxes(tickvals=idx, ticktext=[f"j{j + 1}" for j in idx], autorange="reversed",
                      row=2, col=1)
 
@@ -261,7 +249,7 @@ def build_figure(episodes: list[dict], lo: np.ndarray, hi: np.ndarray, title: st
     fig.update_layout(
         title=dict(text=f"{title}<br><sup>{len(episodes)} episodes, {n_steps} steps, frame {frame}</sup>",
                    x=0.5, xanchor="center"),
-        height=1900, barmode="overlay", template="plotly_white", uniformtext=dict(mode="hide", minsize=7),
+        height=1900, barmode="overlay", uniformtext=dict(mode="hide", minsize=7),
         legend=dict(font=dict(size=9), itemsizing="constant", groupclick="togglegroup"),
         margin=dict(l=40, r=20, t=80, b=40),
         scene=dict(xaxis_title="x (m)", yaxis_title="y (m)", zaxis_title="z (m)", aspectmode="data"),

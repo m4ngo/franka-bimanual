@@ -103,16 +103,20 @@ model `regenerate_libero_dataset.py` recorded the demonstrations under.
 | `sysid/multi-fast/scripts/distill/eval.sh libero_90_target libero.task_id=<i> plant=... student.log_dir=~/checkpoints student.id=<id>` | a ZAP student (`~/checkpoints/<id>`) on its pi0.5 base, on the sysid plant; see [A ZAP student from multi-fast](../rollouts/libero_sim/LIBERO_SIM.md#a-zap-student-from-multi-fast) | success rate on stdout; with `save_video=True`, mp4s and point-cloud HTML under `~/checkpoints/<id>/<suite>_<i>/` |
 | `rollouts/libero_sim/evaluate.py <prep dir> --tasks-file ...` | that rollout for every task and all three backends; tags them all with one sweep id and prints the pooled table at the end. `--save-video` for an mp4 per episode (~145 KB), `--extra --speed-up-times N` to sweep B-Spline's speed | the same run dirs, each carrying `run.sweep` |
 | `python -m viz summary --sweep <id>\|latest` | one sweep's rollouts wherever they landed, plus a pooled row per backend | the comparison table |
-| `python -m viz summary --sweep <id> [<id> ...]` | an HTML summary sheet per task, with a section per sweep (the same content: stat tiles, outcome per task, every episode, episode length, run parameters including the OSC gains and step limit, and for runs that recorded it the wrist force per task, peak force and every force profile overlaid) plus a methods table comparing the sweeps | `<root>/eval/<dataset>/<ts>-summary/` |
-| `python -m viz summary --runs <run-dir> [<run-dir> ...] --out-dir <dir>` | the same sheet for real-arm run directories, one row per run (`--labels` names them) | the summary sheet under `<dir>` |
+| `python -m viz summary --sweep <id> [<id> ...]` | an HTML summary sheet per task, with a section per sweep (run parameters including the OSC gains and step limit, outcome per task). It opens with bar charts comparing the methods: success rate with its 95% interval, completion time, successes per minute, peak contact force and how episodes ended; then the methods table with each run's checkpoint and command. The charts are also written as 1920x1080 PNGs for slides and Slack (taller past 12 bars): `summary.png` holds all of them, `summary_success.png`, `_time`, `_throughput` and `_force` one each | `<root>/eval/<dataset>/<ts>-summary/` |
+| `python -m viz summary --runs <run-dir> [<run-dir> ...] --out-dir <dir>` | the same sheet, charts included, for real-arm run directories, one row per run (`--labels` names them) | the summary sheet and its PNGs under `<dir>` |
 | `python -m viz stitch --runs <base-run> <residual-run> -o <dir>` | episode N of each run stacked, cameras side by side, with a wall-clock timer and race bar per run; H.264 | `<dir>/episode_NNN.mp4`, `<dir>/all_episodes.mp4` |
 | `python -m viz package <repo_id>` | the real comparison for one task: the newest 20-episode run of SAIL 5x, B-Spline 1x/2x/4x, base dp and base dp + ZAP, their sheets, `python -m viz summary` table, per-episode 3D pages and labelled clips ([TRAIN_AND_EVAL.md](TRAIN_AND_EVAL.md)) | `~/franka_data/eval/<dataset>/<ts>-real_eval/` and its `.zip` |
-| `python -m viz collect <out-dir> <id> [<id> ...]` | those sheets, each sweep's `python -m viz summary` table, and every rollout video, in one handover folder, videos split by outcome | `<out-dir>/*.png`, `<sweep>.summary.txt`, `videos/<sweep>/<task>/{success,timeout}/`, `index.json` |
+| `python -m viz collect <out-dir> <id> [<id> ...]` | those sheets, each sweep's `python -m viz summary` table, and every rollout video, in one handover folder, videos split by outcome | `<out-dir>/summary.html`, `summary*.png`, `<sweep>.summary.txt`, `videos/<sweep>/<task>/{success,timeout}/`, `index.json` |
 | `tests/rollouts_tests/check_libero_sim_rollout.py --task <T> [--targets reached] [--osc-kp ...]` | replays a demo's own recorded targets through the executor; `--targets reached` replays SAIL's targets on SAIL's schedule instead, to measure a controller | pass/fail per demo, the delta-vs-recorded error, and the share of control steps at a torque limit |
 
 Episode time is reported in **simulated** seconds, in `wall_time_s`, so
 `python -m viz summary` compares methods on a clock that does not depend on the
 machine; `clock_time_s` carries the real elapsed time beside it.
+
+Every page and image takes its colours from [viz/theme.py](../viz/theme.py): sim is blue and real
+is orange, the base policy aqua and the residual violet, and nothing else uses those four. Add a colour
+there, never in a plot.
 
 `replay_goals_in_sim.py` and `rollout_fit.py` both track real goals open loop. The
 difference is the sim they build: `rollout_fit.py` rebuilds the fit's env exactly

@@ -108,7 +108,7 @@ def test_sweep_sections():
     assert [s[0] for s in secs] == ["per-gain", "sweep-scores", "candidates"]
     cand = secs[2][2]
     assert "Top candidates (of 15)" in cand and "kp_pos 1.05x, kd_pos 1x" in cand
-    assert "(default)" in cand and "background:#f1e6f4" in cand and "Scored on 12 episodes" in cand
+    assert "(default)" in cand and "background:var(--highlight)" in cand and "Scored on 12 episodes" in cand
     only = [fn(None, None, None, None)[0] for fn in ss.sweep_sections({"per_gain": SWEEP["per_gain"]})]
     assert only == ["per-gain"]
 

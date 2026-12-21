@@ -18,6 +18,8 @@ import sys
 
 import numpy as np
 
+from viz import theme
+
 
 def save_policy_pcd_npz(
     events: list[dict],
@@ -47,7 +49,6 @@ def save_policy_pcd_npz(
     )
 
 
-_SERIES_COLORS = ("dimgray", "crimson", "royalblue", "darkorange", "seagreen", "purple")
 
 
 def save_policy_pcd_html(
@@ -93,11 +94,13 @@ def save_policy_pcd_html(
     y_range = [float(center[1] - half), float(center[1] + half)]
     z_range = [float(center[2] - half), float(center[2] + half)]
 
+    colors = theme.labelled([label for label, _ in series])
+
     def _series_trace(s_idx: int, label: str, pts: np.ndarray) -> "go.Scatter3d":
         return go.Scatter3d(
             x=pts[:, 0], y=pts[:, 1], z=pts[:, 2],
             mode="markers",
-            marker=dict(size=4, color=_SERIES_COLORS[s_idx % len(_SERIES_COLORS)], opacity=0.55),
+            marker=dict(size=4, color=colors[s_idx], opacity=0.55),
             name=label,
         )
 
@@ -110,12 +113,13 @@ def save_policy_pcd_html(
 
     # Traces 0..M-1: animated clouds. Trace M: static origin marker — the EE
     # position for center_on_eef checkpoints, the world origin otherwise.
+    theme.use_plotly()
     fig = go.Figure(
         data=[
             *_frame_data(0),
             go.Scatter3d(
                 x=[0.0], y=[0.0], z=[0.0], mode="markers",
-                marker=dict(size=8, color="gold", symbol="diamond"),
+                marker=dict(size=8, color=theme.INK, symbol="diamond"),
                 name="origin / EE",
             ),
         ],

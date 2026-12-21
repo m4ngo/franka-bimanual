@@ -17,17 +17,11 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from viz import theme
+
 # EE triad colours (x, y, z): the current / recorded triad, and the base-forecast / sim one.
-AXIS_COLORS = (
-    "rgba(220, 40, 40, 0.92)",
-    "rgba(40, 170, 80, 0.92)",
-    "rgba(50, 90, 235, 0.92)",
-)
-SIM_AXIS_COLORS = (
-    "rgba(235, 95, 35, 0.82)",
-    "rgba(95, 180, 70, 0.82)",
-    "rgba(55, 120, 220, 0.82)",
-)
+AXIS_COLORS = theme.AXES
+SIM_AXIS_COLORS = theme.AXES_LIGHT
 AXIS_LENGTH = 0.05
 SIM_PROFILE = "single_arm_franka"
 

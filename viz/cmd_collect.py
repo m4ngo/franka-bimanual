@@ -6,7 +6,7 @@ can be handed over as a single folder:
     python -m viz collect ~/report sail_100_20 bsp_1x bsp_2x
 
 Videos are copied as videos/<sweep>/<task>/<success|timeout>/<original name>. The
-summary sheet is `summary.html`; each sweep's table is `<sweep>.summary.txt`; `index.json`
+summary sheet is `summary.html`, its charts `summary*.png`; each sweep's table is `<sweep>.summary.txt`; `index.json`
 lists what came from where. Only reads the rollouts; nothing touches the robot.
 """
 
@@ -48,8 +48,7 @@ def run(args) -> int:
         (out / f"{sweep}.summary.txt").write_text(buf.getvalue())
 
     infos = [S.load_run(p, m) for p, m in found]
-    (out / "summary.html").write_text(
-        summary_html.render(f"Sweep: {', '.join(sweeps)}", infos, out, "the collected sweeps"))
+    summary_html.write(f"Sweep: {', '.join(sweeps)}", infos, out, "the collected sweeps")
 
     index, total = [], 0
     for path, doc in found:
