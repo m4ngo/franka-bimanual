@@ -1,6 +1,6 @@
 ---
 slug: docs-rewrite
-status: ready-for-review
+status: approved
 created: 2026-12-20
 ---
 
@@ -43,7 +43,7 @@ Rewrite to at most 330 lines, wrapped at about 100 columns, keeping these sectio
 
 1. Writing style (keep the existing paragraph's meaning) and what the repo is.
 2. Machines and hardware (three machines, arms, NUCs; addresses live in `config/`; seven
-   cameras are configured, and a rig profile picks which are used).
+   cameras are configured, `cam_1` to `cam_7`; `config/rig.yaml`'s profile picks which are used).
 3. Folder walk-through: the tree, with `runs/` and `docs/` added, one line per folder, and a
    "read this for more" document per folder.
 4. Hard rules, grouped: config; frames and quaternions; tuning versus control law; NUC
@@ -66,7 +66,9 @@ is the left arm under the `r_` prefix; the packaged root also includes `runs`; t
 layer list includes `runs_tests`.
 
 Reasoning removed from CLAUDE.md is not lost. It moves as follows, merged into existing text
-rather than repeated:
+rather than repeated. Measured numbers that justify a rule move with it unchanged, in
+particular the flange-walk and retained-authority figures for `cross_coupling_compensation`
+and the torque and speed figures for `lambda_rcond` and `uncouple_pos_ori: false`:
 
 | Old CLAUDE.md part | Destination |
 |---|---|
@@ -132,13 +134,17 @@ single-arm; common errors (short, linking to `docs/TROUBLESHOOTING.md`); after u
 - A link to an existing folder is fine; `#L<n>` on a folder is a problem.
 - A link into a submodule that is not downloaded is counted as "not checked", per submodule,
   not as a problem. Submodules are the paths in `.gitmodules`, followed recursively into a
-  downloaded submodule's own `.gitmodules`; "not downloaded" means the folder is missing or empty.
+  downloaded submodule's own `.gitmodules`; "not downloaded" means the folder is missing or empty. Any link whose resolved path is
+  inside such a folder is "not checked", even if mistyped: it cannot be told apart until downloaded.
 - Exit 1 on any problem; else 77 with one `SKIP: ` line per undownloaded submodule linked to;
   else 0. Print repo-relative paths. Keep the existing line and symbol checks.
+  77 is `run_all.py`'s existing `SKIP_EXIT`; it needs no special case there.
 
 `tests/run_all.py`: the `check_doc_refs.py` entry drops its `SUBMODULE` need. Update
 `tests/README.md` where it describes this. `check_layout.py`: re-key the filename exceptions
-to the new paths and drop those no longer needed; add no broad new exception.
+to the new paths and drop those no longer needed; add no broad new exception. The ones affected
+are the two CLAUDE.md tree lines (matched on exact text, trailing spaces included), the README
+"remove the old empty" line and `NEW_DIFFUSION_POLICY_ARCH.md`'s `scripts/cluster/`.
 
 Fix the real broken links: `policy/SAIL.md`'s `ROLLOUT.md`, and the five drifted ones in
 `rollouts/baselines/ROLLOUT.md` (`_unpack`, `last_ee_wrench`, `Dispatcher.send`, `install`,
@@ -146,13 +152,25 @@ Fix the real broken links: `policy/SAIL.md`'s `ROLLOUT.md`, and the five drifted
 
 ### 5. `panda_control`
 
-Remove the gitlink (index entry and empty folder). `git submodule status` then exits 0.
+Remove the gitlink with `git rm`, and `rmdir` the empty folder if it is left behind. `git submodule status` then exits 0.
 
 ### Non-goals
 
 No change to script behavior, config values, or anything inside a submodule. No rewrite of
 LIBERO_SIM, ROLLOUT, SYSID, SAIL or BSPLINE_POLICY beyond links. Nothing claimed as tested on
 the rig.
+
+### Flow
+
+```mermaid
+flowchart LR
+    OLD["CLAUDE.md, 800 lines"] -->|rules| NEW["CLAUDE.md, at most 330"]
+    OLD -->|reasoning| HOMES["docs/, robot/, config/, tests/, runs/"]
+    NOTES["seven live notes"] -->|move| HOMES2["docs/, robot/, rollouts/, policy/"]
+    HAND["two handoff notes"] -->|findings, then delete| KEEP["docs/TROUBLESHOOTING.md, rollouts/REACH.md, robot/README.md"]
+    README["README.md"] -->|index| HOMES & HOMES2 & KEEP
+    CHECK["check_doc_refs.py"] -->|every current doc| README & NEW & HOMES & HOMES2 & KEEP
+```
 
 ### Validation
 
@@ -178,6 +196,7 @@ policy/bspline_policy` then `git -C sysid/multi-fast submodule update --init sta
     outside `repo` that runs gives the same result as at `af31875`.
 11. `git diff af31875 -- '*.py' '*.sh' '*.yaml' '*.json'` touches only comments, docstrings, help or
     message text, apart from `check_doc_refs.py`, `check_layout.py` and the `run_all.py` line.
+    For Python, compare `ast.dump` of old and new with docstrings removed, then read what still differs.
 12. `coverage.md` has a row for each of the 37 items and each old CLAUDE.md heading; every
     cited line says what the row claims, and no rule is weaker than in
     `git show af31875:CLAUDE.md`, corrections in Spec 1 aside.
@@ -205,6 +224,17 @@ policy/bspline_policy` then `git -C sysid/multi-fast submodule update --init sta
 
 | Lane | Reported | Finding | Lead verdict | Resolution |
 |------|----------|---------|--------------|------------|
+| both | major | Link check: how a missing file in an undownloaded submodule differs from a broken link | downgraded (minor) | Spec 4 already defined it by folder, recursively; made the typo case explicit |
+| both | major | Exit 77's meaning to `run_all.py` not stated | downgraded (minor) | It is the existing `SKIP_EXIT` (`tests/run_all.py`); stated |
+| both | major | `check_layout.py` exceptions not named | downgraded (minor) | Spec 4 already required re-keying and Validation 4 catches a miss; named them |
+| both | major | Measured evidence behind rules could be dropped in the move | downgraded (minor) | Spec 1 already said reasoning is not lost; the figures are now named |
+| both | minor | Which cameras are configured | upheld | Spec 1.2 names the keys and the profile file |
+| both | minor | Say `rmdir` for the empty folder | upheld | Spec 5 |
+| both | minor | Done card should say passwords stay in history | upheld | Logged below for the done card |
+| both | minor | Give an automatic comment-only test | upheld | Validation 11 |
+| both | minor | Downloaded copy must use the pinned commit | declined | `git submodule update --init` checks out the pinned commit |
+
+Clean: no blocking or major finding upheld.
 
 ## Implementation Tasks
 
@@ -214,3 +244,4 @@ policy/bspline_policy` then `git -C sysid/multi-fast submodule update --init sta
 ## Log
 
 - 2026-12-20: overlap looks after creating this plan and before review: only the package coordinator is active; no overlap.
+- For the done card: passwords stay in git history; `bringup.sh` starts the old controller; right arm base equals the left in `config/world.yaml` and its comments are stale.
