@@ -105,7 +105,7 @@ REGISTRY = [
     Entry("viz", "test_convert.py", SUBMODULE + mod("numpy", "scipy", "pandas", "h5py")),
     Entry("viz", "test_package.py", SUBMODULE + mod("numpy", "scipy", "h5py", "plotly")),
     Entry("viz", "test_viz_cli.py", mod("numpy")),
-    Entry("viz", "test_episode_files.py", mod("numpy", "h5py")),
+    Entry("viz", "test_episode_files.py", SUBMODULE + mod("numpy", "h5py")),
     Entry("viz", "test_viz_geometry.py", mod("numpy", "scipy", "yaml")),
     Entry("runs", "check_runs_offline.py"),
 ]
