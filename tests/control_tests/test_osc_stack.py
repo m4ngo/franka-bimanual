@@ -277,7 +277,7 @@ _SESSION_KNOBS = {"friction_kc", "friction_kc_joint_pos", "friction_kc_joint_neg
 _INERT_FIELDS = {
     "active_arms", "calibration_dir", "cameras", "control_mode", "depth",
     "depth_cam", "depth_center_arm", "depth_crop_radius_m", "id",
-    "r_gripper_ip", "r_gripper_port", "r_port", "r_robot_ip", "r_server_ip",
+    "gripper_position_source", "r_gripper_ip", "r_gripper_port", "r_port", "r_robot_ip", "r_server_ip",
     # rig_profile selects arms/cameras/base poses. It reaches the torque path
     # only through the safety screen, which the parity harness bypasses.
     "rig_profile",

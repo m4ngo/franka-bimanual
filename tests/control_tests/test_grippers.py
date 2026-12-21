@@ -5,6 +5,9 @@ so BimanualFranka._make_gripper picks it over WSG). Its commands block for the
 whole motion on a single worker, so the interesting behaviour is what happens to
 a command issued while the previous one is still moving.
 
+Its measured width is covered end to end: the real driver and the real NUC-side
+code against a local RPyC server and a simulated hand.
+
 WSG still backs the bimanual scripts (gripper on 192.168.2.20/21) and is covered
 against a loopback fake.
 
@@ -15,10 +18,16 @@ Run standalone (no pytest needed):
 
 from __future__ import annotations
 
+import logging
+import os
 import socket
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from lerobot_robot_bimanual_franka.franka_gripper import FrankaGripper
 from lerobot_robot_bimanual_franka.wsg import WSG
@@ -44,6 +53,7 @@ class _FakeFranka:
         g = object.__new__(FrankaGripper)
         g.name = "test"
         g.do_print = False
+        g.position_source = "estimated"
         g._position_mm = MAX
         g._executor = ThreadPoolExecutor(max_workers=1)
         g._controller = object()
@@ -262,6 +272,171 @@ def test_a_failed_command_is_not_skipped_on_retry():
         assert f.snapshot() == ["grasp", "grasp"], f.snapshot()
     finally:
         f.close()
+
+
+# --------------------------------------------------------------------------
+# FrankaGripper's measured width -- the real driver and NUC-side code
+# --------------------------------------------------------------------------
+
+# Stands in for pylibfranka on the "NUC". The width lives in a file because the hand
+# process forks: the parent moves the fingers, the child reads them.
+_FAKE_PYLIBFRANKA = """
+import os, struct, time
+
+DIR = os.environ["FAKE_HAND_DIR"]
+SPEED = 0.1  # m/s
+
+class State:
+    max_width, is_grasped, temperature = 0.08, False, 30
+
+class Gripper:
+    def __init__(self, ip):
+        self.fd = os.open(os.path.join(DIR, "width"), os.O_RDWR | os.O_CREAT)
+        self._put(0.08)
+
+    def _put(self, w):
+        os.pwrite(self.fd, struct.pack("d", w), 0)
+
+    def _get(self):
+        return struct.unpack("d", os.pread(self.fd, 8, 0))[0]
+
+    def _go(self, target):
+        while abs(self._get() - target) > 1e-9:
+            w = self._get()
+            step = SPEED * 0.005
+            self._put(max(target, w - step) if target < w else min(target, w + step))
+            time.sleep(0.005)
+        return True
+
+    def read_once(self):
+        while os.path.exists(os.path.join(DIR, "freeze")):
+            time.sleep(0.01)
+        time.sleep(0.01)
+        s = State()
+        s.width = self._get()
+        return s
+
+    def homing(self):
+        return self._go(0.08)
+
+    def move(self, width, speed):
+        return self._go(width)
+
+    def grasp(self, width, speed, force, eps_in, eps_out):
+        path = os.path.join(DIR, "object")
+        stop = float(open(path).read()) if os.path.exists(path) else 0.0
+        return self._go(max(width, stop))
+"""
+
+
+class _LocalHand:
+    """The arm's gripper server on this machine, holding a simulated hand."""
+
+    def __init__(self, **kwargs):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        (self.dir / "pylibfranka.py").write_text(_FAKE_PYLIBFRANKA)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        code = ("import sys; from rpyc.utils.server import ThreadedServer; "
+                "from rpyc.core.service import SlaveService; "
+                "ThreadedServer(SlaveService, hostname='127.0.0.1', port=int(sys.argv[1])).start()")
+        self.server = subprocess.Popen(
+            [sys.executable, "-c", code, str(port)], stderr=subprocess.DEVNULL,
+            env={**os.environ, "FAKE_HAND_DIR": str(self.dir),
+                 "PYTHONPATH": os.pathsep.join([str(self.dir), os.environ.get("PYTHONPATH", "")])})
+        deadline = time.monotonic() + 15.0
+        while True:
+            try:
+                self.g = FrankaGripper(name="test", server_ip="127.0.0.1", robot_ip="x", port=port, **kwargs)
+                break
+            except ConnectionRefusedError:
+                assert time.monotonic() < deadline, "the local RPyC server never came up"
+                time.sleep(0.1)
+
+    def command(self, mm: float) -> None:
+        self.g._last_send = 0.0
+        self.g.move(mm)
+
+    def close(self):
+        (self.dir / "freeze").unlink(missing_ok=True)
+        self.g.close()
+        self.server.terminate()
+        self.server.wait(5.0)
+        self.tmp.cleanup()
+
+
+def test_measured_width_follows_the_fingers():
+    """The position is what the hand reads: during a motion, at the 40 mm it really opens
+    to, and on the object that stopped it. The old estimate said 0 for a held object."""
+    h = _LocalHand()
+    try:
+        assert h.g.home() and _wait(lambda: abs(h.g.position - 40.0) < 0.5), h.g.position
+        assert h.g.at(MAX), "an open hand does not count as open"
+
+        (h.dir / "object").write_text("0.025")
+        h.command(0.0)
+        seen = []
+        assert _wait(lambda: (seen.append(h.g.position), not h.g._running and seen[-1] < 25.5)[1])
+        assert any(26.0 < w < 39.0 for w in seen), f"no width read during the motion: {seen}"
+        assert abs(h.g.position - 25.0) < 0.5, f"holding a 25 mm object, reports {h.g.position}"
+        assert h.g.at(0.0) and not h.g.at(MAX), "a close stopped by an object is over"
+        assert h.g.position_age_s < FrankaGripper._STALE_AFTER_S
+
+        h.command(MAX)
+        assert _wait(lambda: h.g.position > 39.5), h.g.position
+        t0 = time.perf_counter()
+        for _ in range(1000):
+            h.g.position
+        per_read_us = (time.perf_counter() - t0) * 1e3
+    finally:
+        h.close()
+    return f"held at 25 mm, {per_read_us:.1f} us per read"
+
+
+def test_lost_readings_hold_the_last_width_and_warn_once():
+    """Never a silent fall back to the estimate."""
+    h = _LocalHand()
+    seen: list[str] = []
+    handler = logging.Handler()
+    handler.emit = lambda r: seen.append(r.getMessage())
+    log = logging.getLogger("lerobot_robot_bimanual_franka.franka_gripper")
+    log.addHandler(handler)
+    try:
+        h.g.home()
+        assert _wait(lambda: abs(h.g.position - 40.0) < 0.5)
+        (h.dir / "freeze").touch()
+        assert _wait(lambda: any("no new width" in m for m in seen)), seen
+        h.command(0.0)
+        time.sleep(0.7)
+        assert abs(h.g.position - 40.0) < 0.5, "did not hold the last measured width"
+        (h.dir / "freeze").unlink()
+        assert _wait(lambda: h.g.position < 1.0), "readings did not recover"
+        assert _wait(lambda: any("are back" in m for m in seen)), seen
+        assert sum("no new width" in m for m in seen) == 1, seen
+    finally:
+        log.removeHandler(handler)
+        h.close()
+
+
+def test_the_estimate_is_only_reported_when_asked_for():
+    h = _LocalHand(position_source="estimated")
+    try:
+        h.g.home()
+        assert h.g.position == MAX and h.g.at(MAX), "the old estimate calls an open hand 80 mm"
+        assert _wait(lambda: abs(h.g._measured[0] - 40.0) < 0.5)
+        (h.dir / "object").write_text("0.025")
+        h.command(0.0)
+        assert _wait(lambda: h.g.position == 0.0), "the old estimate ends a close at 0 mm"
+        assert _wait(lambda: abs(h.g._measured[0] - 25.0) < 0.5)
+    finally:
+        h.close()
+    try:
+        FrankaGripper(position_source="guess")
+    except ValueError:
+        return
+    raise AssertionError("accepted an unknown position source")
 
 
 # --------------------------------------------------------------------------

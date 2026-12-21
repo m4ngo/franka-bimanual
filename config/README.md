@@ -15,7 +15,7 @@ read from here instead.
 | `world.yaml` | World frame definition, calibration-frame origin, per-arm `robot_base_in_world`, worktable height (world frame), sim alignment |
 | `arms.yaml` | Per-arm NUC hosts, robot/gripper IPs, RPyC ports, gripper kind; home-pose directory |
 | `cameras.yaml` | `cam_1` … `cam_7`: type, name, IP, serial, role/mount, resolution, intrinsics + extrinsics |
-| `control.yaml` | Every control constant: rates, the `tuning:` trims, the whole `torque:` block (OSC schedule, delta envelope, joint impedance, torque limits, friction, RT loop), worktable floor, RPyC timeouts, homing budget, observation and WSG params |
+| `control.yaml` | Every control constant: rates, the `tuning:` trims, the whole `torque:` block (OSC schedule, delta envelope, joint impedance, torque limits, friction, RT loop), worktable floor, RPyC timeouts, homing budget, observation, WSG and Franka Hand params |
 | `rig.yaml` | Robot profiles — which arms and cameras each robot config exposes, under which key prefixes, and which leader device drives it |
 | `teleop.yaml` | GELLO and SpaceMouse device ports, scales, sign flips, calibration positions |
 | `policy.yaml` | Residual/policy normalization contract shared by sysid, rollouts/residual and trained checkpoints |

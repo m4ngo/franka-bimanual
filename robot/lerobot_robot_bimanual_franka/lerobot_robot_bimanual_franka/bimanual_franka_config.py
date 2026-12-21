@@ -47,6 +47,10 @@ class BimanualFrankaConfig(RobotConfig):
         default_factory=lambda: ControlMode(fc.profile(PROFILE).control_mode)
     )
     active_arms: tuple[str, ...] = _VALID_ARMS
+    # {arm}_gripper from a Franka Hand: "measured" or "estimated" (see control.yaml).
+    gripper_position_source: str = field(
+        default_factory=lambda: fc.control("gripper.franka_hand.position_source")
+    )
     # Every knob below is a per-rig hardware trim and lives in ONE place,
     # config/control.yaml's `tuning:` block. A literal default here would win
     # over the yaml and make it decoration -- see config/README.md.

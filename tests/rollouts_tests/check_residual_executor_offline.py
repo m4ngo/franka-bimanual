@@ -250,6 +250,7 @@ class ConstResidual:
     center_on_eef = False
     last_network_pcd = None
     composed_action_bound = 10.0
+    gripper_running_sum = False
     teacher = None
 
     def __init__(self) -> None:
@@ -521,8 +522,88 @@ def check_loop() -> None:
               for x, y in zip(a_abs.sent, a_rel.sent)))
 
 
+def check_gripper_sum() -> None:
+    print("the residual's gripper, added up every frame")
+
+    def walk(bases, residuals, start=0.0):
+        g = ew.GripperSum()
+        g.offset = start
+        return np.array([g.step(b, r) for b, r in zip(bases, residuals)]), g
+
+    down, _ = walk([1.0] * 12, [-0.2] * 12)
+    check("0.2 a frame opens a closing base on the 6th frame and stops at -1",
+          np.allclose(down, [0.8, 0.6, 0.4, 0.2, 0, -0.2, -0.4, -0.6, -0.8, -1, -1, -1]) and down[4] == 0,
+          str(down))
+    up, _ = walk([-1.0] * 12, [0.2] * 12)
+    check("and closes an opening one the same way", np.allclose(up, -down))
+    base = [-1.0] * 12 + [1.0] * 3 + [-1.0] * 3
+    cmd, g = walk(base, [0.2] * 12 + [0.0] * 6)
+    check("a base that switches to the forced side clears the offset, so its next switch works",
+          np.allclose(cmd[10:], [1] * 5 + [-1] * 3) and g.offset == 0, str(cmd))
+    cmd, _ = walk([1.0] * 50 + [1.0] * 6, [0.2] * 50 + [-0.2] * 6)
+    check("pushing the way the base already goes does not wind up", np.isclose(cmd[-1], -0.2), str(cmd[-6:]))
+
+    stub_terminal()
+
+    class ClosedBase(LineBase):
+        def infer(self, window):
+            out = super().infer(window)
+            out[:, 7] = 0.3
+            return out
+
+    class Opens(ConstResidual):
+        gripper_running_sum = True
+
+        def __init__(self):
+            super().__init__()
+            self.offsets, self.grips = [], []
+
+        def infer(self, obs):
+            out = np.array(super().infer(obs))
+            self.offsets.append(float(obs["proprio"][17]))
+            self.grips.append(np.array(obs["action_chunk"][:, 6]))
+            out[:, 8] = -0.1
+            return out
+
+    want = np.maximum(1.0 - 0.1 * np.arange(1, 200), -1.0)
+    want[9] = 0.0
+    for tag, base_cls, kwargs, first in (
+            ("one chunk at a time", ClosedBase, {}, lambda k: 5 * k),
+            ("prefetched", ClosedBase, {"infer_lead": 2}, lambda k: max(5 * k - 2, 0)),
+            ("residual every step", None, {"horizons": (1, 5)}, lambda k: k),
+            ("--rtc", None, {"rtc_delay": 1}, lambda k: max(5 * k - 1, 0))):
+        if base_cls is None:
+            class base_cls(RtcLineBase):
+                def sample(self, window, **guide):
+                    full, norm = super().sample(window, **guide)
+                    full = np.array(full)
+                    full[:, 7] = 0.3
+                    return full, norm
+        arm, res = FakeArm(), Opens()
+        run_residual._run_episode(arm, base_cls(), res, dataset=None, episode_time_s=0.6, fps=50.0, **kwargs)
+        sent = ew.gripper_to_sim(np.array([a["r_gripper"] for a in arm.sent]))
+        n = len(sent)
+        check(f"{tag}: each executed frame is added once, across chunks",
+              n >= 22 and np.allclose(sent, want[:n], atol=1e-5), str(np.round(sent, 2)))
+        steps = [first(k) for k in range(len(res.offsets))]
+        check(f"{tag}: the residual is told the offset in effect at the step it observed",
+              np.allclose(res.offsets, [max(-0.1 * k, -2.0) for k in steps], atol=1e-5),
+              str(np.round(res.offsets, 2)))
+        check(f"{tag}: and sees a fully closed base", all(np.all(g == 1.0) for g in res.grips))
+
+    class Old(Opens):
+        gripper_running_sum = False
+
+    arm = FakeArm()
+    run_residual._run_episode(arm, ClosedBase(), Old(), dataset=None, episode_time_s=0.3, fps=50.0)
+    check("an unstamped checkpoint still adds its gripper once per step",
+          np.allclose(ew.gripper_to_sim(np.array([a["r_gripper"] for a in arm.sent])), 0.3, atol=1e-6),
+          str([a["r_gripper"] for a in arm.sent]))
+
+
 def main() -> int:
     check_helpers()
+    check_gripper_sum()
     check_classifier()
     check_history()
     check_loop()

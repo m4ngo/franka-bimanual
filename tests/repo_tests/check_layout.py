@@ -123,6 +123,8 @@ OLD_NAMES_LINE_OK = (
     # openpi's own scripts/serve_policy.py, in the openpi repo (not this one).
     ("rollouts/residual/openpi_policy_wrapper.py", "scripts/serve_policy.py"),
     ("rollouts/residual/run_residual_openpi.py", "scripts/serve_policy.py"),
+    # A patch for the multi-fast repo; the path is that repo's own.
+    ("rollouts/residual/MULTIFAST_GRIPPER_SUM.md", "scripts/distill/test_gripper_running_sum.py"),
     # Says that both repos (this one and multi-fast) have a scripts/ folder.
     ("rollouts/libero_sim/collect_pi05.py", "both repos have a `scripts/`"),
     # On Tillicum the cluster-side copy of multi-fast keeps its own name `multi-fast/` and its

@@ -46,6 +46,10 @@ class SingleArmFrankaConfig(RobotConfig):
     # right, 18823 left) and the `r_` prefix does not say which arm this is.
     r_gripper_port: int | None = None
     active_arms: tuple[str, ...] | None = None
+    # {arm}_gripper from a Franka Hand: "measured" or "estimated" (see control.yaml).
+    gripper_position_source: str = field(
+        default_factory=lambda: fc.control("gripper.franka_hand.position_source")
+    )
     # Every knob below is a per-rig hardware trim and lives in ONE place,
     # config/control.yaml's `tuning:` block. A literal default here would win
     # over the yaml and make it decoration -- see config/README.md.

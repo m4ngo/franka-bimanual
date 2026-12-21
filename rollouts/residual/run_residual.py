@@ -47,11 +47,15 @@ from rollouts.residual.env_wrapper import (
     _RESIDUAL_HORIZON,
     _ROT_SCALE,
     _STATE_OBS_KEYS,
+    GripperSum,
+    binary_gripper,
     chunk_to_relative,
     compose_chunk,
     current_ee_pose,
     delta_action,
     ee_pose_to_world,
+    gripper_to_real,
+    gripper_to_sim,
     measured_ee_twist_world,
     normalise_relative,
     relative_to_poses,
@@ -255,7 +259,7 @@ class Chunk:
     """A planned chunk: normalised relative to its anchor, and as base-frame poses (anchor first)."""
     base_rel: np.ndarray
     res_chunk: np.ndarray
-    total_rel: np.ndarray
+    total_rel: np.ndarray  # with a GripperSum, each row's gripper is final once it has run
     anchor_pos: np.ndarray
     base_poses: np.ndarray
     total_poses: np.ndarray
@@ -290,8 +294,9 @@ class ChunkPlanner:
 
     def plan(self, window: list[dict], snap: Snapshot, gains: tuple[float, float],
              index: int, step: int = 0, delay: int = 0,
-             base_chunk: np.ndarray | None = None) -> Chunk:
-        """`gains` is the (kp, kd) in effect when snap was read; `index` names the dump file.
+             base_chunk: np.ndarray | None = None, gripper_offset: float = 0.0) -> Chunk:
+        """`gains` is the (kp, kd) and `gripper_offset` the GripperSum's offset in effect
+        when snap was read; `index` names the dump file.
         `base_chunk`, absolute targets drawn earlier, skips the base and is anchored on snap.
 
         With real-time chunking, snap is from `step` and the chunk's first row is for
@@ -324,7 +329,9 @@ class ChunkPlanner:
             base_rel = chunk_to_relative(base_chunk, anchor_pos, anchor_quat)
         res_chunk, network_pcd, bound = np.empty((0, 9)), None, float(len(base_rel))
         if self.residual is not None:
-            residual_obs = self._residual_obs(snap, base_rel, gains)
+            if self.residual.gripper_running_sum:
+                base_rel = binary_gripper(base_rel)
+            residual_obs = self._residual_obs(snap, base_rel, gains, gripper_offset)
             res_chunk = self.residual.infer(residual_obs)
             network_pcd = self.residual.last_network_pcd
             bound = self.residual.composed_action_bound
@@ -364,7 +371,7 @@ class ChunkPlanner:
         print(f"policy warmup done in {time.perf_counter() - t0:.1f}s")
 
     def _residual_obs(self, snap: Snapshot, base_rel: np.ndarray,
-                      gains: tuple[float, float]) -> dict:
+                      gains: tuple[float, float], gripper_offset: float) -> dict:
         """The student's observation, in sim's world convention unless --raw-proprio."""
         kp, kd = gains
         pose, cloud = snap.ee_pose, snap.cloud
@@ -383,6 +390,7 @@ class ChunkPlanner:
                 split_gripper(pose).astype(np.float32),
                 np.array([kd, kp], dtype=np.float32),  # sim's controller_state: damping first
                 np.asarray(vel, dtype=np.float32),
+                np.array([gripper_offset], dtype=np.float32),
             ]),
             "point_cloud": cloud,
         }
@@ -429,6 +437,13 @@ class ChunkCursor:
     @property
     def target(self) -> np.ndarray:
         return self.poses[self.i + 1]
+
+    def sum_gripper(self, total: GripperSum) -> None:
+        """Put this step's gripper command from the running sum into the row about to run."""
+        res = self.chunk.res_chunk
+        step = float(res[self.i, 8]) if self.i < len(res) else 0.0
+        self.rel[self.i, 6] = gripper_to_real(
+            total.step(float(gripper_to_sim(self.chunk.base_rel[self.i, 6])), step))
 
     def action(self, kin_now: dict) -> dict:
         """This step's target as the one-step EE_DELTA from the pose in kin_now."""
@@ -720,6 +735,10 @@ def _run_episode(
     first_send: dict | None = None
     latency_events: list[dict] = []
     gains = (0.0, 0.0)  # (kp, kd) in effect when a step's observation is read
+    # Counts executed frames, so chunks that overlap or run short add each frame once.
+    gripper_sum = (GripperSum() if residual is not None and residual.gripper_running_sum
+                   and not replaying else None)
+    gripper_offset = 0.0  # its offset when a step's observation is read
     gain_filter = GainFilter(gain_smooth) if gain_smooth > 1 and not replaying else None
     chunks = 0
     plan, plan_step = None, 0       # with horizons: the stored base trajectory and its step
@@ -762,11 +781,13 @@ def _run_episode(
                         j = step - plan_step
                         row = base_policy.n_obs_steps - 1 + j  # the plan's row for this step
                         chunk = planner.plan(base_policy.window(), snap, gains, chunks, step=step,
-                                             base_chunk=plan[row:row + base_policy.n_action_steps])
+                                             base_chunk=plan[row:row + base_policy.n_action_steps],
+                                             gripper_offset=gripper_offset)
                         res_ms.append(chunk.latency["residual_ms"])
                         n_exec = min(res_h, base_h - j)
                     elif pending is None:
-                        chunk = planner.plan(base_policy.window(), snap, gains, chunks, step=step)
+                        chunk = planner.plan(base_policy.window(), snap, gains, chunks, step=step,
+                                             gripper_offset=gripper_offset)
                         base_ms.append(chunk.latency["base_ms"])
                         res_ms.append(chunk.latency["residual_ms"])
                     else:
@@ -786,6 +807,8 @@ def _run_episode(
 
                 # The delta is computed against this read, and send_action composes on it.
                 kin_now = controller.read_kinematic_state()
+                if gripper_sum is not None:
+                    cursor.sum_gripper(gripper_sum)
                 action = cursor.action(kin_now)
                 if gain_filter is not None:
                     gain_filter.apply(action)
@@ -807,7 +830,8 @@ def _run_episode(
                 # Only after the goal is on the wire: inference stays off the read -> write path.
                 if prefetch and cursor.i == submit_at and pending is None:
                     pending = pool.submit(planner.plan, base_policy.window(), snap, gains, chunks,
-                                          step=step, delay=rtc_delay or 0)
+                                          step=step, delay=rtc_delay or 0,
+                                          gripper_offset=gripper_offset)
 
                 if recorder is not None:
                     _record_step(recorder, snap, cursor, action, controller=controller)
@@ -815,6 +839,8 @@ def _run_episode(
                     dataset.add_frame(_dataset_frame(snap.obs, action, task, controller.cameras))
 
                 gains = (action["kp"], action["kd"])
+                if gripper_sum is not None:
+                    gripper_offset = gripper_sum.offset
                 cursor.i += 1
                 if ep is not None:
                     ep.steps = step + 1
@@ -967,6 +993,8 @@ def _parameter_record(args) -> dict:
         "rtc_delay": args.rtc_delay if args.rtc else None,
         "rtc_beta": args.rtc_beta if args.rtc else None,
         "gain_smooth": args.gain_smooth,
+        "gripper_position_source": ("estimated" if args.estimated_gripper else
+                                    fc.control("gripper.franka_hand.position_source")),
         "proprio_frame": args.proprio_frame,
         "sim_proprio_convention": not args.raw_proprio,
         "base_amp": args.base_amp,
@@ -1038,6 +1066,9 @@ def _parse_args() -> argparse.Namespace:
     add_dump_obs_arg(parser)
     parser.add_argument("--no-residual", action="store_true",
                         help="Disable the residual policy; run base policy only")
+    parser.add_argument("--estimated-gripper", action="store_true",
+                        help="report the old timed guess of the Franka Hand's width instead of the "
+                             "measured one, for a base policy trained on recordings that used it")
     parser.add_argument("--zero-residual", action="store_true",
                         help="ablation: keep the residual's gains, zero its position, rotation "
                              "and gripper corrections (eval_distill's zero_residual)")
@@ -1226,6 +1257,8 @@ def _load_residual(args) -> ResidualPolicy | None:
     residual = ResidualPolicy(args.residual_policy, device=args.device)
     residual.zero_residual = args.zero_residual
     residual.zero_gains = args.zero_residual_gains
+    print("residual gripper: " + ("added up every frame" if residual.gripper_running_sum
+                                  else "added per chunk (checkpoint has no gripper_running_sum stamp)"))
     print("residual policy started"
           + (" (position/rotation/gripper corrections zeroed)" if args.zero_residual else "")
           + (" (gains zeroed: stock controller)" if args.zero_residual_gains else ""))
@@ -1490,7 +1523,8 @@ def main() -> None:
     home_kwargs = _home_kwargs(args)
 
     print("attempting connection to robot...")
-    controller = env_wrapper.start_controller(rig=args.rig)
+    controller = env_wrapper.start_controller(
+        rig=args.rig, **({"gripper_position_source": "estimated"} if args.estimated_gripper else {}))
     print(f"robot initialized: {controller.config.rig_profile} -> physical arm "
           f"{controller.config.arm_name(_ARM_KEY)!r} at {controller.config.r_robot_ip}, "
           f"cameras {sorted(controller.cameras)}")
