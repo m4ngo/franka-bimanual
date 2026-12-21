@@ -18,7 +18,9 @@ Residual input chunk: (_RESIDUAL_HORIZON, 9) [dx, dy, dz, rx, ry, rz, gripper, k
 
 Residual output     : (_CHUNK_EXEC, 9) [damping, stiffness, dx, dy, dz, rx, ry, rz, grip_delta]
                       per step, normalised as the input. Gains first, damping before
-                      stiffness (multi-fast convention).
+                      stiffness (multi-fast convention). With the checkpoint's
+                      `gripper_running_sum`, grip_delta is one frame's step of the
+                      running sum (env_wrapper.GripperSum).
 """
 
 import functools
@@ -37,9 +39,11 @@ from lerobot_robot_bimanual_franka.lerobot_source import action_space as _action
 
 logger = logging.getLogger(__name__)
 
-# Where each sim proprio key sits in the 17-wide vector the runners build.
+# Where each sim proprio key sits in the 18-wide vector the runners build.
 _PROPRIO_LAYOUT = {"robot0_eef_pos": (0, 3), "robot0_eef_quat": (3, 7), "robot0_gripper_qpos": (7, 9),
-                   "controller_state": (9, 11), "robot0_eef_vel": (11, 17)}
+                   "controller_state": (9, 11), "robot0_eef_vel": (11, 17),
+                   "gripper_offset": (17, 18)}
+_DEFAULT_PROPRIO_KEYS = [k for k in _PROPRIO_LAYOUT if k != "gripper_offset"]
 
 
 def _format_obs_for_policy(obs: dict) -> dict:
@@ -186,7 +190,7 @@ class ResidualPolicy:
         if data_kwargs.get("use_rgb", False):
             raise ValueError("Checkpoint trained with use_rgb=True; the real cloud is xyz-only. "
                              "Retrain without RGB or use a different checkpoint.")
-        keys = data_kwargs.get("proprio_keys") or list(_PROPRIO_LAYOUT)
+        keys = data_kwargs.get("proprio_keys") or _DEFAULT_PROPRIO_KEYS
         missing = [k for k in keys if k not in _PROPRIO_LAYOUT]
         if missing:
             raise ValueError(f"checkpoint proprio_keys {missing} have no real-robot source")
@@ -222,13 +226,17 @@ class ResidualPolicy:
         # A cumulative teacher's labels are a cumsum over the chunk.
         self.residual_bound = residual_mag * (chunk_size if teacher.get("cumulative_residual") else 1)
         self.composed_action_bound = float(teacher.get("composed_action_bound") or 1.0)
+        # Trained with the gripper summed frame by frame: its labels are one frame's step,
+        # never a cumsum. An unstamped checkpoint keeps the old per-chunk sum.
+        self.gripper_running_sum = bool(teacher.get("gripper_running_sum"))
+        self.gripper_bound = residual_mag if self.gripper_running_sum else self.residual_bound
 
     def infer(self, obs: dict) -> np.ndarray:
         """(_CHUNK_EXEC, 9) [damping, stiffness, dpos(3), drot(3), dgrip], normalised and clipped.
 
         obs: "action_chunk" (horizon, 9) from env_wrapper.residual_input, whose kp/kd
-        columns the model does not take; "proprio" (17,) [pose(7), finger qpos(2),
-        damping, kp, twist(6)]; "point_cloud" (N, 3) in the proprio pose's frame.
+        columns the model does not take; "proprio" (18,) [pose(7), finger qpos(2),
+        damping, kp, twist(6), gripper offset]; "point_cloud" (N, 3) in the proprio pose's frame.
         The model sees only its checkpoint's proprio_keys; the cloud is centred on
         proprio[:3] either way.
         """
@@ -242,7 +250,8 @@ class ResidualPolicy:
 
         result = out.squeeze(0).cpu().numpy().reshape(_CHUNK_EXEC, 9)
         result[:, :2] = np.clip(result[:, :2], -self.gains_mag, self.gains_mag)
-        result[:, 2:] = np.clip(result[:, 2:], -self.residual_bound, self.residual_bound)
+        result[:, 2:8] = np.clip(result[:, 2:8], -self.residual_bound, self.residual_bound)
+        result[:, 8] = np.clip(result[:, 8], -self.gripper_bound, self.gripper_bound)
         if self.zero_residual:
             result[:, 2:] = 0.0
         if self.zero_gains:

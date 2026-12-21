@@ -22,7 +22,7 @@ old ones no longer pointed at the code they named). The proprio orientation-fram
 token = `[base_action_step(7), waypoint_xyz(3), proprio(17)]` — note proprio
 (including absolute eef_pos) enters EVERY token raw.
 
-### 1a. proprio (17,)
+### 1a. proprio (17,), or (18,) with a running gripper sum
 
 Sim concat order = `proprio_keys` order (`cfg/distill/train.yaml:69`,
 `utils/distill/dataset.py`). `policy.py` asserts slots 0:3 are eef_pos.
@@ -31,9 +31,10 @@ Sim concat order = `proprio_keys` order (`cfg/distill/train.yaml:69`,
 |---|---|---|---|
 | 0:3 | `robot0_eef_pos` — EE-site pos, sim WORLD frame, raw meters | fk pos + sim-convention correction, world frame via calibration (`proprio_frame="world"`) | frame ORIGIN unverified — see finding F5 |
 | 3:7 | `robot0_eef_quat` — xyzw, world frame | fk quat + 45° hand-body correction, world-rotated | fixed by `--raw-proprio` commit; verify numerically (Tier 3) |
-| 7:9 | `robot0_gripper_qpos` — TWO finger joint positions, METERS (≈ ±0.02–0.04) | `split_gripper` = `(g, −g)`, g = r_gripper × 0.04 m (Panda hand on rig; width/80 mm obs) | F3 fixed 2026-07-19 |
+| 7:9 | `robot0_gripper_qpos` — TWO finger joint positions, METERS (≈ ±0.02–0.04) | `split_gripper` = `(g, −g)`, g = r_gripper × 0.04 m (Panda hand on rig; measured width over `gripper.franka_hand.open_width_mm`) | F3 fixed 2026-07-19. Open and closed match sim; between them the real value is width/`open_width_mm`, so a held object reads wider than in sim, which divides by 80 mm |
 | 9:11 | `controller_state` = `[damping_norm, kp_norm]`, log-normalized, [0,0] at defaults (`utils/envs/robomimic.py`) | `[prev_kd, prev_kp]` — last-applied normalized gain actions (= sim convention) | F2 fixed 2026-07-19 |
 | 11:17 | `robot0_eef_vel` — MEASURED world-frame twist | `J(q) @ dq` measured twist, rotated to the proprio frame | F4 fixed 2026-07-19 |
+| 17 | `gripper_offset`, only for checkpoints trained with `gripper_running_sum` | `env_wrapper.GripperSum.offset` at the observed step | same arithmetic, see [MULTIFAST_GRIPPER_SUM.md](MULTIFAST_GRIPPER_SUM.md) |
 
 No normalization or noise is applied to proprio in the student pipeline
 (train-time z-rotation augment co-rotates pos/quat/vel about world z only).
@@ -96,9 +97,9 @@ drx, dry, drz, grip]` — DAMPING FIRST** (SB3 `fast/utils.py`,
   plant ignores it (kd inert) — same numbers as sim sees, different physics.
 - **F3 — gripper qpos units** — FIXED 2026-07-19: the rig now carries the
   Franka Panda hand (swapped back from the WSG for sim consistency), so
-  `split_gripper` converts the normalized [0,1] width obs (vs 80 mm) to exact
-  Panda finger qpos: `g = r_gripper * 0.04` m, slots 7:9 = `(g, -g)` —
-  physically identical to robosuite's `robot0_gripper_qpos`.
+  `split_gripper` converts the normalized [0,1] width obs to Panda finger qpos:
+  `g = r_gripper * 0.04` m, slots 7:9 = `(g, -g)`. An open or closed hand matches
+  robosuite's `robot0_gripper_qpos`; in between, see slot 7:9 above.
 - **F4 — eef_vel** — FIXED 2026-07-19: proprio slots 11:17 now carry the
   MEASURED twist `J(q) @ dq` (analytic Jacobian recomputed per call, measured
   joint velocities), rotated into the proprio frame (world by default) via

@@ -183,7 +183,8 @@ resolves to a class here.
   (`observation.kin_cache_max_age_s` always trips). `torque.loop.publish_decimation` does. A caller
   that computes a delta from its own read passes it back:
   `send_action(action, anchor=robot.read_kinematic_state())`, as `run_residual.py` does.
-- `{arm}_gripper` is an absolute normalised position in `[0, 1]` against `gripper.wsg.true_max_mm`.
+- `{arm}_gripper` is an absolute normalised position in `[0, 1]` against `gripper.wsg.true_max_mm`,
+  or `gripper.franka_hand.open_width_mm` for a Franka Hand, whose observation is the measured width.
   `send_action` clips it and commands it directly; it never integrates. A momentary leader latches
   its own target.
 - **A leader and a control mode are one decision.** `operate/teleop_single_arm.py`'s `MODES` table

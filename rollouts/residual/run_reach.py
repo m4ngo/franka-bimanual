@@ -790,6 +790,9 @@ def main() -> None:
     else:
         print(f"attempting to start residual policy: {args.residual_policy}")
         residual = ResidualPolicy(args.residual_policy, device=args.device)
+        if residual.gripper_running_sum:
+            raise SystemExit("this residual adds its gripper output up every frame, which only "
+                             "run_residual.py does")
         print("residual policy started")
 
     _warmup_policies(controller, base_policy, residual,

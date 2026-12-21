@@ -115,6 +115,14 @@ If the error comes back, this is why. `patchelf` may not be installed on mario.
   thread is the only place that error shows. It logs at warning level, and the sender sends `STOP()`
   ahead of the next MOVE. Grep the run log for `[WSG] ERR`.
 - **FAST STOP latched after a crash.** Reconnecting clears it (`ack_fast_stop()` in `WSG.__init__`).
+- **A base policy trained on older recordings misjudges the Franka Hand.** Those recordings hold a
+  timed guess; the observation is now the measured width over `gripper.franka_hand.open_width_mm`, so
+  a held object reads above 0. To give it the guess, run with
+  `--robot.gripper_position_source=estimated` (`run_residual.py --estimated-gripper`), or set
+  `gripper.franka_hand.position_source`.
+- **`no new width for ...` from the gripper.** The width readings stopped and the last one is being
+  reported. If they do not come back, reconnect; if that fails, re-run
+  `operate/deploy_nuc_server.sh`.
 - **Franka Hand stops responding, NUC shows `[rpyc_classic] <defunct>`.** Something opened a second
   hand connection. The hand allows one; a new one cuts off the old, and the next command on the old
   one kills the gripper server with SIGPIPE, with nothing in `~/gripper_server.log`. Re-run

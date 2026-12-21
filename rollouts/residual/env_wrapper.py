@@ -294,6 +294,36 @@ def gripper_to_real(g):
     return (1.0 - np.asarray(g)) / 2.0
 
 
+class GripperSum:
+    """The running sum of the residual's gripper output, for one episode.
+
+    Every executed frame: offset += residual; command = base + offset. The base is
+    fully open (-1) or fully closed (+1), so a residual of 0.2 a frame overrules it
+    on the 6th. The offset is kept where the command stays in [-1, 1]: it cannot
+    wind up past the point of control, and a base that switches to what the residual
+    already forced takes it back to 0.
+
+    Must match multi-fast's GripperSum (rollouts/residual/MULTIFAST_GRIPPER_SUM.md);
+    a checkpoint stamped `gripper_running_sum` was trained in it.
+    """
+
+    def __init__(self) -> None:
+        self.offset = 0.0
+
+    def step(self, base: float, residual: float) -> float:
+        """One executed frame, robosuite units; the command to send."""
+        self.offset = float(np.clip(self.offset + residual, -1.0 - base, 1.0 - base))
+        command = base + self.offset
+        return 0.0 if abs(command) < 1e-6 else command  # float residue must not pick a side
+
+
+def binary_gripper(base_rel: np.ndarray) -> np.ndarray:
+    """The base chunk with its gripper fully open or fully closed (real units, 0.5 closes)."""
+    out = np.array(base_rel, dtype=np.float32, copy=True)
+    out[:, 6] = out[:, 6] > 0.5
+    return out
+
+
 def residual_input(base_rel: np.ndarray) -> np.ndarray:
     """The base chunk as the student saw it in sim: gripper column in robosuite units."""
     out = np.array(base_rel, dtype=np.float32, copy=True)
@@ -310,7 +340,9 @@ def compose_chunk(base_rel: np.ndarray, res_chunk: np.ndarray, bound: float) -> 
     dgrip] (multi-fast's gains-first layout) and cover the first len(res_chunk)
     steps; the rest of the chunk is the base alone. res_pos_gain / res_rot_gain
     scale the correction before the sum and are no-ops at 1.0. The gripper is
-    summed in robosuite units and returned in the real [0, 1].
+    summed in robosuite units and returned in the real [0, 1]. A checkpoint trained
+    with a running gripper sum has its gripper column replaced as each frame runs
+    (GripperSum).
     """
     final = np.array(base_rel, dtype=np.float32, copy=True)
     k = min(len(res_chunk), len(base_rel))
@@ -355,15 +387,17 @@ def delta_action(delta_norm: np.ndarray, gripper: float, kp: float, kd: float) -
 # Robot connection
 # ---------------------------------------------------------------------------
 
-def start_controller(with_cameras: bool = True, rig: str = _PROFILE) -> SingleArmFranka:
+def start_controller(with_cameras: bool = True, rig: str = _PROFILE, **config) -> SingleArmFranka:
     """with_cameras=False skips the camera rig entirely (no GigE connects, no
     per-tick reads) for kinematics-only consumers like sysid collection.
 
     All hardware addressing comes from the `rig` profile in config/rig.yaml.
+    `config` overrides other SingleArmFrankaConfig fields.
     """
     config = SingleArmFrankaConfig(
         rig_profile=rig,
         **({} if with_cameras else {"cameras": {}, "depth_cam": {}, "depth": False}),
+        **config,
     )
     robot = SingleArmFranka(config)
     robot.connect()

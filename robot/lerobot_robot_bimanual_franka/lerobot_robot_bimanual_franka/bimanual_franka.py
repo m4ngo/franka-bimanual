@@ -160,6 +160,7 @@ class BimanualFranka(Robot):
                 # gripper commands to the torque server, which just refuses the
                 # connection somewhere far from the cause.
                 port=getattr(self.config, f"{arm}_gripper_port"),
+                position_source=self.config.gripper_position_source,
                 do_print=False,
             )
         return WSG(name=arm, TCP_IP=gripper_ip, do_print=False)
@@ -562,6 +563,8 @@ class BimanualFranka(Robot):
     def _gripper_at(self, arm: str, target_mm: float) -> bool:
         """The gripper reads within 10% of its range of `target_mm`; unknown counts as there."""
         gripper = self.grippers[arm]
+        if isinstance(gripper, FrankaGripper):  # a close stops on objects
+            return gripper.at(target_mm)
         pos = gripper.position
         return pos is None or abs(pos - target_mm) <= 0.1 * gripper.GRIPPER_TRUE_MAX_MM
 
