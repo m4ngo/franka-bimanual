@@ -69,3 +69,24 @@ python -m runs end <run folder> --status-from-exit CODE
   session in the newest `*-record` run) and prints its folder; `end` sets `status` from the wrapper's
   exit code (0 `done`, 130 `interrupted`, else `failed`).
 - `--root` on any command overrides the data root.
+
+## Rollouts and trained policies
+
+**A rollout is filed under the dataset its policy was trained on.**
+`~/franka_data/rollouts/<train-dataset>/<timestamp>-<method>/` holds the manifest, the episode log,
+the recorded LeRobotDataset (`dataset/`) and the videos for that run. `<method>` is one of `sail`,
+`bspline` or `multifast`. Grouping by the training dataset rather than by method is what makes the
+comparison readable: every method that learned from one task's demonstrations lands side by side, and
+`python -m viz summary <task>` prints them as a table.
+
+The dataset id is carried end to end, because LeRobot's own `meta/info.json` does not record a repo id
+and a resolved path drops the org prefix. The converters stamp it onto the HDF5 (`--source-repo-id`),
+the policy servers report it in the `meta` handshake, and the rollout files itself under it. Trained
+policies are runs too: `~/franka_data/training/<train-dataset>/<timestamp>-<method>/`. See
+[rollouts/baselines/ROLLOUT.md](../rollouts/baselines/ROLLOUT.md).
+
+A `policy/train_pipeline.py` run keeps its converted datasets, all three policies, logs and wandb links
+together under `~/franka_data/training/<train-dataset>/<timestamp>-<name>/`, driven by a
+`policy/pipelines/*.yaml`. The rollout scripts take `--ckpt` paths, so either layout rolls out the same
+way. Recordings live under `~/franka_data/recordings/<dataset>/<timestamp>-record/dataset/`, and the
+record wrappers take no output folder.

@@ -31,12 +31,27 @@ re-renders on its own.
 | episode HDF5 (`episodes.hdf5`, `sim_replay.hdf5`, `excitation.hdf5`) | one trajectory per group: goals, joints, EE pose, gains, curve | the rollouts, excitation and conversions below | the sim replays, the plant fit, the figures |
 | sim sweep HDF5 (`~/sysid/<condition>/data.hdf5`) | sim-generated reference sweeps (sine/circle deltas) | `sysid/multi-fast/scripts/sysid/collect_osc_sweeps.py` | `sysid/run_sysid.py --mode replay`, `sysid/tune.py` |
 
+## Setting up, deploying and checking the rig
+
+| script | does | notes |
+|---|---|---|
+| `operate/setup_workstation.sh` | one-command workstation setup: `<repo>/.venv`, pinned packages, extras, the six editable packages, config check, baseline venvs | safe to re-run; `--no-baselines`, `--dry-run`; its header lists the uninstall steps |
+| `operate/deploy_nuc_server.sh <mario\|luigi> [--no-restart]` | resolves `control.yaml`'s `torque:` block, copies the torque server and controller to the NUC, restarts it under `chrt -f 80` | re-run after any `torque:` or NUC-source change |
+| `operate/kill_nuc_server.sh [mario\|luigi]` | stops the NUC server | the kill step of the deploy script on its own |
+| `operate/open_fci.sh <mario\|luigi\|left\|right>` | forwards port 443 to the arm's Desk (needs `sudo`) | then browse `https://localhost` |
+| `operate/bringup.sh` | key setup and Desk windows | still starts the older `start_control.sh`, which this stack cannot use; deploy with the script above |
+| `operate/home_pose.py` | saves and drives named home configurations (`config/home_poses/*.json`) | joint mode |
+| `operate/check_spacemouse.py` | prints raw SpaceMouse channels and the base-frame delta they become | no arm |
+| `operate/check_franka_gripper.py --arm <left\|right>` | opens and closes one Franka Hand and times each command; `--stack` goes through `FrankaGripper.move()`, `--bench` runs a fixed sequence, `--watch` adds when the fingers moved | opens its own connection: stop robot scripts first |
+| `rollouts/openpi_client_franka.py` | single-arm OpenPI inference client: DROID-style joint-velocity observations to a remote websocket policy | joint mode |
+
 ## Recording on the real arm
 
 | script | drives the arm with | writes | notes |
 |---|---|---|---|
 | `operate/teleop.sh`, `gello_ee_teleop.sh`, `spacemouse_teleop.sh`, `single_arm_teleop.sh <mode>` | a human leader (GELLO joint / GELLO EE / SpaceMouse) | nothing | teleop only |
 | `operate/record_data.sh`, `ee_record_data.sh` `<repo_id> <n_eps> <task> <resume>` | GELLO teleop, bimanual | LeRobot dataset under `recordings/<repo>/<ts>-record/dataset/` | joint-mode / EE-mode |
+| `operate/single_arm_teleop.sh <mode>`, `operate/teleop_single_arm.py <mode>` | one leader on one arm; `teleop_single_arm.py`'s `MODES` table is the only place leader and control mode are paired | nothing | modes `spacemouse_delta`, `spacemouse_ee`, `gello_ee`, `gello`; `--rig` picks the profile |
 | `operate/lerobot_record_homed_single_arm.py` | one leader on one arm (`--teleop-mode` from `teleop_single_arm.py`'s table), homing between episodes | LeRobot dataset | the single-arm recorder |
 | `operate/rollout_policy.sh` | a trained LeRobot policy | LeRobot dataset | bimanual |
 | `rollouts/baselines/sail_rollout.sh`, `bspline_rollout.sh` | a baseline policy in its own venv, via a policy server | LeRobot dataset under `~/franka_data/rollouts/<train-dataset>/<ts>-<method>/`, the end-effector force in `force_profiles.npz`, every plan in `chunks.npz`, and an `episode_<NNN>.html` per episode | `check_policy_server.py` is the preflight; `python -m viz episode <run>` re-renders the pages of a run |
@@ -125,6 +140,20 @@ task does.
 | `python -m runs rerun <run folder> [--yes]` | repeat a run into a new dated folder, listing what changed since first; always asks for a run that moves the arm |
 | `python -m runs migrate [--confirm]` | move folders from the old layout into the new one (dry run without `--confirm`) |
 
+## Training, baselines and clusters
+
+| script | does |
+|---|---|
+| `policy/training/train.sh <repo_id> <policy_repo> <bs> <steps> <policy_type> <resume> <config>` | train a policy with wandb logging and upload to the Hub |
+| `policy/training/lerobot_train_recipe.py <lerobot-train flags>` | `lerobot-train` for the diffusion base policy on the recipe SAIL and B-Spline share (`policy/diffusion_recipe.py`); robot state becomes EE pose plus gripper through a saved preprocessor step (`ee_state.JointStateToEEPose`), so rollouts convert the same way |
+| `policy/train_pipeline.py start <policy/pipelines/*.yaml>` | convert a recording and train all three policies on one shared recipe, detached, into one run directory; `status`, `summary`, `stop`, `retry <stage>`; `--retrain <stage>` |
+| `python -m policy.sail_bridge.train`, `python -m policy.bspline_bridge.train` | train a baseline on its HDF5 in its own venv |
+| `policy/setup_baseline_envs.sh` | build `.venv-sail` and `.venv-bspline`, the baselines' own interpreters |
+| `policy/tillicum/send_datasets.sh <user> <task_* folder>` | send one task to Tillicum's scrubbed space: `sail.hdf5`, `bspline.hdf5`, the filtered recording and the diffusion job's code, on one password and Duo |
+| `policy/tillicum/fetch_policies.sh <user> <repo_id>` | bring the trained ZAP base, SAIL and B-Spline policies and logs back; prints the newest checkpoint of each |
+| `policy/check_policy_server.py <sail\|bspline>` | handshake and one synthetic inference against a running policy server: the preflight for a new checkpoint |
+| `policy/check_rtc_sampler.py --ckpt <pretrained_model> --dataset <run>/dataset` | a diffusion base's real-time-chunking sampler on its real checkpoint without the arm: parity with the stock sampler, whether guidance (`--rtc-beta`) pulls a chunk toward the previous one, and the timing that sets `--rtc-delay` |
+
 ## Converting and checking files
 
 | script | does |
@@ -135,6 +164,7 @@ task does.
 | `operate/filter_noop_actions.py --source-repo-id <dataset> --target-repo-id <id>` | a recording minus its no-op frames, as a new dataset; `ee_pose` drops frames whose target did not move, `delta` frames whose delta is under threshold; `--dry-run` first |
 | `sysid/merge_episodes.py <out> <files...>` | join episode files into one fit dataset, with `--prefix`, `--rename`, `--validate` |
 | `sysid/multi-fast/utils/sysid/episode_hdf5.py <file>` | describe and validate any episode file |
+| `python -m viz coverage <file.hdf5>` | coverage figure for one episode file: every EE path and orientation overlaid, each joint's span against the FR3 range, and joint angles over time |
 | `sysid/excite_panda.py --verify <run>` | an excitation run's two files agree and its gains resolve |
 
 ## Off-hardware checks
@@ -146,7 +176,8 @@ task does.
 | `tests/viz_tests/check_reach_compare_offline.py <run>` | the comparison and figure on a synthesised sim episode |
 | `tests/rollouts_tests/check_baseline_rollout_offline.py` | both baseline loops against fake servers |
 | `tests/rollouts_tests/check_libero_sim_rollout.py --task <T>` | the sim rollout's absolute-pose executor, by replaying recorded demos through it (needs mujoco, no policy) |
-| `tests/repo_tests/check_doc_refs.py` | every `file.py#L<n>` link in the docs still lands on the symbol it names |
+| `tests/rollouts_tests/check_residual_executor_offline.py` | `run_residual.py`'s EE_POS-base executor against `reach_residual.py`'s own functions and a fake arm: chunk-relative targets, FAST's composition, one-step deltas, the delta-checkpoint refusal, `--rtc`'s timing |
+| `tests/repo_tests/check_doc_refs.py` | every relative link and `file.py#L<n>` line link in every tracked `.md` outside `docs/plans`, `docs/maps` and the submodules still lands on its target; exits 77 (skipped, with the reason) when only links into undownloaded submodules remain unchecked |
 | `sysid/excite_panda.py --selftest`, `--dry-run` | the excitation generators and the whole write path |
 | `sysid/multi-fast/scripts/sysid/test_plant_fit.py <combined ee_pose dir>` | the fit, the loader, variable-impedance replay |
 | `sysid/multi-fast/scripts/sysid/check_fastpath.py` | the fit's step fast path is bit-identical |
