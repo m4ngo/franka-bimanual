@@ -156,7 +156,7 @@ In the yaml set `dataset` (the LeRobot repo id, found under `~/franka_data` or t
 HF cache), `name`, the epochs and steps, and `diffusion.policy_repo_id` (the Hub
 model the base policy is pushed to, or `null` to skip the push). A misspelt key
 is an error, not a silent default. Start from the template
-[policy/pipelines/libero-90-9.yaml](pipelines/libero-90-9.yaml).
+`policy/pipelines/libero-90-9.yaml`.
 
 `start` converts in the foreground, then launches the trainings detached (they
 outlive the terminal) through a runner that keeps `pipeline.json` and
