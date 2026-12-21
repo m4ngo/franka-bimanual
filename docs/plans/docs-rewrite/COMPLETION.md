@@ -60,3 +60,6 @@ None yet.
 
 ### Remediation 1 (after verification attempt 1, FAIL)
 See `REMEDIATION-1.md`. Fixed: `policy/README.md:159` link text (check_layout now ok), `lambda_rcond` figures in `OSC_TORQUE_STACK.md` now follow `config/control.yaml`, `sysid/SYSID.md` named in the CLAUDE.md folder tree. Left: some rules longer than three lines (minor).
+
+### Remediation 2 (after verification attempt 2, FAIL)
+See `REMEDIATION-2.md`. Dropped the stale sim-side line numbers in `rollouts/residual/STUDENT_INPUT_PARITY.md`; corrected the argument sentence in `policy/cluster/README.md`.
