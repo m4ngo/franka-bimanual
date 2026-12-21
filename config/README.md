@@ -14,7 +14,7 @@ read from here instead.
 |---|---|
 | `world.yaml` | World frame definition, calibration-frame origin, per-arm `robot_base_in_world`, worktable height (world frame), sim alignment |
 | `arms.yaml` | Per-arm NUC hosts, robot/gripper IPs, RPyC ports, gripper kind; home-pose directory |
-| `cameras.yaml` | `cam_1` … `cam_6`: type, name, IP, serial, role/mount, resolution, intrinsics + extrinsics |
+| `cameras.yaml` | `cam_1` … `cam_7`: type, name, IP, serial, role/mount, resolution, intrinsics + extrinsics |
 | `control.yaml` | Every control constant: rates, the `tuning:` trims, the whole `torque:` block (OSC schedule, delta envelope, joint impedance, torque limits, friction, RT loop), worktable floor, RPyC timeouts, homing budget, observation and WSG params |
 | `rig.yaml` | Robot profiles — which arms and cameras each robot config exposes, under which key prefixes, and which leader device drives it |
 | `teleop.yaml` | GELLO and SpaceMouse device ports, scales, sign flips, calibration positions |
@@ -65,8 +65,12 @@ Read it with `runs.data_root()`, never by joining `~/franka_data` by hand.
 - **Poses are named `<child>_in_<parent>`** and mean
   `p_parent = R @ p_child + t`. `robot_base_in_world` maps base coordinates
   into world — it is *not* inverted by consumers.
-- **World is floor-origin.** z = 0 is the floor, the table top is 0.904, and the
-  arm bases are at 0.912. Camera extrinsics are stored in the calibration frame
+- **World is floor-origin.** z = 0 is the floor. `world.worktable.surface_m` is the
+  real table top; `world.worktable.height_m` is the brake plane the safety floor
+  compares against, set above the table on purpose. The arm bases sit at the
+  heights in `world.robot_base_in_world`. Read the values with
+  `python -m franka_config dump world`; some comments in `world.yaml` still quote
+  older numbers, so trust the keys, not the comments. Camera extrinsics are stored in the calibration frame
   — origin at the ChArUco board **centre**, on the table — and lifted by
   `world.calib_origin_in_world`. That single transform is the *only* place the
   board-to-world offset is expressed; the calibration script has no origin knob,
@@ -89,13 +93,23 @@ Read it with `runs.data_root()`, never by joining `~/franka_data` by hand.
   An arm with a different gripper can override it with its own `ee_sphere`
   under `arms.yaml`. The default radius is a conservative 0.10 m — measure the
   real jaw extent and shrink it to recover workspace near the table.
-- **`tuning:` is the tuning surface; `torque:` is the control law.** Everything
+- **`tuning:` is the tuning surface; `torque:` is the control law.** The `tuning:`
+  block holds the two delta fudges, `friction_kc` with its `friction_kc_joint_pos`
+  and `_neg` pair, and the four `kp_` / `kd_` `pos` / `ori` scales.
+  The friction assist is directional: breakaway differs by which way a joint turns, so
+  each joint carries two gains (14 numbers) chosen by the sign of the *commanded
+  torque*, not of `dq`, which would cancel the friction holding a still arm. Equal
+  vectors are the symmetric behaviour. Measure the split with
+  `operate/measure_joint_friction.py --directional --gravity-flip-joint 3`. Everything
   under `tuning:` is a per-rig hardware trim that is a no-op at its sim-parity
   value, and both robot configs read every one of them through
   `default_factory` — so a literal default in a dataclass would win over the
   yaml and is a bug. Everything under `torque:` is defined by the sim the
   policies were trained in; changing it there without changing the sim breaks
   parity rather than fixing the rig.
+- **`single_arm_franka` is the left arm under the `r` key prefix**, on purpose, so
+  datasets recorded earlier stay readable. `single_arm_right` is the physical
+  right arm, and is the value of `default_single_arm_profile` today.
 - **The default single-arm rig is `rig.yaml`'s `default_single_arm_profile`.**
   It is only the default: `SingleArmFrankaConfig` resolves everything from its
   `rig_profile` field, which every single-arm entry point sets from `--rig`.
@@ -109,6 +123,13 @@ Read it with `runs.data_root()`, never by joining `~/franka_data` by hand.
   is independent of which follower arm the profile drives. Both SpaceMice
   enumerate as identical HID devices, so an inferred device connects
   successfully and then silently does nothing.
+- **Home configurations live only in `config/home_poses/*.json`**, named in
+  `arms.yaml` (`home_poses.default`). No home `q` vector belongs in Python;
+  read one with `fc.home_q(key="r")`.
+- **`cross_coupling_compensation` is off.** `torque.osc.cross_coupling_compensation`
+  is `false` in `control.yaml` today; its comment and
+  [OSC_TORQUE_STACK.md](../robot/lerobot_robot_bimanual_franka/OSC_TORQUE_STACK.md)
+  say what turning it on does.
 - **`config/` holds data only.** The loader lives in `franka_config/`.
 - **A constant defined twice is a bug, even when the values agree.** If a module
   reads a value from here and then assigns a literal to the same name, the
