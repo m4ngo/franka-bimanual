@@ -138,13 +138,13 @@ cd ~/franka_ws
 The `_dp` task suffix swaps pi0.5 for this base
 ([`dp_base_overrides`](../../sysid/multi-fast/scripts/task_config.sh#L88)): target mode,
 chunk-relative, the 256-rendered 84x84 frames and the comparison gripper. The
-`lerobot_dp` base ([`LeRobotDPBaseWrapper`](../../sysid/multi-fast/utils/base_policy_utils.py#L1036))
+`lerobot_dp` base ([`LeRobotDPBaseWrapper`](../../sysid/multi-fast/utils/base_policy_utils.py#L1073))
 turns the server's absolute poses into the chunk-relative OSC units the residual
 composes in, as `env_wrapper.chunk_to_relative` does on the arm, and refuses a
 server, frame size or environment that is not the one the base was trained for
-([`_load_lerobot_dp_policy`](../../sysid/multi-fast/utils/base_policy_utils.py#L1118)). The
+([`_load_lerobot_dp_policy`](../../sysid/multi-fast/utils/base_policy_utils.py#L1155)). The
 previous frame travels in the observation as `<key>_prev`
-([`_with_prev`](../../sysid/multi-fast/utils/envs/wrappers.py#L511)): FAST draws the base
+([`_with_prev`](../../sysid/multi-fast/utils/envs/wrappers.py#L556)): FAST draws the base
 twice per state, so a history kept by the base would queue one frame twice. The
 replay buffer leaves those keys out
 ([FAST's buffer](../../sysid/multi-fast/stable-baselines3/stable_baselines3/fast/fast.py#L375)).
@@ -215,7 +215,7 @@ starts at states *i*, *i* + n_envs, ..., each scored once
 ([quota](../../sysid/multi-fast/eval_distill.py#L608)) -- without it the first `n_eval`
 episodes to finish count, which favours quick successes -- and the settle
 commands the gripper open, as the demos were regenerated, instead of holding it
-at 0 ([the settle action](../../sysid/multi-fast/utils/envs/wrappers.py#L362)).
+at 0 ([the settle action](../../sysid/multi-fast/utils/envs/wrappers.py#L407)).
 [`import_eval_distill`](import_eval_distill.py) files both runs as
 `multifast` and `dp`, under LIBERO's own task name so the report lines them up
 with the other methods' rows, and with each episode's wrist force when the
@@ -372,7 +372,7 @@ The time is averaged over the successful episodes only, in chunks: one chunk is
 episode limit.
 
 Videos land beside the checkpoint, under `~/checkpoints/40cdf603/libero_90_9/`
-([`video_dir`](../../sysid/multi-fast/eval_distill.py#L1164)):
+([`video_dir`](../../sysid/multi-fast/eval_distill.py#L1168)):
 
 | file | what |
 |---|---|
@@ -1427,11 +1427,11 @@ goal_ori = R(scale_action(a[3:6])) @ measured_ori    # ±0.5 rad
 
 so hitting a target means solving for `a` against the pose measured at that step.
 [`SimTask.action`](sim_env.py#L294) calls multi-fast's
-[`target_slot_to_delta`](../../sysid/multi-fast/utils/base_policy_utils.py#L555) rather than
+[`target_slot_to_delta`](../../sysid/multi-fast/utils/base_policy_utils.py#L592) rather than
 reimplementing the inverse -- it is the exact inverse of the relabeler that wrote
 the training targets, so executor and converter cannot drift. It also undoes the
 site-to-body transform with
-[`estimate_site_to_body`](../../sysid/multi-fast/utils/base_policy_utils.py#L600),
+[`estimate_site_to_body`](../../sysid/multi-fast/utils/base_policy_utils.py#L637),
 re-estimated per episode in
 [`SimTask.start`](sim_env.py#L222). Skip that transform and nothing
 errors; it just commands a goal rotated ~90°. The delta is recomputed every env
